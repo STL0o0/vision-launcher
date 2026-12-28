@@ -158,6 +158,25 @@ pub fn read_source() -> Source {
     read_os(&mut OsProbe::new()).source
 }
 
+/// The battery of this machine, for the HUD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Charge {
+    pub percent: u8,
+    pub charging: bool,
+    pub saver: bool,
+    /// Seconds left, where the OS says.
+    pub left: Option<u32>,
+}
+
+/// How full the battery is, read on this thread in a few microseconds. `None` without one, and
+/// on the systems this has no reader for.
+pub fn charge() -> Option<Charge> {
+    #[cfg(windows)]
+    return windows_status().and_then(charge_from);
+    #[cfg(not(windows))]
+    None
+}
+
 fn run() {
     let mut channel = Channel::default();
     let mut probe = OsProbe::new();
@@ -433,7 +452,7 @@ fn macos_thermal(text: &str) -> Thermal {
 #[cfg(windows)]
 fn windows_reading() -> Reading {
     match windows_status() {
-        Some((ac_line, battery_flag, system_status)) => {
+        Some((ac_line, battery_flag, _, system_status, _)) => {
             windows_reading_from(ac_line, battery_flag, system_status)
         }
         None => Reading::default(),
@@ -466,8 +485,20 @@ fn windows_reading_from(ac_line: u8, battery_flag: u8, system_status: u8) -> Rea
     }
 }
 
+/// The charge in what `GetSystemPowerStatus` says: a percentage or a flag of 255 is unknown,
+/// and so is a time of `u32::MAX`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn charge_from((ac_line, flag, percent, system, left): (u8, u8, u8, u8, u32)) -> Option<Charge> {
+    (flag != 255 && flag & NO_BATTERY == 0 && percent <= 100).then_some(Charge {
+        percent,
+        charging: ac_line == 1,
+        saver: system & 1 == 1,
+        left: (left != u32::MAX && ac_line != 1).then_some(left),
+    })
+}
+
 #[cfg(windows)]
-fn windows_status() -> Option<(u8, u8, u8)> {
+fn windows_status() -> Option<(u8, u8, u8, u8, u32)> {
     /// `SYSTEM_POWER_STATUS`.
     #[repr(C)]
     struct PowerStatus {
@@ -498,7 +529,9 @@ fn windows_status() -> Option<(u8, u8, u8)> {
     (unsafe { GetSystemPowerStatus(&mut status) } != 0).then_some((
         status.ac_line_status,
         status.battery_flag,
+        status.battery_life_percent,
         status.system_status_flag,
+        status.battery_life_time,
     ))
 }
 
@@ -506,6 +539,21 @@ fn windows_status() -> Option<(u8, u8, u8)> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn a_charge_is_only_said_with_a_battery() {
+        let full = |left| Charge {
+            percent: 80,
+            charging: false,
+            saver: true,
+            left,
+        };
+        assert_eq!(charge_from((0, 1, 80, 1, 600)), Some(full(Some(600))));
+        assert_eq!(charge_from((0, 1, 80, 1, u32::MAX)), Some(full(None)));
+        assert_eq!(charge_from((1, NO_BATTERY, 255, 0, u32::MAX)), None);
+        assert_eq!(charge_from((1, 255, 80, 0, u32::MAX)), None);
+        assert!(charge_from((1, 8, 50, 0, 600)).unwrap().charging);
+    }
 
     /// Readings of one machine, as the OS would give them tick after tick.
     fn reading(source: Source) -> Reading {

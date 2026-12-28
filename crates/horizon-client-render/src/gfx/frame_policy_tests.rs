@@ -245,3 +245,38 @@ fn a_pack_s_taa_history_follows_the_display_and_a_no_pack_one_its_baked_light() 
         key(false, sdr, false, [0.0; 4])
     );
 }
+
+/// Terrain is left out past the fog only where the fog's colour is all there is behind it.
+#[test]
+fn fog_hides_terrain_only_where_no_sky_is_drawn() {
+    let hud = crate::hud::HudBatch::scratch([4, 4]);
+    let mut frame = super::pack_uniforms::initial_history_tests::frame(&hud);
+    let nether = crate::fog::FogData {
+        color: [0.2, 0.03, 0.03, 1.0],
+        environmental_start: 10.0,
+        environmental_end: 96.0,
+        render_distance_start: 480.0,
+        render_distance_end: 512.0,
+        sky_end: 512.0,
+        cloud_end: 512.0,
+    };
+    (frame.title, frame.skybox, frame.end_sky, frame.sky_blocked) = (false, false, false, false);
+    frame.fog = Some(nether);
+    // A section is kept until its nearest corner is past the fog's end.
+    let reach = super::fog_reach(&frame).unwrap().sqrt();
+    assert!(reach > 96.0 + 8.0 * 3f64.sqrt() && reach < 128.0);
+    // The Overworld's sky and the End's show past far terrain, unless something blocks them.
+    frame.skybox = true;
+    assert_eq!(super::fog_reach(&frame), None);
+    frame.sky_blocked = true;
+    assert!(super::fog_reach(&frame).is_some());
+    (frame.skybox, frame.end_sky, frame.sky_blocked) = (false, true, false);
+    assert_eq!(super::fog_reach(&frame), None);
+    // Fog that lets the terrain through, and the title's panorama.
+    frame.end_sky = false;
+    frame.fog.as_mut().unwrap().color[3] = 0.5;
+    assert_eq!(super::fog_reach(&frame), None);
+    frame.fog = Some(nether);
+    frame.title = true;
+    assert_eq!(super::fog_reach(&frame), None);
+}

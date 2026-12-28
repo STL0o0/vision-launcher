@@ -1447,6 +1447,15 @@ impl Game<'_> {
     fn poll_own_profile(&mut self) {
         self.poll_own_profile_body()
     }
+    /// `skin_3d_model` for the player on the title.
+    pub(in crate::game) fn title_skin_layers(
+        &self,
+        kind: &std::sync::Arc<horizon_client::mobs::MobType>,
+        skin: &str,
+        slim: bool,
+    ) -> Option<std::sync::Arc<horizon_client::mobs::Part>> {
+        self.skin_3d_model(kind, skin, slim)
+    }
     fn skin_3d_model(
         &self,
         kind: &std::sync::Arc<horizon_client::mobs::MobType>,

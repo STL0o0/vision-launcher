@@ -94,6 +94,8 @@ pub(super) struct Loading {
     /// (`ready_for_handoff`).
     pub(super) ui_at: Option<Instant>,
     pub(super) title_drawn: bool,
+    /// The boot screen is on the window: the menu opens out of its animation.
+    pub(super) booted: bool,
     pub(super) menu: startup_menu::StartupMenu,
     /// How often this start has rebuilt its renderer after a device loss (`recover_device`).
     pub(super) device_recoveries: u8,
@@ -101,9 +103,9 @@ pub(super) struct Loading {
     #[cfg(target_os = "ios")]
     pub(super) error_logged: bool,
 }
-/// How long the handoff waits for the first title frame before building the
+/// How long the handoff waits for the boot animation to become the menu before building the
 /// world renderer anyway (a hidden window may never be asked to redraw).
-pub(super) const TITLE_FRAME_WAIT: Duration = Duration::from_secs(1);
+pub(super) const TITLE_FRAME_WAIT: Duration = Duration::from_secs(2);
 
 /// The API to rebuild the loading screen's renderer with after its device was lost on `lost`
 /// (`None`: a software adapter), `recoveries` rebuilds into this start: the same one first, then
@@ -146,7 +148,7 @@ fn create_window(
     offscreen: bool,
 ) -> Result<Arc<Window>> {
     let attributes =
-        horizon_client::window::with_icon(Window::default_attributes().with_title("Horizon"));
+        horizon_client::window::with_icon(Window::default_attributes().with_title("Vision"));
     // Wayland names the window by its app id, which the horizon.desktop entry matches.
     #[cfg(target_os = "linux")]
     let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
@@ -174,7 +176,7 @@ fn create_window(
 impl Loading {
     /// The world renderer is built on the main thread, so building it before
     /// the title is on the screen holds the title back by that build. Wait for
-    /// one title frame first, unless a world is waiting to open.
+    /// the title to be all there first, unless a world is waiting to open.
     pub(super) fn ready_for_handoff(&self) -> bool {
         self.title_drawn
             || self.menu.pending.is_some()
@@ -286,6 +288,7 @@ impl Loading {
                 }
             };
             if !offscreen {
+                self.booted = true;
                 std::thread::spawn(painting);
             }
             horizon_client::gfx::RendererWindow::startup(window, &mut recreate)
@@ -532,6 +535,7 @@ impl Loading {
             stop_for_error(event_loop);
             return;
         }
+        self.vision_todo(event_loop);
         self.poll_menu_realms(event_loop);
         if self.title_drawn
             && self
@@ -566,17 +570,23 @@ impl Loading {
             return;
         };
         let mut batch = HudBatch::new(size, self.settings.gui_scale_inputs());
+        self.vision_front(&batch);
         self.draw_menu(&mut batch);
+        self.draw_vision_menus(&mut batch);
+        self.draw_vision(&mut batch);
         self.menu.frame_drawn((batch.width, batch.height));
         let mut frame = loading_frame(&batch);
         frame.yaw = self.panorama_rotation.update(
             self.started.elapsed().as_secs_f32(),
             self.settings.file.double("panoramaScrollSpeed") as f32,
         );
+        if let Some(view) = super::vision_menus::view() {
+            (frame.yaw, frame.pitch) = view;
+        }
         if let Some(renderer) = &mut self.renderer {
             match renderer.render(&frame) {
                 Ok(true) if self.gui.is_some() && self.menu.pending.is_none() => {
-                    self.title_drawn = true;
+                    self.title_drawn = !self.booted && self.menu.title_settled();
                 }
                 Ok(_) => {}
                 Err(e) => log::warn!("Horizon: loading screen frame failed: {e}"),

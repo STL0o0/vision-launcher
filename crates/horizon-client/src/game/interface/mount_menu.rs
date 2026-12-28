@@ -9,7 +9,7 @@
 //! from game/network/lan_mount_menu.rs.
 use super::{Game, ReplacedScreen, Screen};
 use horizon_client::{
-    hud::{HudBatch, rgba},
+    hud::HudBatch,
     items::ItemStack,
     mobs::{Mob, Species, equine, llama, nautilus},
 };
@@ -668,7 +668,7 @@ impl Game<'_> {
             };
             batch.sprite(atlas, sprite, ox + sx, oy + sy);
         }
-        let grey = rgba(64, 64, 64, 255);
+        let grey = horizon_client::vision::PANEL_LABEL;
         let title = match self.mobs.iter().find(|m| m.id == open.mob) {
             Some(m) => m.custom_name.clone().unwrap_or_else(|| {
                 let key = format!(

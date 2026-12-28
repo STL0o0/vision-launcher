@@ -1167,34 +1167,36 @@ fn paint_translated_with_scratch(
                         name_overflow.as_str()
                     }
                 };
+                let at = [*x as f32, *y as f32, *w as f32, *h as f32];
+                let drawn =
+                    region.is_none() && crate::vision::widget(batch, atlas, key, at, abgr(*color));
                 let found = match effect {
+                    _ if drawn => None,
                     true => atlas.sprite_or_missing(key),
                     false => atlas.gui_sprite_or_packed(sprite, key),
                 };
-                let Some(mut r) = found else {
-                    continue;
-                };
-                if let Some([sw, sh, u, v]) = *region {
-                    let (du, dv) = (r.u1 - r.u0, r.v1 - r.v0);
-                    let u0 = r.u0 + du * u as f32 / sw as f32;
-                    let v0 = r.v0 + dv * v as f32 / sh as f32;
-                    r.u1 = u0 + du * *w as f32 / sw as f32;
-                    r.v1 = v0 + dv * *h as f32 / sh as f32;
-                    r.u0 = u0;
-                    r.v0 = v0;
-                }
-                let at = [*x as f32, *y as f32, *w as f32, *h as f32];
-                match crate::hud::sprite_modifiers::draws(atlas, key, r, at, abgr(*color)) {
-                    // A Polytone screen sprite modifier: the sprite changed, then its overlays.
-                    Some(draws) => {
-                        for d in draws {
-                            batch.rect_uv(d.at[0], d.at[1], d.at[2], d.at[3], d.rect, d.color);
-                        }
+                if let Some(mut r) = found {
+                    if let Some([sw, sh, u, v]) = *region {
+                        let (du, dv) = (r.u1 - r.u0, r.v1 - r.v0);
+                        let u0 = r.u0 + du * u as f32 / sw as f32;
+                        let v0 = r.v0 + dv * v as f32 / sh as f32;
+                        r.u1 = u0 + du * *w as f32 / sw as f32;
+                        r.v1 = v0 + dv * *h as f32 / sh as f32;
+                        r.u0 = u0;
+                        r.v0 = v0;
                     }
-                    None => batch.rect_uv(at[0], at[1], at[2], at[3], r, abgr(*color)),
-                }
-                if *blend == Blend::Crosshair {
-                    batch.invert_since(start);
+                    match crate::hud::sprite_modifiers::draws(atlas, key, r, at, abgr(*color)) {
+                        // A Polytone screen sprite modifier: the sprite changed, then its overlays.
+                        Some(draws) => {
+                            for d in draws {
+                                batch.rect_uv(d.at[0], d.at[1], d.at[2], d.at[3], d.rect, d.color);
+                            }
+                        }
+                        None => batch.rect_uv(at[0], at[1], at[2], at[3], r, abgr(*color)),
+                    }
+                    if *blend == Blend::Crosshair {
+                        batch.invert_since(start);
+                    }
                 }
             }
             GuiDraw::AtlasSprite {

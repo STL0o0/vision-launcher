@@ -14,6 +14,31 @@ pub struct Picture {
     pub(super) flags: TextureFlags,
 }
 
+impl Picture {
+    /// RGBA pixels that are in no pack, such as an album cover's.
+    pub fn own(width: u32, height: u32, pixels: Vec<u8>, smooth: bool) -> Arc<Self> {
+        debug_assert_eq!(pixels.len(), width as usize * height as usize * 4);
+        Arc::new(Self {
+            id: next_picture_id(),
+            width,
+            height,
+            pixels,
+            flags: TextureFlags {
+                blur: smooth,
+                clamp: true,
+            },
+        })
+    }
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+
+    /// What a [`Blend::Picture`] names it by, and its size.
+    pub fn about(&self) -> (u64, [u32; 2]) {
+        (self.id, [self.width, self.height])
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
     roots: Vec<crate::resource_source::ResourceSource>,
@@ -175,25 +200,30 @@ impl HudBatch {
         let Some(picture) = atlas.pictures.lock().unwrap().get(name) else {
             return;
         };
+        self.own_picture(&picture, [x, y, w, h], [0.0, 0.0, 1.0, 1.0], tint);
+    }
+
+    /// The part `[u0, v0, u1, v1]` of `picture` in `[x, y, w, h]`.
+    pub fn own_picture(
+        &mut self,
+        picture: &Arc<Picture>,
+        [x, y, w, h]: [f32; 4],
+        [u0, v0, u1, v1]: [f32; 4],
+        tint: u32,
+    ) {
         let start = self.vertices.len();
-        self.rect_uv(
-            x,
-            y,
-            w,
-            h,
-            Rect {
-                u0: 0.0,
-                v0: 0.0,
-                u1: 1.0,
-                v1: 1.0,
-                w: picture.width,
-                h: picture.height,
-            },
-            tint,
-        );
+        let whole = Rect {
+            u0,
+            v0,
+            u1,
+            v1,
+            w: picture.width,
+            h: picture.height,
+        };
+        self.rect_uv(x, y, w, h, whole, tint);
         self.blend_since(start, Blend::Picture(picture.id));
         if !self.pictures.iter().any(|p| p.id == picture.id) {
-            self.pictures.push(picture);
+            self.pictures.push(picture.clone());
         }
     }
 

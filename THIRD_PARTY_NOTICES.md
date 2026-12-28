@@ -69,6 +69,30 @@ license.
   description of the behaviour, the Java SE API documentation and the textbook red-black tree, and checked against a
   JVM ([#6741](https://github.com/horizon-rust/horizon/issues/6741)).
 
+## Polyfrost's mods
+
+Vision's own crates (`crates/vision-config`, `vision-hub`, `vision-hud`, `vision-media`, `vision-mods` and
+`vision-client`) port features of [Polyfrost](https://github.com/Polyfrost)'s client mods to Rust. They were written after the originals'
+source and are changed from them. Because of them the built game as a whole is under the GNU General Public License
+version 3 (`LICENSES/GPL-3.0.txt`), and those crates are GPL-3.0-only. `crates/vision-mods-agpl` ports the mods that are under
+the GNU Affero General Public License version 3, and stays under it (`LICENSES/AGPL-3.0.txt`). `docs/vision-ports.md` lists what was ported
+from which project. Vision is not made, supported or endorsed by Polyfrost, and has none of its names or logos in
+its interface.
+
+- [OneConfig](https://github.com/Polyfrost/OneConfig) (`31778bd392c9`), Copyright (C) 2021-2026 Polyfrost Inc.
+  and contributors, LGPL-3.0 with additional terms; conveyed here under the GPL. The settings model, the menu, the HUD
+  editor, the profiles, the themes and the tours.
+- [polyfrost-design-system](https://github.com/Polyfrost/polyfrost-design-system) (`42d6174b573e`),
+  Copyright (C) Polyfrost Inc. and contributors, under the same terms. Measures, colours and icons
+  (`tools/vision-icons/icons`).
+- [EvergreenHUD](https://github.com/Polyfrost/EvergreenHUD) (`b01bb8846c2b`), Copyright (C) Polyfrost Inc. and
+  contributors, GPL-3.0. The HUD's widgets, the media player and the lyrics among them.
+- [PolyPlus](https://github.com/Polyfrost/PolyPlus) (`becd208`) and
+  [OneClient](https://github.com/Polyfrost/OneClient) (`1194b8a`), Copyright (C) Polyfrost Inc. and contributors,
+  GPL-3.0. The lobby and its scenes, the pause screen and the first-launch tours.
+- [PolySprint](https://github.com/Polyfrost/PolySprint) (`5f5bb133984942fedce610c54ff7fb0e0c07c721`), Copyright (C)
+  Polyfrost Inc. and contributors, AGPL-3.0. Toggle Sprint, in `crates/vision-mods-agpl`.
+
 ## Catnip / Ponder
 
 `crates/horizon-client-render/src/fluid_render.rs` translates the still-fluid face tiling and

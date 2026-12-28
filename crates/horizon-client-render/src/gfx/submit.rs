@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 /// Whether frames go to the submit thread, unless `HORIZON_SUBMIT_THREAD` says (`0` off, `1` on):
 /// on Linux, where it was measured faster (+32% FPS in a CPU-bound view on Vulkan, #5779). On
 /// macOS's Metal it stalled: offscreen at render distance 12, a tenth to a half of the frame rate
-/// with 20-180 ms p99 frames, against the same binary without it. Windows is not measured yet.
+/// with 20-180 ms p99 frames, against the same binary without it. On Windows' Vulkan too: +26% FPS
+/// at render distance 32 and +4% at 12, where the GPU is the limit, with the same 1% lows (i5-8600K,
+/// GTX 1060). Direct3D 12 is not measured.
 pub fn wanted() -> bool {
     wanted_for(wgpu::Backend::Vulkan)
 }
@@ -33,6 +35,7 @@ fn wanted_for_setting(backend: wgpu::Backend, setting: Option<&str>) -> bool {
     match setting {
         Some("0") => false,
         Some("1") => true,
+        _ if cfg!(windows) => backend == wgpu::Backend::Vulkan,
         _ => cfg!(target_os = "linux") && backend != wgpu::Backend::Gl,
     }
 }
@@ -317,8 +320,9 @@ mod tests {
         assert!(wanted_for_setting(wgpu::Backend::Gl, Some("1")));
         assert_eq!(
             wanted_for_setting(wgpu::Backend::Vulkan, None),
-            cfg!(target_os = "linux")
+            cfg!(any(target_os = "linux", windows))
         );
+        assert!(!cfg!(windows) || !wanted_for_setting(wgpu::Backend::Dx12, None));
     }
 
     #[test]

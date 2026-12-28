@@ -3677,7 +3677,7 @@ pub fn convert_world_with_installed(
 ) -> Result<WorldConvertTotals> {
     let converter = WORLD_CONVERTER
         .get()
-        .ok_or("This Horizon executable has no native world converter")?;
+        .ok_or("This Vision executable has no native world converter")?;
     converter(request)
 }
 
@@ -3693,7 +3693,7 @@ pub fn prepare_world_storage(
         return Ok(());
     }
     if BACKEND_FACTORY.get().is_none() {
-        return Err("This Horizon executable has no native chunk backend".into());
+        return Err("This Vision executable has no native chunk backend".into());
     }
     require_empty_chunk_storage(world)?;
     level.write_new_native(world)
@@ -4290,7 +4290,7 @@ impl SaveDir {
         let backend = match factory {
             Some(factory) => factory(world, &root, shape)?,
             None if is_native_world(world) || root.join(NATIVE_STORE).exists() => {
-                return Err("This Horizon executable has no native chunk backend".into());
+                return Err("This Vision executable has no native chunk backend".into());
             }
             None => {
                 horizon_world::world_storage::require_no_dimension_conversion(&root)?;

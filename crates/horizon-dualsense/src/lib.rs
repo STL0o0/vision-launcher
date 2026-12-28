@@ -22,6 +22,8 @@ pub mod haptics;
 #[cfg(target_os = "ios")]
 #[path = "haptics_stub.rs"]
 pub mod haptics;
+#[cfg(windows)]
+pub mod listed;
 #[cfg(not(target_os = "ios"))]
 mod retry;
 pub mod trigger;

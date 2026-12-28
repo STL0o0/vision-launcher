@@ -295,6 +295,8 @@ enum Screen {
     Mod,
     /// PvP & HUD's widget editor (game/interface/hud_editor.rs).
     HudEditor,
+    /// Vision's own menu (game/interface/vision_hub.rs).
+    Vision,
 }
 impl Screen {
     /// The id native mods see for this screen (`ScreenView.id`, the
@@ -326,6 +328,7 @@ impl Screen {
             Screen::DebugOptions => "debug_options",
             Screen::Mod => "mod",
             Screen::HudEditor => "hud_editor",
+            Screen::Vision => "vision",
         }
     }
 }
@@ -1124,10 +1127,7 @@ struct TickScratch {
     dripleaf_sections: horizon_client::portal_sections::PortalSections,
 }
 
-#[cfg(feature = "horizon-extras")]
-type LoadingOverlayLogo = [horizon_client::level_loading::LogoFill; 5];
-#[cfg(not(feature = "horizon-extras"))]
-type LoadingOverlayLogo = [horizon_client::level_loading::LogoFill; 0];
+type LoadingOverlayLogo = Vec<horizon_client::level_loading::LogoFill>;
 
 #[derive(Clone, Copy)]
 enum LoadingOverlayPreview {
@@ -2149,6 +2149,8 @@ struct Game<'a> {
     mod_container_viewers: HashMap<(&'static str, (i32, i32, i32)), (u32, i64)>,
     /// Where item entities are, while the block entities tick (hoppers).
     item_columns: Option<machines::ItemColumns>,
+    /// The vehicle and item lists as the block entity pass in progress last looked at them.
+    pass_stamps: Option<block_entity_ticks::PassStamps>,
     /// The item columns for one pass of the players' pickups
     /// (`tick_guests`), rebuilt after any write to the items (a pickup, a
     /// command, an explosion): see `item_columns`.
@@ -6311,7 +6313,7 @@ impl Game<'_> {
                             |_, _, _, _| {},
                         )
                 };
-            } else if self.instances_blocks() {
+            } else if r.instances_still_skulls() {
                 // Still skulls and heads are kept and drawn as instances; the rest goes on.
                 let renderer = self.res.block_entity_render();
                 let section_revision = |pos| r.block_entity_section_revision(pos);
@@ -6347,7 +6349,7 @@ impl Game<'_> {
                     static_block_entities,
                     visible_static_block_entity_sections,
                     static_block_entity_stats,
-                ) = renderer.render_with_gpu_cache_options(
+                ) = renderer.render_with_gpu_cache_and_banners(
                     &scene,
                     visible
                         .iter()
@@ -6357,6 +6359,13 @@ impl Game<'_> {
                     r.block_entity_revision(),
                     section_revision,
                     &mut out,
+                    // Waving flags still need the moving-block eligibility checks.
+                    self.instances_blocks()
+                        .then_some(horizon_client::gfx::BannerDraws::new(
+                            &mut self.block_instances.borrow_mut(),
+                            &mut self.prepared_model_draws.borrow_mut(),
+                            &|blocks| r.reserve_block_instances(blocks, 1),
+                        )),
                 );
                 static_block_entity_stats.static_entities_drawn += still_skulls
                     .sections
@@ -6826,7 +6835,7 @@ impl Game<'_> {
                 "minecraft:the_end",
             ]
             .into_iter()
-            .chain(shapes.extra.iter().map(|level| level.id))
+            .chain(self.level_shapes.extra().iter().map(|level| level.id))
             {
                 if let Ok(key) = horizon_core::LevelKey::parse(id) {
                     tables.bound.publish_level(key);
@@ -7111,6 +7120,7 @@ impl Game<'_> {
         // worldgen bundle) alive; the empty generator lets them go (#19332).
         self.forget_streaming_terrain();
         self.world = Game::world_for_mods(self.res.facts().air, 0);
+        self.level_shapes = Default::default();
         self.player = None;
         self.native_camera_frame = None;
         // `LocalPlayer`'s constructor: `KeyMapping.resetToggleKeys`, so a sneak or sprint toggled
@@ -8996,8 +9006,14 @@ impl Game<'_> {
             self.gui.atlas.pack_pixels();
             self.pack.render.pixels.pack();
         }
+        self.settings.roomy_gui = self.screen == Screen::Options
+            && horizon_client::menu_style::surfaces() == horizon_client::menu_style::Surfaces::Flat;
         // Before any text of this frame: a full glyph region starts over.
-        self.gui.atlas.font.begin_frame();
+        let window = self.renderer.as_ref().map(|r| [r.config.width, r.config.height]);
+        let scale = window.map_or(2, |size| {
+            Self::gui_metrics(size, self.settings.gui_scale_inputs()).gui.scale
+        });
+        self.gui.atlas.font.begin_frame(scale as f32);
         if self.clock.still() {
             // Obfuscated text picks the same glyphs in a frame of the same world tick.
             self.gui.atlas.font.reseed(self.visual_ticks() as i64);
@@ -9163,8 +9179,7 @@ impl Game<'_> {
                 let gui = Self::gui_metrics(size, self.settings.gui_scale_inputs());
                 let (style, logo) = Self::native_loading_overlay_brand(
                     self.settings.file.bool("darkMojangStudiosBackground"),
-                    gui.width,
-                    gui.height,
+                    [gui.width, gui.height, gui.scale],
                     mod_api::LoadingOverlayPhase::Reload,
                     frame.progress,
                 );
@@ -9212,8 +9227,7 @@ impl Game<'_> {
                 let gui = Self::gui_metrics(size, self.settings.gui_scale_inputs());
                 let (style, logo) = Self::native_loading_overlay_brand(
                     self.settings.file.bool("darkMojangStudiosBackground"),
-                    gui.width,
-                    gui.height,
+                    [gui.width, gui.height, gui.scale],
                     mod_api::LoadingOverlayPhase::Startup,
                     frame.progress,
                 );
@@ -9529,7 +9543,7 @@ impl Game<'_> {
         // GameRenderer.render3dHud: the debug crosshair, first person with the HUD shown.
         let mut crosshair = horizon_client::gizmos::Gizmos::default();
         if debug_crosshair_drawn(
-            self.debug_crosshair(),
+            self.debug_crosshair() && !self.vision_axes(),
             self.camera_type.is_first_person(),
             self.ui.hide_gui,
             self.shows_panorama(),
@@ -9642,7 +9656,9 @@ impl Game<'_> {
         };
         pr.lap("pr_outline");
         let title = self.shows_panorama();
-        let (yaw, pitch) = if title {
+        let (yaw, pitch) = if title && let Some(view) = vision_menus::view() {
+            view
+        } else if title {
             // PanoramaRenderer: the title cube spins at 0.1 degrees per tick, pitched 10 degrees.
             (
                 self.panorama_rotation.update(
@@ -10491,6 +10507,9 @@ impl Game<'_> {
             if self.screenshot_shortcut(key, event.repeat) {
                 return;
             }
+        }
+        if self.vision_event(&event) {
+            return;
         }
         // KeyboardHandler.keyPress: the debug keys come before the game's.
         if let WindowEvent::KeyboardInput {
@@ -12083,6 +12102,7 @@ impl Game<'_> {
                         }
                         self.frames += 1;
                         self.fps_frames += 1;
+                        vision_client::frame();
                         horizon_client::crash::debug_crash_tick();
                         if self.fps_at.elapsed() >= Duration::from_secs(1) {
                             self.fps = self.fps_frames as f32 / self.fps_at.elapsed().as_secs_f32();
@@ -12796,6 +12816,7 @@ impl<'a> Game<'a> {
             mod_screen: None,
             mod_container_viewers: HashMap::new(),
             item_columns: None,
+            pass_stamps: None,
             pickup_columns: None,
             pass_mobs: None,
             geyser_early_launches: Vec::new(),

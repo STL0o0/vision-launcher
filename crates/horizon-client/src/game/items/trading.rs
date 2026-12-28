@@ -21,7 +21,7 @@ use horizon_client::{
 
 /// The merchant screen is 100 px wider than the 176-px menus it shares an origin with.
 const SHIFT: f32 = -50.0;
-const GREY: u32 = 0xFF40_4040;
+const GREY: u32 = horizon_client::vision::PANEL_LABEL;
 
 pub(super) struct MerchantState {
     /// The merchant's side of the menu: offers, experience, level, the

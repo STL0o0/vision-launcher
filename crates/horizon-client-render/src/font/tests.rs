@@ -1026,14 +1026,14 @@ fn a_full_glyph_region_recovers_at_the_next_frame() {
     assert!(font.glyph('b').rect.is_none());
     assert!(font.glyph('b').rect.is_none());
     assert_eq!(font.epoch(), epoch);
-    font.begin_frame();
+    font.begin_frame(2.0);
     assert_ne!(font.epoch(), epoch);
     let b = font.glyph('b');
     assert!(b.rect.is_some());
     assert_eq!(b.advance, a.advance);
     // Nothing overflowed since: the next frame keeps the glyphs.
     let epoch = font.epoch();
-    font.begin_frame();
+    font.begin_frame(2.0);
     assert_eq!(font.epoch(), epoch);
 }
 
@@ -1060,7 +1060,7 @@ fn a_character_without_a_provider_does_not_reset_the_region() {
     let _ = std::fs::remove_dir_all(&root);
     let epoch = font.epoch();
     assert!(font.glyph('z').rect.is_none());
-    font.begin_frame();
+    font.begin_frame(2.0);
     assert_eq!(font.epoch(), epoch);
 }
 
@@ -2285,7 +2285,7 @@ fn a_cell_no_region_holds_is_the_missing_glyph() {
         .map(|p| (p.x, p.y, p.width, p.height))
         .collect();
     assert_eq!(placed, [(0, 0, 10, 32)]);
-    font.begin_frame();
+    font.begin_frame(2.0);
     assert_eq!(font.epoch(), epoch);
 }
 

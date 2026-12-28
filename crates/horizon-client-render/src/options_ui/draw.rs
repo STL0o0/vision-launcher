@@ -7,6 +7,8 @@ fn button_id(page: Page, act: &Act) -> Option<&'static str> {
     match (page, act) {
         (_, Act::Done) => Some("done"),
         (_, Act::Cycle(opt)) => opt.agent_id(),
+        (_, Act::Nav(Page::Main)) => Some("general"),
+        (_, Act::Nav(page)) => button_id(Page::Main, &Act::Push(*page)),
         (Page::Horizon, Act::Push(Page::Agent)) => Some("ai-agent"),
         (Page::Main, Act::Push(page)) => Some(match page {
             Page::Online => "online",
@@ -134,7 +136,9 @@ impl OptionsUi {
             let (_, top, bottom, _) = layout.parts();
             self.size = (w, h);
             ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
-            if bottom > top {
+            if let Some(cols) = framed::columns(w, h) {
+                shell::window(batch, atlas, &cols);
+            } else if bottom > top {
                 ui::list_background(batch, atlas, top, bottom, in_world);
             }
             FrameDraw::Standard(layout)
@@ -256,6 +260,7 @@ impl OptionsUi {
             }
             _ => panic!("options overlays follow contents"),
         }
+        crate::graphics_style::end(batch);
     }
     #[cfg(test)]
     pub(super) fn draw_test_frame(
@@ -343,7 +348,12 @@ impl OptionsUi {
         let list_key = crate::widgets::key_of(&format!("options/{page:?}/list"));
         let framebuffer = [(w * batch.scale) as i32, (h * batch.scale) as i32];
         if list {
-            self.narrate_list(widgets, list_key, (top, bottom), w, cursor);
+            self.narrate_list(widgets, list_key, (top, bottom), (w, h), cursor);
+        }
+        let frame = framed::columns(w, h);
+        if let Some(cols) = &frame {
+            shell::plate(batch, atlas, cols, &tr(Self::title(page)).plain());
+            shell::mark(batch, atlas, cols, "");
         }
         let mut tooltip = None;
         // The widget a keyboard-focused tooltip belongs to: `MenuTooltipPositioner`
@@ -377,7 +387,10 @@ impl OptionsUi {
                         .split('\n')
                         .map(|l| Text::literal(l.to_owned()))
                         .collect::<Vec<_>>(),
-                    _ => atlas.font.split(&tip, 170.0),
+                    _ => {
+                        let wide = frame.as_ref().map_or(170.0, |cols| cols.dock[2] - 24.0);
+                        atlas.font.split(&tip, wide)
+                    }
                 });
                 tooltip_rect =
                     (!pointer_over || self.pad_driving).then_some([wd.x, wd.y, wd.w, wd.h]);
@@ -398,6 +411,11 @@ impl OptionsUi {
                     crate::widgets::last_narratable(|n| {
                         narrate_widget(self, n, s, wd, hover, list_key, framebuffer);
                     });
+                    if frame.is_some() {
+                        batch.vertices.truncate(start);
+                        let flags = (hover && *active, *active);
+                        framed::button(batch, atlas, wd, label, act, flags);
+                    }
                 }
                 WKind::Slider { label, value, opt } => {
                     let dragging = self.dragging == Some(*opt);
@@ -420,6 +438,10 @@ impl OptionsUi {
                     crate::widgets::last_narratable(|n| {
                         narrate_widget(self, n, s, wd, hover, list_key, framebuffer);
                     });
+                    if frame.is_some() {
+                        batch.vertices.truncate(start);
+                        framed::slider(batch, atlas, wd, label, shown, hover || dragging);
+                    }
                 }
                 WKind::Text {
                     text,
@@ -428,6 +450,8 @@ impl OptionsUi {
                 } => {
                     if text.is_empty() {
                         batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, *color);
+                    } else if let Some(cols) = frame.as_ref().filter(|_| wd.list) {
+                        framed::line(batch, atlas, cols, wd, text, (*color, *centered));
                     } else if *centered {
                         let tw = atlas.font.width_text(text);
                         // A list's header row (OptionsList.HeaderEntry,
@@ -476,7 +500,10 @@ impl OptionsUi {
                     // padded by 4; focused, a black fill with a white border
                     // (`BackgroundFill.ON_FOCUS`, `alwaysShowBorder(false)`).
                     let tw = atlas.font.width_text(text);
-                    let tx = wd.x + ((wd.w - tw) / 2.0).floor();
+                    let tx = match &frame {
+                        Some(cols) => cols.list_x + 4.0,
+                        None => wd.x + ((wd.w - tw) / 2.0).floor(),
+                    };
                     let rect = [tx - 4.0, wd.y, tw + 8.0, wd.h];
                     crate::widgets::narratable(|| {
                         crate::widgets::Narratable::text(text.plain(), rect)
@@ -490,8 +517,10 @@ impl OptionsUi {
                     // never run. A press on it is a click `OptionsUi::click`
                     // focuses, with no activation.
                     crate::widgets::target_as(rect, crate::widgets::Kind::Button);
-                    // focus only, the mouse alone draws no box
-                    if is_focused || self.nav_focus == Some(rect) {
+                    if frame.is_some() {
+                        let lit = is_focused || self.nav_focus == Some(rect);
+                        framed::heading(batch, atlas, text, (tx, wd.y + 5.0), lit);
+                    } else if is_focused || self.nav_focus == Some(rect) {
                         batch.fill(atlas, rect[0], rect[1], rect[2], rect[3], u32::MAX);
                         batch.fill(
                             atlas,
@@ -502,7 +531,9 @@ impl OptionsUi {
                             rgba(0, 0, 0, 255),
                         );
                     }
-                    batch.text_styled(atlas, text, tx, wd.y + 4.0, u32::MAX, true);
+                    if frame.is_none() {
+                        batch.text_styled(atlas, text, tx, wd.y + 4.0, u32::MAX, true);
+                    }
                 }
                 WKind::Field {
                     value,
@@ -543,7 +574,9 @@ impl OptionsUi {
                         crate::widgets::Kind::Row,
                     );
                     crate::widgets::target_as(rect, crate::widgets::Kind::Row);
-                    if *selected || is_focused {
+                    if frame.is_some() {
+                        framed::language(batch, atlas, rect, (*selected, pointer_over || is_focused));
+                    } else if *selected || is_focused {
                         batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, u32::MAX);
                         batch.fill(
                             atlas,
@@ -570,9 +603,13 @@ impl OptionsUi {
             }
         }
         if list {
-            ui::separators(batch, atlas, top, bottom, in_world);
-            let sx = self.scrollbar_x(w);
-            ui::scrollbar(batch, atlas, sx, top, bottom, content, self.scroll);
+            let sx = self.scrollbar_x((w, h));
+            if let Some(cols) = &frame {
+                shell::scroller(batch, atlas, cols, content, self.scroll);
+            } else {
+                ui::separators(batch, atlas, top, bottom, in_world);
+                ui::scrollbar(batch, atlas, sx, top, bottom, content, self.scroll);
+            }
             // AbstractScrollArea.extractScrollbar: over a scrollable bar, the
             // hand, or the vertical resize while it is dragged.
             if ui::scrollbar_thumb(top, bottom, content, self.scroll).is_some()
@@ -639,6 +676,15 @@ impl OptionsUi {
                 );
             }
             self.settings_search = search;
+        }
+        if let Some(cols) = &frame {
+            // What the pointed-at option does, in the strip that is always there for it.
+            let lines = tooltip.unwrap_or_else(|| match page {
+                Page::Language => vec![tr("options.languageAccuracyWarning")],
+                _ => Vec::new(),
+            });
+            framed::strip(batch, atlas, cols, &lines);
+            return FrameDraw::Complete;
         }
         FrameDraw::Tooltip(tooltip, tooltip_rect)
     }

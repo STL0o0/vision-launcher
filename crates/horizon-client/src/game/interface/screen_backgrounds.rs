@@ -114,6 +114,9 @@ impl Game<'_> {
     /// `Screen.extractBlurredBackground` over the panorama or the world and
     /// HUD, when `menuBackgroundBlurriness` is at least 1.
     pub(super) fn menu_blur(&self) -> Option<f32> {
+        // Vision's pause screen blurs what it covers itself.
+        let vision_pause = self.screen == Screen::Paused
+            && super::vision_hub::with(|v| v.shows()) == Some(vision_client::screens::Which::Pause);
         let blurred = self.remote_loading()
             || self.title.as_ref().is_some_and(|t| {
                 matches!(self.screen, Screen::Options | Screen::Win)
@@ -121,7 +124,7 @@ impl Game<'_> {
             })
             || (self.title.is_none()
                 && self.player.is_some()
-                && (self.screen.blurs_background(self.pause_menu)
+                && (self.screen.blurs_background(self.pause_menu && !vision_pause)
                     || self.dialog_open()
                     || (self.screen == Screen::Win && self.win_screen_pauses())))
             || self.screen_blur_requested.get();

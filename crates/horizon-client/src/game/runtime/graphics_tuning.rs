@@ -571,7 +571,7 @@ impl Tuning {
         } else if self.running && self.progress.is_some() {
             "Preparing the world (one time)"
         } else if self.running {
-            "Running. Close Horizon to pause."
+            "Running. Close Vision to pause."
         } else if self.session.as_ref().is_some_and(|s| !s.is_complete()) {
             "Interrupted. It resumes next time."
         } else if presets.iter().any(|p| !p.changes.is_empty()) {

@@ -35,7 +35,11 @@ fn indirect_draws_are_validated_only_in_debug_builds_and_on_directx_12() {
     if std::env::var_os("WGPU_VALIDATION_INDIRECT_CALL").is_none()
         && std::env::var_os("WGPU_BACKEND").is_none()
     {
-        assert_eq!(validated(wgpu::Backends::default()), cfg!(debug_assertions));
+        // The default backends have DirectX 12 among them on Windows.
+        assert_eq!(
+            validated(wgpu::Backends::default()),
+            cfg!(debug_assertions) || cfg!(windows)
+        );
         assert_eq!(validated(wgpu::Backends::VULKAN), cfg!(debug_assertions));
         assert_eq!(
             validated(wgpu::Backends::DX12),

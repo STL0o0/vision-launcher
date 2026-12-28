@@ -8270,26 +8270,7 @@ impl Screen {
                             if *selected_row == Some(i) {
                                 // `AbstractSelectionList.extractSelection`: the entry's
                                 // 280x36 rect, white while the list is focused.
-                                batch.fill(
-                                    atlas,
-                                    rx,
-                                    y,
-                                    280.0,
-                                    ROW_HEIGHT,
-                                    if list_focused {
-                                        0xFFFF_FFFF
-                                    } else {
-                                        0xFF80_8080
-                                    },
-                                );
-                                batch.fill(
-                                    atlas,
-                                    rx + 1.0,
-                                    y + 1.0,
-                                    278.0,
-                                    ROW_HEIGHT - 2.0,
-                                    0xFF00_0000,
-                                );
+                                crate::vision::selection(batch, atlas, [rx, y, 280.0, ROW_HEIGHT], list_focused);
                             }
                             // `Entry.extractContent`: the owner's 32px face at the content
                             // origin (`extractPlayerFace`), the text 40 in, at +3, +14
@@ -8739,29 +8720,6 @@ impl Screen {
                         TAB_HEIGHT,
                         u32::MAX,
                     );
-                    if selected {
-                        crate::ui::menu_background(
-                            batch,
-                            atlas,
-                            x + 2.0,
-                            2.0,
-                            tab_w - 4.0,
-                            22.0,
-                            false,
-                        );
-                        // The underline is the label's width, at most tabWidth - 4,
-                        // centred in the tab.
-                        let label_w =
-                            HudBatch::text_width(atlas, &t(which.title())).min(tab_w - 4.0);
-                        batch.fill(
-                            atlas,
-                            x + ((tab_w - label_w) / 2.0).floor(),
-                            22.0,
-                            label_w,
-                            1.0,
-                            u32::MAX,
-                        );
-                    }
                     crate::ui::menu_tab_label(
                         batch,
                         atlas,
@@ -9394,8 +9352,7 @@ impl Screen {
                     if picked {
                         // `AbstractSelectionList.extractSelection`: the entry black, its
                         // outline white (the list is focused).
-                        batch.fill(atlas, left, y, 220.0, 16.0, 0xFFFF_FFFF);
-                        batch.fill(atlas, left + 1.0, y + 1.0, 218.0, 14.0, 0xFF00_0000);
+                        crate::vision::selection(batch, atlas, [left, y, 220.0, 16.0], true);
                     }
                     batch.text(atlas, &label, left + 7.0, y + 4.0, u32::MAX, true);
                     // `Entry.extractContent`: the region's `ServiceQuality` icon, 10x8 at
@@ -9588,19 +9545,7 @@ impl Screen {
                             if *selected == Some(i) {
                                 // `extractSelection`: the whole 308x28 entry, then its
                                 // one-pixel black inner fill.
-                                batch.fill(
-                                    atlas,
-                                    rx,
-                                    y,
-                                    308.0,
-                                    28.0,
-                                    if list_focused {
-                                        0xFFFF_FFFF
-                                    } else {
-                                        0xFF80_8080
-                                    },
-                                );
-                                batch.fill(atlas, rx + 1.0, y + 1.0, 306.0, 26.0, 0xFF00_0000);
+                                crate::vision::selection(batch, atlas, [rx, y, 308.0, 28.0], list_focused);
                             }
                             // `Entry.extractContent`: the code alone, centred in its row.
                             batch.text(atlas, &code.code, rx + 10.0, y + 10.0, u32::MAX, true);
@@ -9843,26 +9788,7 @@ impl Screen {
                         if self.pdp_row == Some(row) {
                             // `AbstractSelectionList.extractSelection`: the row black, its
                             // outline white with the list focused and grey without.
-                            batch.fill(
-                                atlas,
-                                rx,
-                                y,
-                                PDP_ROW_WIDTH,
-                                *height,
-                                if list_focused {
-                                    0xFFFF_FFFF
-                                } else {
-                                    0xFF80_8080
-                                },
-                            );
-                            batch.fill(
-                                atlas,
-                                rx + 1.0,
-                                y + 1.0,
-                                PDP_ROW_WIDTH - 2.0,
-                                *height - 2.0,
-                                0xFF00_0000,
-                            );
+                            crate::vision::selection(batch, atlas, [rx, y, PDP_ROW_WIDTH, *height], list_focused);
                         }
                         if let Some(image) = image {
                             crate::ui::blit_sprite(
@@ -10432,26 +10358,7 @@ impl Screen {
                         if *selected == Some(i) {
                             // `AbstractSelectionList.extractSelection`: the whole entry,
                             // white while the list is focused.
-                            batch.fill(
-                                atlas,
-                                rx,
-                                y,
-                                ROW_WIDTH,
-                                TEMPLATE_ROW,
-                                if list_focused {
-                                    0xFFFF_FFFF
-                                } else {
-                                    0xFF80_8080
-                                },
-                            );
-                            batch.fill(
-                                atlas,
-                                rx + 1.0,
-                                y + 1.0,
-                                ROW_WIDTH - 2.0,
-                                TEMPLATE_ROW - 2.0,
-                                0xFF00_0000,
-                            );
+                            crate::vision::selection(batch, atlas, [rx, y, ROW_WIDTH, TEMPLATE_ROW], list_focused);
                         }
                         // `RealmsTextureManager.worldTemplate`: the service's base64 PNG,
                         // decoded to a 64x64 icon slot and drawn 38x38 inside the frame.
@@ -11066,26 +10973,7 @@ impl Screen {
                         // `AbstractSelectionList.extractSelection`: the entry's own
                         // 300x36 rectangle in white with the list focused, grey without,
                         // then its black inner fill.
-                        batch.fill(
-                            atlas,
-                            rx,
-                            y,
-                            ROW_WIDTH,
-                            ROW_HEIGHT,
-                            if list_focused {
-                                0xFFFF_FFFF
-                            } else {
-                                0xFF80_8080
-                            },
-                        );
-                        batch.fill(
-                            atlas,
-                            rx + 1.0,
-                            y + 1.0,
-                            ROW_WIDTH - 2.0,
-                            ROW_HEIGHT - 2.0,
-                            rgba(0, 0, 0, 255),
-                        );
+                        crate::vision::selection(batch, atlas, [rx, y, ROW_WIDTH, ROW_HEIGHT], list_focused);
                     }
                     if server.state == "UNINITIALIZED" {
                         // `ServerEntry.extractContent`: `getContentX() - 5` is the globe

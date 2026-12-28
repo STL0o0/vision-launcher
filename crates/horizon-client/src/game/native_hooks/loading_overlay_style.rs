@@ -15,18 +15,17 @@ impl Game<'_> {
 
     pub(in crate::game) fn native_loading_overlay_brand(
         dark: bool,
-        w: f32,
-        h: f32,
+        [w, h, scale]: [f32; 3],
         phase: LoadingOverlayPhase,
         progress: f32,
     ) -> (LoadingOverlayStyle, crate::game::LoadingOverlayLogo) {
         let mut style = level_loading::stock_style();
         #[cfg(feature = "horizon-extras")]
-        let logo = crate::game::loading_mark::brand(&mut style, dark, w, h);
+        let logo = crate::game::loading_mark::brand(&mut style, dark, [w, h, scale]);
         #[cfg(not(feature = "horizon-extras"))]
         let logo = {
-            let _ = (dark, w, h);
-            []
+            let _ = (dark, w, h, scale);
+            Vec::new()
         };
         Self::native_loading_overlay_style(phase, progress, &mut style);
         (style, logo)
@@ -40,8 +39,8 @@ impl Game<'_> {
         dark: bool,
         phase: LoadingOverlayPhase,
     ) {
-        let (style, logo) =
-            Self::native_loading_overlay_brand(dark, batch.width, batch.height, phase, progress);
+        let size = [batch.width, batch.height, batch.scale];
+        let (style, logo) = Self::native_loading_overlay_brand(dark, size, phase, progress);
         level_loading::draw_loading_overlay_with_style(batch, atlas, line, progress, &style, &logo);
     }
 }

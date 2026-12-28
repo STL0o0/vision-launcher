@@ -14,7 +14,7 @@ use crate::{
     distant_decorations::DistantDecorations,
     fast_hash::{FxHashMap, FxHasher},
     font::{Font, Glyph},
-    gfx::mark_oit,
+    gfx::{BannerDraws, mark_oit},
     hud::Rect,
     mesher::{CULL_BACK, Vertex, cull_back},
     models::load_visibility,
@@ -2354,6 +2354,7 @@ impl BlockEntityRenderer {
             None,
             0,
             false,
+            None,
         );
     }
     /// Draws block entities with only the requested renderer caches enabled.
@@ -2387,6 +2388,7 @@ impl BlockEntityRenderer {
             cache_guard.as_deref_mut(),
             0,
             true,
+            None,
         );
     }
     /// Renders cacheable block-entity models into per-section snapshots. The
@@ -2401,6 +2403,35 @@ impl BlockEntityRenderer {
         membership_revision: u64,
         section_revision: impl Fn([i32; 3]) -> Option<StaticSectionRevision>,
         out: &mut Vec<Vertex>,
+    ) -> (
+        Arc<[StaticSectionSnapshot]>,
+        Vec<[i32; 3]>,
+        StaticCacheFrameStats,
+    ) {
+        self.render_with_gpu_cache_and_banners(
+            scene,
+            blocks,
+            cache_candidates,
+            options,
+            membership_revision,
+            section_revision,
+            out,
+            None,
+        )
+    }
+
+    /// Like [`Self::render_with_gpu_cache_options`], with waving flags
+    /// drawn at their place among the other block and entity draws.
+    pub fn render_with_gpu_cache_and_banners<'a>(
+        &self,
+        scene: &Scene,
+        blocks: impl Iterator<Item = &'a ([i32; 3], u32)>,
+        cache_candidates: impl Iterator<Item = &'a ([i32; 3], u32)>,
+        options: CacheOptions,
+        membership_revision: u64,
+        section_revision: impl Fn([i32; 3]) -> Option<StaticSectionRevision>,
+        out: &mut Vec<Vertex>,
+        banners: Option<BannerDraws<'_>>,
     ) -> (
         Arc<[StaticSectionSnapshot]>,
         Vec<[i32; 3]>,
@@ -2436,6 +2467,7 @@ impl BlockEntityRenderer {
                 None,
                 0,
                 false,
+                None,
             );
             return (
                 Arc::from([]),
@@ -2474,6 +2506,7 @@ impl BlockEntityRenderer {
             cache_guard.as_deref_mut(),
             frame_stamp,
             true,
+            None,
         );
         let visible = self.render_inner(
             &shapes,
@@ -2490,6 +2523,7 @@ impl BlockEntityRenderer {
             cache_guard.as_deref_mut(),
             frame_stamp,
             false,
+            banners,
         );
         cache_guard
             .map(|mut cache| {
@@ -2544,6 +2578,7 @@ impl BlockEntityRenderer {
             cache_guard.as_deref_mut(),
             0,
             true,
+            None,
         )
         .stats
     }
@@ -2563,6 +2598,7 @@ impl BlockEntityRenderer {
         mut cache: Option<&mut StaticGeometry>,
         frame_stamp: u64,
         run_housekeeping: bool,
+        mut banners: Option<BannerDraws<'_>>,
     ) -> RenderCacheResult {
         let lights = diffuse_lights(scene.nether);
         let clear_sign_texts = self
@@ -2609,6 +2645,7 @@ impl BlockEntityRenderer {
             let (pos, state) = *block;
             let start = out.len();
             before(pos, state, start);
+            let mut instanced_flag = false;
             'draw: {
                 let kind = self.kind(state);
                 if matches!(kind, Kind::None) {
@@ -2753,7 +2790,7 @@ impl BlockEntityRenderer {
                     {
                         let packed = scene.world.light(pos[0], pos[1], pos[2]);
                         let origin = camera_relative(pos, scene.camera);
-                        self.render_banner(
+                        instanced_flag = self.render_banner(
                             shapes_ref,
                             scene,
                             pos,
@@ -2764,6 +2801,7 @@ impl BlockEntityRenderer {
                             false,
                             true,
                             out,
+                            banners.as_mut(),
                         );
                     }
                     break 'draw;
@@ -2813,7 +2851,7 @@ impl BlockEntityRenderer {
                     {
                         let packed = scene.world.light(pos[0], pos[1], pos[2]);
                         let origin = camera_relative(pos, scene.camera);
-                        self.render_banner(
+                        instanced_flag = self.render_banner(
                             shapes_ref,
                             scene,
                             pos,
@@ -2824,6 +2862,7 @@ impl BlockEntityRenderer {
                             false,
                             true,
                             out,
+                            banners.as_mut(),
                         );
                     }
                     break 'draw;
@@ -3017,7 +3056,7 @@ impl BlockEntityRenderer {
                         && !still
                         && self.is_dynamic_visible(scene, shapes, pos, state, kind, None)
                     {
-                        self.render_banner(
+                        instanced_flag = self.render_banner(
                             shapes_ref,
                             scene,
                             pos,
@@ -3028,6 +3067,7 @@ impl BlockEntityRenderer {
                             false,
                             true,
                             out,
+                            banners.as_mut(),
                         );
                     }
                     break 'draw;
@@ -3053,7 +3093,7 @@ impl BlockEntityRenderer {
                 );
             }
             after(pos, state, start, out);
-            if out.len() > start && !cache_only {
+            if (out.len() > start || instanced_flag) && !cache_only {
                 result.stats.dynamic_entities_drawn += 1;
             }
         }
@@ -3813,7 +3853,7 @@ impl BlockEntityRenderer {
             }
             Kind::Banner { .. } => {
                 self.render_banner(
-                    shapes, scene, pos, kind, base, packed, lights, crumbling, false, out,
+                    shapes, scene, pos, kind, base, packed, lights, crumbling, false, out, None,
                 );
             }
             Kind::Skull {
@@ -4256,14 +4296,15 @@ impl BlockEntityRenderer {
         crumbling: bool,
         skip_pole: bool,
         out: &mut Vec<Vertex>,
-    ) {
-        let Kind::Banner { color, .. } = kind else {
-            return;
+        mut banners: Option<&mut BannerDraws<'_>>,
+    ) -> bool {
+        let Kind::Banner { color, wall, .. } = kind else {
+            return false;
         };
         let Some((main, flag, transform, main_key, flag_key)) =
             Self::banner_parts(shapes, kind, base)
         else {
-            return;
+            return false;
         };
         let phase = if pos == STANDALONE_POS {
             0.0
@@ -4320,21 +4361,61 @@ impl BlockEntityRenderer {
             draw_part(main, "root", transform, &none, paint, out);
         }
         let baked = is_baked_lights(lights);
-        let mut flag_quads: Option<FlagQuads> = None;
+        // The one waving part of the standing and wall models. A custom
+        // hierarchy or non-uniform scale needs the full normal calculation.
+        let pose = banners.as_mut().and_then(|draws| {
+            let [(name, part)] = flag.children.as_slice() else {
+                return None;
+            };
+            if baked
+                || !flag.polygons.is_empty()
+                || name != "flag"
+                || !part.children.is_empty()
+                || flag.pose[6..] != [1.0; 3]
+                || part.pose[6..] != [1.0; 3]
+            {
+                return None;
+            }
+            let mut p = part.pose;
+            wave(name, &mut p);
+            draws.pose(
+                *wall,
+                &part.polygons,
+                part_transform(part_transform(transform, flag.pose), p),
+            )
+        });
+        let mut instanced = false;
+        let mut flag_quads = None;
+        let mut emit = |paint: Paint, out: &mut Vec<Vertex>| {
+            // An emissive overlay is interleaved face by face.
+            if paint.glow.is_none()
+                && let (Some(draws), Some(pose)) = (banners.as_mut(), pose)
+                && draws.layer(
+                    out.len(),
+                    pose,
+                    paint.sprite,
+                    pack_color(paint.tint, 255, 1.0),
+                    paint.light,
+                )
+            {
+                instanced = true;
+            } else {
+                let quads = flag_quads.get_or_insert_with(|| {
+                    collect_flag_quads(flag, transform, &wave, lights, baked)
+                });
+                emit_flag_layer(quads, paint, baked, out);
+            }
+        };
         if let Some(paint) = paint(flag_texture, 0xFFFFFF) {
-            let quads = flag_quads
-                .get_or_insert_with(|| collect_flag_quads(flag, transform, &wave, lights, baked));
-            emit_flag_layer(quads, paint, baked, out);
+            emit(paint, out);
         }
         if crumbling {
-            return;
+            return instanced;
         }
         // The base colour and the patterns: `RenderTypes.bannerPattern`, which blends.
         let patterns = out.len();
         if let Some(paint) = paint("entity/banner/base", *color) {
-            let quads = flag_quads
-                .get_or_insert_with(|| collect_flag_quads(flag, transform, &wave, lights, baked));
-            emit_flag_layer(quads, paint, baked, out);
+            emit(paint, out);
         }
         let mut pattern_count = 0usize;
         (scene.banner)(pos, &mut |texture, tint| {
@@ -4343,15 +4424,13 @@ impl BlockEntityRenderer {
             }
             pattern_count += 1;
             if let Some(paint) = paint(texture, tint) {
-                let quads = flag_quads.get_or_insert_with(|| {
-                    collect_flag_quads(flag, transform, &wave, lights, baked)
-                });
-                emit_flag_layer(quads, paint, baked, out);
+                emit(paint, out);
             }
         });
         for v in &mut out[patterns..] {
             v.layer |= crate::gfx::BANNER_PATTERN;
         }
+        instanced
     }
 }
 
@@ -4406,6 +4485,32 @@ pub struct BeamShape {
 /// rotating solid beam and its translucent glow. The sprite's v range rides
 /// in the light bytes (the entity shader wraps v for layer 6).
 pub fn beam(base: Mat4, b: BeamShape, s: Rect, out: &mut Vec<Vertex>) {
+    beam_at(base, Vec3::new(0.5, 0.0, 0.5), b, s, out);
+}
+
+/// One frame's directions, face order and scrolling UVs for the instanced beam.
+/// Keep the centre at zero so scaling a direction never has to undo a translation.
+pub(crate) fn unit_beam(time: f32, sprite: Rect) -> Vec<Vertex> {
+    let mut vertices = Vec::with_capacity(32);
+    beam_at(
+        Mat4::IDENTITY,
+        Vec3::ZERO,
+        BeamShape {
+            scale: 1.0,
+            time,
+            start: 0,
+            height: 1,
+            color: 0xffffff,
+            solid_radius: 1.0,
+            glow_radius: 1.0,
+        },
+        sprite,
+        &mut vertices,
+    );
+    vertices
+}
+
+fn beam_at(base: Mat4, center: Vec3, b: BeamShape, s: Rect, out: &mut Vec<Vertex>) {
     let q = |v: f32| (v * 65535.0).round().clamp(0.0, 65535.0) as u32;
     let wrap = q(s.v0) | q(s.v1 - s.v0) << 16;
     let color = b.color;
@@ -4427,6 +4532,7 @@ pub fn beam(base: Mat4, b: BeamShape, s: Rect, out: &mut Vec<Vertex>) {
     let v1 = b.height as f32 * b.scale * (0.5 / r) + v2;
     let part = BeamPart {
         base,
+        center,
         start: b.start,
         end,
         s,
@@ -4448,6 +4554,7 @@ pub fn beam(base: Mat4, b: BeamShape, s: Rect, out: &mut Vec<Vertex>) {
 }
 struct BeamPart {
     base: Mat4,
+    center: Vec3,
     start: i32,
     end: i32,
     s: Rect,
@@ -4467,7 +4574,7 @@ impl BeamPart {
         for (a, b) in [(wn, en), (es, ws), (en, es), (ws, wn)] {
             let at = |c: Vec3, y: i32| {
                 self.base
-                    .transform_point3(Vec3::new(0.5, 0.0, 0.5) + c + Vec3::new(0.0, y as f32, 0.0))
+                    .transform_point3(self.center + c + Vec3::new(0.0, y as f32, 0.0))
             };
             for (p, uv) in [
                 (at(a, self.end), [s.u1, v1]),

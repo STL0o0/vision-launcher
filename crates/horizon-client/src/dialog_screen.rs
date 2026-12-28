@@ -852,7 +852,7 @@ mod tests {
     fn a_dialog_is_laid_out_again_when_the_font_changes() {
         let (font, dialog, cache) = (glyphless_font(), notice(), LayoutCache::default());
         let before = cache.get(&dialog, &font, (640.0, 480.0));
-        font.begin_frame();
+        font.begin_frame(2.0);
         assert!(
             Arc::ptr_eq(&before, &cache.get(&dialog, &font, (640.0, 480.0))),
             "a frame that resets no glyphs keeps the layout"

@@ -1,0 +1,19 @@
+[package]
+name = "vision-mods"
+version = "0.1.0"
+edition.workspace = true
+# Ported from Polyfrost's GPL-3.0 and LGPL-3.0 client mods; see THIRD_PARTY_NOTICES.md.
+license = "GPL-3.0-only"
+rust-version.workspace = true
+description = "Vision's built-in mods: their settings and what they work out (docs/vision-ports.md)"
+
+[dependencies]
+horizon-client-render = { path = "../horizon-client-render" }
+vision-config = { path = "../vision-config" }
+base64 = "0.22"
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
+png = "0.18"
+serde_json = "1.0.151"
+
+[lints]
+workspace = true

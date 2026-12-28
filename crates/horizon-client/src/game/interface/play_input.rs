@@ -174,6 +174,11 @@ fn should_sync_toggle(slot: usize, toggles: &ToggleKeys, keys: &HeldKeys) -> boo
 }
 
 impl Game<'_> {
+    /// Something other than the keyboard holds sneak or sprint (`slot`): a pad, touch, a mod.
+    pub(super) fn vision_held_elsewhere(&self, slot: usize, control: &str) -> bool {
+        toggle_held_by_other_source(slot, self.input_holds(control), &self.keys)
+    }
+
     /// Keep the held-key state of toggled sneak and sprint in step with their mapping.
     /// `KeyMapping.resetToggleKeys`: every toggle mapping up, and the latched sneak and sprint
     /// keys with it.
@@ -712,6 +717,7 @@ impl Game<'_> {
     pub(super) fn play_mouse(&mut self, button: MouseButton, pressed: bool) -> Result<()> {
         if pressed {
             self.pvp_click(button);
+            self.vision_click(button);
         }
         if self.sleeping.is_some() {
             return Ok(());

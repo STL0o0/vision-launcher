@@ -192,6 +192,8 @@ enum HexLoad {
 /// A provider's `filter` (`FontOption.Filter`): the options it needs.
 #[derive(Clone, Copy, Default)]
 struct Filter {
+    /// Vision's own font: not drawn while the player has the game's.
+    vision: bool,
     uniform: Option<bool>,
     jp: Option<bool>,
 }
@@ -199,13 +201,23 @@ impl Filter {
     fn of(provider: &serde_json::Value) -> Self {
         let f = &provider["filter"];
         Self {
+            vision: f["vision"] == true,
             uniform: f["uniform"].as_bool(),
             jp: f["jp"].as_bool(),
         }
     }
-    fn passes(self, uniform: bool, japanese: bool) -> bool {
-        self.uniform.is_none_or(|v| v == uniform) && self.jp.is_none_or(|v| v == japanese)
+    fn passes(self, options: Options) -> bool {
+        !(self.vision && options.minecraft)
+            && self.uniform.is_none_or(|v| v == options.uniform)
+            && self.jp.is_none_or(|v| v == options.japanese)
     }
+}
+/// The font options a provider is chosen by.
+#[derive(Clone, Copy)]
+struct Options {
+    uniform: bool,
+    japanese: bool,
+    minecraft: bool,
 }
 /// Target raw byte ceiling and max cell count per off-atlas bitmap strip chunk:
 /// large cells (e.g. 64×64 = 16 KiB) sit in single-cell strips so cold lookups never
@@ -406,6 +418,10 @@ struct TrueType {
     oversample: f32,
     /// FT_Set_Transform's delta, in oversampled pixels (y down).
     shift: (f32, f32),
+    /// Vision's own font, whose oversampling follows the GUI scale.
+    vision: bool,
+    /// Its size is in window pixels, so only its oversampling follows the GUI scale.
+    window_size: bool,
 }
 enum Provider {
     Space(Filter, HashMap<char, f32>),
@@ -477,6 +493,8 @@ pub struct Font {
     pub uniform: bool,
     /// "Japanese Glyph Variants": the `jp` filter option.
     pub japanese: bool,
+    /// The game's font in place of Vision's ([`Font::set_minecraft`]).
+    minecraft: bool,
 }
 #[inline]
 fn parse_hex_digit(b: u8) -> Option<u32> {
@@ -1021,6 +1039,58 @@ fn load_bitmap(
     }
     out
 }
+/// A provider of the game's font drawn at `px` window pixels to the em, for text laid out for
+/// Vision's: its capitals come out as high as Poppins' would.
+fn at_size(provider: Provider, px: f32) -> Provider {
+    let os = crate::vision::font_scale();
+    // Seven pixels high here, 0.7 em there.
+    let k = px / 10.0;
+    match provider {
+        Provider::Space(filter, advances) => {
+            let sized = |a: f32| (a * k).round() / os;
+            let advances = advances.into_iter().map(|(c, a)| (c, sized(a)));
+            Provider::Space(filter, advances.collect())
+        }
+        Provider::Bitmap(filter, glyphs) => {
+            let mut strips = StripCache::default();
+            let info = Arc::new(SheetInfo::new("the game's font at another size"));
+            let mut sized = |glyph: BitmapGlyph| {
+                let (cell, g) = match glyph {
+                    BitmapGlyph::Atlas(g) => (None, g),
+                    BitmapGlyph::Sheet(cell) => (Some((cell.pixels(&mut strips), cell.w, cell.h)), cell.glyph),
+                };
+                let size = [g.right - g.left, g.bottom - g.top];
+                let [w, h] = size.map(|v| (v * k).round().clamp(1.0, 512.0));
+                let top = 7.0 + ((g.top - 7.0) * k).round() / os;
+                let glyph = Glyph {
+                    left: 0.0,
+                    top,
+                    right: w / os,
+                    bottom: top + h / os,
+                    advance: (g.advance * k).round() / os,
+                    offset: 0.5,
+                    ..g
+                };
+                let Some((Some(rgba), from_w, from_h)) = cell else {
+                    return BitmapGlyph::Atlas(glyph);
+                };
+                let (w, h) = (w as u32, h as u32);
+                let rgba = crate::vision::resized(&(from_w, from_h, rgba), (w, h));
+                BitmapGlyph::Sheet(SheetCell {
+                    sheet: Arc::new(SheetStrip::new(Arc::clone(&info), w, rgba.into(), false)),
+                    x: 0,
+                    y: 0,
+                    w,
+                    h,
+                    glyph,
+                })
+            };
+            let glyphs = glyphs.into_iter().map(|(c, g)| (c, sized(g)));
+            Provider::Bitmap(filter, glyphs.collect())
+        }
+        other => other,
+    }
+}
 /// Extract a horizontal strip of bitmap-font cells without overflowing offsets or sizing a buffer
 /// larger than `rgba` can back.
 fn strip_pixels(
@@ -1083,10 +1153,14 @@ fn strip_pixels(
 /// `font/`, its Unicode characters but the `skip` ones.
 fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<TrueType> {
     let file = p["file"].as_str()?;
-    let data = source
-        .read(&resource_path(file, "font", ""))
-        .map_err(|e| log::warn!("font file {file}: {e}"))
-        .ok()?;
+    let data = if let Some(own) = crate::vision::font_file(file) {
+        own.to_vec()
+    } else {
+        source
+            .read(&resource_path(file, "font", ""))
+            .map_err(|e| log::warn!("font file {file}: {e}"))
+            .ok()?
+    };
     // FT_Get_Font_Format must say TrueType: CFF outlines ("OTTO") are refused.
     if data.starts_with(b"OTTO") {
         log::warn!("font file {file} is not in TTF format");
@@ -1154,6 +1228,8 @@ fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<True
         scale,
         oversample,
         shift: (shift.0 * oversample, shift.1 * oversample),
+        vision: crate::vision::font_file(file).is_some(),
+        window_size: p["window_size"] == true,
     })
 }
 /// Result of checking a TrueType glyph's scaled outline against the atlas bounds.
@@ -1216,6 +1292,7 @@ impl TrueType {
         grayscale: bool,
     ) -> Option<(Glyph, Option<(u32, u32, Vec<u8>)>)> {
         let advance = self.advance(id);
+        let offset = if self.vision { 0.5 } else { 1.0 };
         let empty = Glyph {
             rect: None,
             left: 0.0,
@@ -1223,7 +1300,7 @@ impl TrueType {
             right: 0.0,
             bottom: 0.0,
             advance,
-            offset: 1.0,
+            offset,
         };
         let (outline, w, h) = match self.outline_for_atlas(id, max) {
             TrueTypeOutline::Empty => return Some((empty, None)),
@@ -1254,7 +1331,7 @@ impl TrueType {
                 right: left + w as f32 / os,
                 bottom: top + h as f32 / os,
                 advance,
-                offset: 1.0,
+                offset,
             },
             Some((w, h, rgba)),
         ))
@@ -1560,6 +1637,7 @@ impl Font {
             generation: std::cell::Cell::new(next_generation()),
             uniform: false,
             japanese: false,
+            minecraft: false,
         };
         // A server's region games each have a metrics font, and most never measure
         // any text: theirs is read on first use.
@@ -1588,6 +1666,37 @@ impl Font {
         }
         self.cache.borrow_mut()
     }
+    /// Whether the player has the game's font in place of Vision's.
+    pub fn minecraft(&self) -> bool {
+        self.minecraft
+    }
+    fn options(&self) -> Options {
+        Options {
+            uniform: self.uniform,
+            japanese: self.japanese,
+            minecraft: self.minecraft,
+        }
+    }
+    /// The game's own font in place of Vision's, or back: every text of the menus, the HUD and
+    /// the world.
+    /// Whether that changed anything.
+    pub fn set_minecraft(&mut self, on: bool) -> bool {
+        let changes = self.minecraft != on;
+        if changes {
+            self.minecraft = on;
+            self.forget_sized();
+            self.reset_cache();
+        }
+        changes
+    }
+    /// Drops the fonts read at a size in window pixels: they are read again on first use.
+    fn forget_sized(&self) {
+        let sized = |id: &str| id.starts_with(crate::vision::SIZED);
+        self.cache.borrow_mut().sets.retain(|(id, _)| !sized(id));
+        if let Some(pages) = self.pages.borrow_mut().as_mut() {
+            pages.sets.retain(|id, _| !sized(id));
+        }
+    }
     /// `FontManager`: a font's providers with references expanded.
     fn load_set(&self, id: &str, pixels: &[u8]) -> FontSet {
         FontSet {
@@ -1604,7 +1713,12 @@ impl Font {
         sheets: &HashMap<String, Rect>,
         pixels: &[u8],
     ) -> Vec<Provider> {
-        let all = providers(&self.source, id);
+        if let Some(px) = crate::vision::text_size(id, self.minecraft) {
+            let game = self.load_providers(DEFAULT, &HashMap::new(), &[]);
+            return game.into_iter().map(|p| at_size(p, px)).collect();
+        }
+        let mut all = providers(&self.source, id);
+        all.splice(0..0, crate::vision::font_provider(id));
         all.iter()
             .filter_map(|p| match p["type"].as_str()? {
                 "space" => Some(Provider::Space(
@@ -1676,7 +1790,26 @@ impl Font {
     /// glyphs are forgotten so they are rasterized again from the start; it
     /// waits for the frame boundary because quads already queued hold the old
     /// rects.
-    pub fn begin_frame(&self) {
+    pub fn begin_frame(&self, gui_scale: f32) {
+        if crate::vision::set_font_scale(gui_scale) {
+            let os = crate::vision::font_scale();
+            for (_, set) in &mut self.cache.borrow_mut().sets {
+                for provider in &mut set.providers {
+                    if let Provider::TrueType(_, ttf) = provider
+                        && ttf.vision
+                    {
+                        if !ttf.window_size {
+                            ttf.scale = ab_glyph::PxScale::from(ttf.scale.y * os / ttf.oversample);
+                        }
+                        ttf.oversample = os;
+                    }
+                }
+            }
+            if self.minecraft {
+                self.forget_sized();
+            }
+            self.reset_cache();
+        }
         if self.cache.borrow().region.full {
             self.reset_native_cache();
         }
@@ -1685,7 +1818,10 @@ impl Font {
     /// cache reset (glyphs move in the atlas) or other font options. Text laid
     /// out under one epoch can be kept until it changes.
     pub fn epoch(&self) -> u64 {
-        self.generation.get() << 2 | u64::from(self.uniform) << 1 | u64::from(self.japanese)
+        self.generation.get() << 3
+            | u64::from(self.minecraft) << 2
+            | u64::from(self.uniform) << 1
+            | u64::from(self.japanese)
     }
     /// The glyph for a character in the default font (FontSet.getGlyph).
     pub fn glyph(&self, c: char) -> Glyph {
@@ -1750,7 +1886,9 @@ impl Font {
         let mut pages = self.pages.borrow_mut();
         let pages = pages.as_mut()?;
         let mut cache = self.loaded();
-        if !pages.sets.contains_key(id) && cache.sets.iter().any(|(key, _)| key == id) {
+        if !pages.sets.contains_key(id)
+            && (id.starts_with(crate::vision::SIZED) || cache.sets.iter().any(|(key, _)| key == id))
+        {
             // The shared HUD atlas may hold a cropped or animated sprite.
             // Read the original provider image on first use.
             let providers = self.load_providers(id, &HashMap::new(), &[]);
@@ -1836,6 +1974,10 @@ impl Font {
             unihex,
             ..
         } = &mut *cache;
+        let own = id.starts_with(crate::vision::SIZED);
+        if own && !sets.iter().any(|(k, _)| k == id) {
+            sets.push((id.to_owned(), self.load_set(id, &[])));
+        }
         // FontManager.getFontSetRaw: a font that doesn't exist draws every
         // character as the missing glyph.
         let Some((_, set)) = sets.iter_mut().find(|(k, _)| k == id) else {
@@ -1853,7 +1995,15 @@ impl Font {
         if overflowed {
             return self.missing;
         }
-        let glyph = found.unwrap_or(self.missing);
+        let glyph = match found {
+            Some(glyph) => glyph,
+            // What Vision's font lacks (Cyrillic, CJK) comes from the game's.
+            None if own => {
+                drop(cache);
+                return self.cached_glyph(DEFAULT, c, non_fishy);
+            }
+            None => self.missing,
+        };
         set.glyph_cache(non_fishy).insert(c, glyph);
         glyph
     }
@@ -1866,10 +2016,10 @@ impl Font {
         c: char,
         non_fishy: bool,
     ) -> Option<Glyph> {
-        let (uniform, japanese) = (self.uniform, self.japanese);
+        let options = self.options();
         for provider in &mut set.providers {
             match provider {
-                Provider::Space(filter, advances) if filter.passes(uniform, japanese) => {
+                Provider::Space(filter, advances) if filter.passes(options) => {
                     if let Some(a) = advances.get(&c)
                         && !(non_fishy && fishy_advance(*a))
                     {
@@ -1884,7 +2034,7 @@ impl Font {
                         });
                     }
                 }
-                Provider::Bitmap(filter, glyphs) if filter.passes(uniform, japanese) => {
+                Provider::Bitmap(filter, glyphs) if filter.passes(options) => {
                     match glyphs.get(&c) {
                         Some(BitmapGlyph::Atlas(g)) if !(non_fishy && fishy_advance(g.advance)) => {
                             return Some(*g);
@@ -1908,7 +2058,7 @@ impl Font {
                         _ => {}
                     }
                 }
-                Provider::Unihex(filter, lazy, loaded) if filter.passes(uniform, japanese) => {
+                Provider::Unihex(filter, lazy, loaded) if filter.passes(options) => {
                     let table = ensure_unihex(&self.source, lazy, loaded, unihex_cache);
                     if let Some(h) = table.get(u32::from(c))
                         && !(non_fishy && fishy_advance(hex_advance(&h)))
@@ -1916,7 +2066,7 @@ impl Font {
                         return self.rasterize_hex(region, h);
                     }
                 }
-                Provider::TrueType(filter, ttf) if filter.passes(uniform, japanese) => {
+                Provider::TrueType(filter, ttf) if filter.passes(options) => {
                     if let Some(id) = ttf.glyph_id(c)
                         && !(non_fishy && fishy_advance(ttf.advance(id)))
                     {
@@ -2025,15 +2175,15 @@ impl Font {
         set: &mut FontSet,
         unihex_cache: &mut HashMap<UnihexKey, Arc<HexTable>>,
     ) -> HashMap<i32, Vec<char>> {
-        let (uniform, japanese) = (self.uniform, self.japanese);
+        let options = self.options();
         let mut chars = std::collections::BTreeSet::new();
         let mut in_atlas = false;
         for provider in &set.providers {
             match provider {
-                Provider::Space(filter, advances) if filter.passes(uniform, japanese) => {
+                Provider::Space(filter, advances) if filter.passes(options) => {
                     chars.extend(advances.keys().copied())
                 }
-                Provider::Bitmap(filter, glyphs) if filter.passes(uniform, japanese) => {
+                Provider::Bitmap(filter, glyphs) if filter.passes(options) => {
                     for (c, g) in glyphs {
                         if matches!(g, BitmapGlyph::Atlas(_)) {
                             in_atlas = true;
@@ -2064,15 +2214,15 @@ impl Font {
         unihex_cache: &mut HashMap<UnihexKey, Arc<HexTable>>,
         c: char,
     ) -> Option<f32> {
-        let (uniform, japanese) = (self.uniform, self.japanese);
+        let options = self.options();
         for provider in &mut set.providers {
             match provider {
-                Provider::Space(filter, advances) if filter.passes(uniform, japanese) => {
+                Provider::Space(filter, advances) if filter.passes(options) => {
                     if let Some(a) = advances.get(&c) {
                         return Some(*a);
                     }
                 }
-                Provider::Bitmap(filter, glyphs) if filter.passes(uniform, japanese) => {
+                Provider::Bitmap(filter, glyphs) if filter.passes(options) => {
                     match glyphs.get(&c) {
                         Some(BitmapGlyph::Atlas(g)) => {
                             return Some(g.advance);
@@ -2083,13 +2233,13 @@ impl Font {
                         _ => {}
                     }
                 }
-                Provider::Unihex(filter, lazy, loaded) if filter.passes(uniform, japanese) => {
+                Provider::Unihex(filter, lazy, loaded) if filter.passes(options) => {
                     let table = ensure_unihex(&self.source, lazy, loaded, unihex_cache);
                     if let Some(advance) = table.advance(u32::from(c)) {
                         return Some(advance);
                     }
                 }
-                Provider::TrueType(filter, ttf) if filter.passes(uniform, japanese) => {
+                Provider::TrueType(filter, ttf) if filter.passes(options) => {
                     if let Some(id) = ttf.glyph_id(c)
                         && (self.metrics_only || ttf.fits_atlas(id, (self.atlas.0, self.region.1)))
                     {

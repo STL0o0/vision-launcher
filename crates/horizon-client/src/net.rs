@@ -1041,7 +1041,7 @@ fn status(send: &ingress::Producer<Event>, text: &str) {
 }
 
 /// Shown when an online-mode server asks a client without an account to authenticate.
-pub const NOT_SIGNED_IN: &str = "This server is in online mode. Sign in with your Microsoft account in the Horizon launcher to join it.";
+pub const NOT_SIGNED_IN: &str = "This server is in online mode. Sign in with your Microsoft account in the Vision launcher to join it.";
 
 /// A translation, or the key itself (Language.getOrDefault).
 fn tr(lang: &Language, key: &str) -> String {
@@ -4113,9 +4113,9 @@ mod tests {
         for (server, shown) in [
             (
                 Some("Nightly 2000-01-01 · 0000000"),
-                "Horizon Nightly 2000-01-01 · 0000000",
+                "Vision Nightly 2000-01-01 · 0000000",
             ),
-            (None, "an older Horizon build"),
+            (None, "an older Vision build"),
         ] {
             let payloads =
                 crate::raw_payloads::Transport::capture(crate::raw_payloads::Side::Client).unwrap();
@@ -4130,7 +4130,7 @@ mod tests {
             let error = result.err().unwrap();
             assert!(
                 error.text.starts_with(&format!(
-                    "This server runs {shown}; your game is Horizon {this}."
+                    "This server runs {shown}; your game is Vision {this}."
                 )),
                 "{}",
                 error.text

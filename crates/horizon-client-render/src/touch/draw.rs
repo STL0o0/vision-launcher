@@ -415,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn a_held_button_uses_the_packs_highlighted_sprite() {
+    fn a_held_button_is_visions_and_looks_held() {
         let mut a = atlas();
         let rect = |u0: f32| crate::hud::Rect {
             u0,
@@ -433,14 +433,12 @@ mod tests {
                 .any(|v| (u0..=u0 + 0.1).contains(&v.uv[0]) && v.uv[1] <= 0.1)
         };
         let idle = one(&a, [0.0, 0.0, 60.0, 20.0], "", false);
-        assert!(uses(&idle, 0.2) && !uses(&idle, 0.5));
+        assert!(!uses(&idle, 0.2) && !uses(&idle, 0.5));
         let held = one(&a, [0.0, 0.0, 60.0, 20.0], "", true);
-        assert!(uses(&held, 0.5) && !uses(&held, 0.2));
-        assert!(
-            held.vertices
-                .iter()
-                .all(|v| v.color == rgba(255, 255, 255, 128))
-        );
+        assert!(!uses(&held, 0.5) && !uses(&held, 0.2));
+        let colors = |b: &HudBatch| b.vertices.iter().map(|v| v.color).collect::<Vec<_>>();
+        assert!(!idle.vertices.is_empty());
+        assert_ne!(colors(&idle), colors(&held));
     }
 
     #[test]

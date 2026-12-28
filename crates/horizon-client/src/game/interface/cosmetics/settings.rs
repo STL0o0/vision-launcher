@@ -38,8 +38,10 @@ impl Default for Settings {
             others: None,
             hide_fx: false,
             solo: false,
-            marks: true,
-            listed: true,
+            // The mark and the listing are Horizon's own, for its players: Vision shows and tells
+            // neither, and has no rows for them.
+            marks: false,
+            listed: false,
         }
     }
 }
@@ -67,8 +69,6 @@ impl Settings {
             prefs::OTHERS => self.others = Others::parse(value).or(self.others),
             prefs::HIDE_FX => self.hide_fx = flag(self.hide_fx),
             SOLO => self.solo = flag(self.solo),
-            prefs::MARKS => self.marks = flag(self.marks),
-            prefs::LISTED => self.listed = flag(self.listed),
             _ => {}
         }
     }
@@ -112,22 +112,18 @@ impl Store for Lines {
 }
 
 /// The rows, top to bottom.
-const ROWS: [&str; 6] = [
+const ROWS: [&str; 4] = [
     "horizon.extras.cosmetics_mine",
     "horizon.extras.cosmetics_solo",
     "horizon.extras.cosmetics_others",
     "horizon.extras.cosmetics_hide_fx",
-    "horizon.extras.horizon_marks",
-    "horizon.extras.horizon_me",
 ];
 
-const TOOLTIPS: [&str; 6] = [
+const TOOLTIPS: [&str; 4] = [
     "horizon.extras.cosmetics_mine.tooltip",
     "horizon.extras.cosmetics_solo.tooltip",
     "horizon.extras.cosmetics_others.tooltip",
     "horizon.extras.cosmetics_hide_fx.tooltip",
-    "horizon.extras.horizon_marks.tooltip",
-    "horizon.extras.horizon_me.tooltip",
 ];
 
 /// The rows in the Extras page's Cosmetics group, while cosmetics are offered
@@ -158,8 +154,6 @@ impl Section {
             toggle(ROWS[1], s.solo),
             cycle(ROWS[2], others),
             toggle(ROWS[3], s.hide_fx),
-            toggle(ROWS[4], s.marks),
-            toggle(ROWS[5], s.listed),
         ]);
     }
 
@@ -175,8 +169,6 @@ impl Section {
                 seat.settings.others = Some(if back { o.next().next() } else { o.next() });
             }
             3 => s.hide_fx = !s.hide_fx,
-            4 => s.marks = !s.marks,
-            5 => s.listed = !s.listed,
             _ => {}
         }
     }

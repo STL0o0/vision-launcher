@@ -1,0 +1,631 @@
+//! Vision's own menu and mods in the running game. One [`Vision`] lives on the window's thread,
+//! from the start screen to the last world; the game hands it window events and a batch to draw
+//! in, and carries out what it asks for.
+#![forbid(unsafe_code)]
+mod heard;
+mod host;
+mod hud;
+mod menus;
+#[cfg(test)]
+mod tests;
+
+use horizon_client_render::{
+    clipboard::SystemClipboard,
+    hud::{HudAtlas, HudBatch},
+    keybinds,
+    settings::Settings,
+};
+use std::{
+    cell::RefCell,
+    collections::HashSet,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+use vision_config::{
+    Document, Keybind, Module, Store,
+    keybind::{ALT, CTRL, META, Press, SHIFT},
+    store::Notice,
+};
+use vision_hub::{
+    Bench, Event, Frame, Hub, Menus, Mouse, PREFS, menus::scenes::Scenes, prefs::Font,
+};
+use vision_hud::{Facts, LAYER, look::STYLE};
+use winit::{
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    keyboard::{ModifiersState, PhysicalKey},
+};
+
+pub use host::Player;
+pub use hud::{frame, happen, has_huds};
+pub use menus::Show;
+pub use vision_hub::{PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
+pub use vision_hud;
+pub use vision_media::Now;
+pub use vision_mods::{self as mods, crosshair};
+pub use vision_mods_agpl::{self as agpl, sprint};
+
+/// What plays on this computer.
+pub fn song() -> Option<Now> {
+    vision_media::now()
+}
+
+/// Every mod with settings, in the order the menu lists them.
+pub fn modules() -> Vec<&'static dyn Module> {
+    let mut all = vision_mods::modules();
+    all.extend(vision_mods_agpl::modules());
+    all.sort_by_key(|m| m.about().name);
+    all
+}
+
+/// The keys that do in every menu what they do in the game: a screenshot, the debug screen and
+/// the full screen.
+const ALWAYS: [&str; 3] = ["key.keyboard.f2", "key.keyboard.f3", "key.keyboard.f11"];
+
+/// What became of a window event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Took {
+    /// The game's to handle.
+    No,
+    /// Taken.
+    Yes,
+    /// The key that opens the menu, and nothing is open.
+    Open,
+    /// The key that opens the HUD editor.
+    EditHud,
+}
+
+/// What the menu is told of the game each time it is drawn.
+pub struct Around<'a> {
+    pub batch: &'a mut HudBatch,
+    pub atlas: &'a HudAtlas,
+    /// In GUI pixels.
+    pub mouse: (f32, f32),
+    pub settings: &'a mut Settings,
+    pub player: &'a str,
+    pub version: &'a str,
+    /// The player's skin in the atlas.
+    pub skin: Option<&'a str>,
+    /// The world the player lives in: its server's address, empty for one of their own.
+    pub world: Option<&'a str>,
+    /// What the HUD editor shows. Without it the HUDs show examples.
+    pub scene: Option<Scene<'a>>,
+    /// Draws the player for the menus they stand in, which the hub is not.
+    pub figure: Option<Player<'a>>,
+}
+
+/// The game as a HUD sees it, and what draws its items.
+pub struct Scene<'a> {
+    pub facts: Facts,
+    pub host: Box<dyn vision_hud::Host + 'a>,
+}
+
+/// What the game has to do after the menu was drawn.
+#[derive(Debug, Default, PartialEq)]
+pub struct Asked {
+    pub requests: Vec<Request>,
+    /// The game's own settings were changed: save and apply them.
+    pub settings: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Closed,
+    Menu,
+    Editor,
+}
+
+pub struct Vision {
+    hub: Hub,
+    /// The lobby, the pause screen and the tours of the game's own menus.
+    menus: Menus,
+    /// What the player did there since the last frame.
+    menu_events: heard::Heard,
+    pub scenes: Scenes,
+    play: hud::Play,
+    store: Store,
+    modules: Vec<&'static dyn Module>,
+    mode: Mode,
+    /// The editor was opened from the menu and goes back to it.
+    back: bool,
+    /// When the menu or the editor opened.
+    since: f64,
+    events: heard::Heard,
+    /// Where the window last said the mouse is.
+    pointer: Option<(f32, f32)>,
+    /// The modifiers held.
+    modifiers: u8,
+    started: Instant,
+    clipboard: SystemClipboard,
+    exports: PathBuf,
+    /// The keys and buttons held, by Minecraft's names.
+    held: HashSet<String>,
+    /// The font as the game's options last had it: the menu and the options both change it.
+    font: Font,
+}
+
+thread_local! {
+    static VISION: RefCell<Option<Vision>> = const { RefCell::new(None) };
+}
+
+/// Vision on this thread, its settings read from `folder` the first time.
+pub fn with<T>(folder: impl FnOnce() -> PathBuf, what: impl FnOnce(&mut Vision) -> T) -> T {
+    VISION.with_borrow_mut(|vision| what(vision.get_or_insert_with(|| Vision::new(&folder()))))
+}
+
+/// Vision on this thread once there is one.
+fn known(what: impl FnOnce(&mut Vision)) {
+    VISION.with_borrow_mut(|vision| {
+        if let Some(vision) = vision {
+            what(vision);
+        }
+    });
+}
+
+/// Whether the menu stops a singleplayer world.
+pub fn pauses() -> bool {
+    PREFS.get().pause
+}
+
+/// Whether the game's HUD is hidden behind the menu. The editor needs it to be seen.
+pub fn hides_hud() -> bool {
+    let editing = VISION.with_borrow(|v| v.as_ref().is_some_and(Vision::is_editing));
+    PREFS.get().hide_hud && !editing
+}
+
+/// Writes what has changed, before the game ends.
+pub fn save() {
+    known(|vision| vision.store.save());
+}
+
+fn modifiers_of(state: ModifiersState) -> u8 {
+    [
+        (state.control_key(), CTRL),
+        (state.shift_key(), SHIFT),
+        (state.alt_key(), ALT),
+        (state.super_key(), META),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .fold(0, |all, (_, bit)| all | bit)
+}
+
+fn button(button: MouseButton) -> Mouse {
+    match button {
+        MouseButton::Left => Mouse::Left,
+        MouseButton::Right => Mouse::Right,
+        MouseButton::Middle => Mouse::Middle,
+        MouseButton::Back => Mouse::Other(4),
+        MouseButton::Forward => Mouse::Other(5),
+        MouseButton::Other(n) => Mouse::Other(n.saturating_add(1).min(255) as u8),
+    }
+}
+
+impl Vision {
+    fn new(folder: &Path) -> Self {
+        let modules = modules();
+        vision_hud::widgets::add(vision_mods_agpl::HUDS.to_vec());
+        let mut documents: Vec<&'static dyn Document> = vec![&PREFS, &STYLE, &LAYER];
+        documents.extend(modules.iter().map(|m| *m as &'static dyn Document));
+        let root = folder.join("vision");
+        Self {
+            hub: Hub::new(),
+            menus: Menus::default(),
+            menu_events: heard::Heard::default(),
+            scenes: Scenes::open(root.join("scenes"), menus::dice()),
+            play: hud::Play::default(),
+            exports: root.join("exports"),
+            store: Store::open(root, documents),
+            modules,
+            mode: Mode::Closed,
+            back: false,
+            since: 0.0,
+            events: heard::Heard::default(),
+            pointer: None,
+            modifiers: 0,
+            started: Instant::now(),
+            clipboard: SystemClipboard::default(),
+            held: HashSet::new(),
+            font: PREFS.get().font,
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.mode != Mode::Closed
+    }
+
+    pub fn is_editing(&self) -> bool {
+        self.mode == Mode::Editor
+    }
+
+    fn now(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
+    }
+
+    /// Whether [`Vision::draw`] has something on screen that moves.
+    pub fn draws(&self) -> bool {
+        self.is_open() || self.menus.shown().is_some() || self.hub.toasts.showing(self.now())
+    }
+
+    pub fn open(&mut self) {
+        if self.mode == Mode::Editor {
+            self.hub.close_editor();
+        }
+        if self.mode != Mode::Menu {
+            self.mode = Mode::Menu;
+            self.since = self.now();
+            self.events.clear();
+            self.hub.open();
+        }
+    }
+
+    /// Opens the HUD editor, over the menu when that is open.
+    pub fn edit(&mut self) {
+        if self.mode != Mode::Editor {
+            self.back = self.mode == Mode::Menu;
+            self.mode = Mode::Editor;
+            self.since = self.now();
+            self.events.clear();
+            self.hub.open_editor();
+        }
+    }
+
+    pub fn close(&mut self) {
+        if self.mode == Mode::Editor {
+            self.hub.close_editor();
+        }
+        self.mode = Mode::Closed;
+        self.events.clear();
+        self.store.save();
+    }
+
+    /// Whether every key of `bind` is held.
+    pub fn is_down(&self, bind: &Keybind, modifiers: ModifiersState) -> bool {
+        bind.is_down(modifiers_of(modifiers), |k| self.held.contains(k))
+    }
+
+    /// Whether a key or button is held, by Minecraft's name for it.
+    pub fn holds(&self, name: &str) -> bool {
+        self.held.contains(name)
+    }
+
+    /// Hears a window event. `free` says whether a key may act now: no text field has the
+    /// keyboard and no other screen waits for a key.
+    pub fn event(&mut self, event: &WindowEvent, modifiers: ModifiersState, free: bool) -> Took {
+        let modifiers = modifiers_of(modifiers);
+        self.modifiers = modifiers;
+        match event {
+            WindowEvent::ModifiersChanged(now) => {
+                self.modifiers = modifiers_of(now.state());
+                Took::No
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                let name = match event.physical_key {
+                    PhysicalKey::Code(code) => keybinds::key_name(code),
+                    PhysicalKey::Unidentified(_) => None,
+                };
+                let typed = event.text.as_deref().unwrap_or_default();
+                let pressed = event.state == ElementState::Pressed;
+                self.key(name, typed, modifiers, (pressed, event.repeat), free)
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.mouse(*button, *state == ElementState::Pressed, modifiers, free)
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.listens() => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(at) => (at.y / 40.0) as f32,
+                };
+                if lines != 0.0 {
+                    self.heard().push(Event::Scroll(lines));
+                }
+                Took::Yes
+            }
+            WindowEvent::Ime(Ime::Commit(text)) if self.listens() => {
+                self.heard().extend(text.chars().map(Event::Text));
+                Took::Yes
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let at = (position.x as f32, position.y as f32);
+                self.pointer = Some(at);
+                self.heard().moved(at);
+                Took::No
+            }
+            WindowEvent::Focused(false) => {
+                self.held.clear();
+                self.modifiers = 0;
+                Took::No
+            }
+            _ => Took::No,
+        }
+    }
+
+    fn key(
+        &mut self,
+        name: Option<&'static str>,
+        typed: &str,
+        modifiers: u8,
+        (pressed, repeat): (bool, bool),
+        free: bool,
+    ) -> Took {
+        let asked = match name {
+            Some(name) if pressed && !repeat => self.asked(name, modifiers),
+            _ => None,
+        };
+        if let Some(name) = name
+            && !repeat
+        {
+            self.hud_key(name, modifiers, pressed, free);
+        }
+        if !self.is_open() {
+            match asked {
+                Some(open) if free && !self.menus.wants_keys() => return open,
+                _ if self.menus.takes_all() => {}
+                _ => return Took::No,
+            }
+        }
+        let types = self.hub.wants_keys() || self.menus.wants_keys();
+        if !types && name.is_some_and(|name| ALWAYS.contains(&name)) {
+            return Took::No;
+        }
+        if self.is_open()
+            && let Some(asked) = asked
+            && !self.hub.wants_keys()
+            && self.again(asked)
+        {
+            return Took::Yes;
+        }
+        if !pressed {
+            self.heard()
+                .extend(name.map(|name| Event::KeyUp(name.into())));
+            // A key held since before the menu opened is let go in the game too.
+            return Took::No;
+        }
+        self.heard().extend(name.map(|name| Event::Key {
+            name: name.into(),
+            modifiers,
+        }));
+        if modifiers & (CTRL | META) == 0 || modifiers & ALT != 0 {
+            let typed = typed.chars().filter(|c| !c.is_control());
+            self.heard().extend(typed.map(Event::Text));
+        }
+        Took::Yes
+    }
+
+    fn mouse(&mut self, which: MouseButton, pressed: bool, modifiers: u8, free: bool) -> Took {
+        let name = keybinds::mouse_name(which);
+        let asked = pressed.then(|| self.asked(&name, modifiers)).flatten();
+        self.hud_key(&name, modifiers, pressed, free);
+        if !self.is_open() {
+            let clicks = matches!(which, MouseButton::Left | MouseButton::Right);
+            return match asked {
+                Some(open) if free => open,
+                _ if self.menus.takes_all() => self.pressed(which, pressed),
+                _ if pressed && clicks && self.play.press(self.now()) => Took::Yes,
+                _ => Took::No,
+            };
+        }
+        self.pressed(which, pressed)
+    }
+
+    fn pressed(&mut self, which: MouseButton, pressed: bool) -> Took {
+        let which = button(which);
+        let event = if pressed {
+            Event::Press(which)
+        } else {
+            Event::Release(which)
+        };
+        let at = self.pointer;
+        self.heard().button(event, at);
+        // As with keys, a release is the game's too.
+        if pressed { Took::Yes } else { Took::No }
+    }
+
+    /// The key that opened what is open, or the one of the other, was pressed. Whether that
+    /// does something.
+    fn again(&mut self, asked: Took) -> bool {
+        match (self.mode, asked) {
+            (Mode::Editor, Took::Open) => self.open(),
+            (Mode::Menu, Took::EditHud) => self.edit(),
+            _ if PREFS.get().key_closes => self.hub.close(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Notes a key or button that went down or up, and lets the HUDs with keys of their own
+    /// hear it while the player plays.
+    fn hud_key(&mut self, name: &str, modifiers: u8, pressed: bool, free: bool) {
+        if free && !self.is_open() || !pressed {
+            let now = self.now();
+            let held = |k: &str| self.held.contains(k);
+            self.play.stage.key(name, modifiers, held, pressed, now);
+            if pressed && free {
+                vision_mods_agpl::pressed(&Press {
+                    key: name,
+                    modifiers,
+                    held: &held,
+                });
+            }
+            if pressed && PREFS.get().hide_huds_key.pressed_by(name, modifiers, held) {
+                self.play.hidden = !self.play.hidden;
+            }
+        }
+        if pressed {
+            self.held.insert(name.into());
+        } else {
+            self.held.remove(name);
+        }
+    }
+
+    /// What pressing `key` opens.
+    fn asked(&self, key: &str, modifiers: u8) -> Option<Took> {
+        let prefs = PREFS.get();
+        let held = |k: &str| self.held.contains(k);
+        if prefs.open_key.pressed_by(key, modifiers, held) {
+            Some(if prefs.hud_first && !self.is_open() {
+                Took::EditHud
+            } else {
+                Took::Open
+            })
+        } else if prefs.edit_key.pressed_by(key, modifiers, held) {
+            Some(Took::EditHud)
+        } else {
+            None
+        }
+    }
+
+    /// Draws the menu when it is open and what has to be said when it is not, and keeps the
+    /// files. With [`Request::Close`] it has closed here already.
+    pub fn draw(&mut self, mut around: Around) -> Asked {
+        self.store.tick(Instant::now());
+        let mut settings = self.same_font(around.settings);
+        for notice in self.store.take_notices() {
+            self.say(&notice);
+        }
+        let now = self.now();
+        if hud::has_huds() {
+            self.play.lives_in(now, around.world);
+        }
+        if !self.is_open() && !self.hub.toasts.showing(now) {
+            return Asked {
+                settings,
+                ..Asked::default()
+            };
+        }
+        let mut nowhere = hud::Nowhere;
+        let mut blank = Facts::default();
+        let mut scene = around.scene.take();
+        let (facts, stage_host): (&mut Facts, &mut dyn vision_hud::Host) = match &mut scene {
+            Some(scene) => (&mut scene.facts, scene.host.as_mut()),
+            None => (&mut blank, &mut nowhere),
+        };
+        if self.is_editing() {
+            self.staged(around.batch, around.atlas, facts, stage_host);
+        }
+        let (screen, gui) = (
+            (around.batch.width, around.batch.height),
+            around.batch.scale,
+        );
+        let mut host = host::InGame {
+            clipboard: &mut self.clipboard,
+            settings: &mut *around.settings,
+            atlas: around.atlas,
+            player: around.player,
+            version: around.version,
+            skin: around.skin,
+            exports: &self.exports,
+            figure: None,
+            changed: false,
+        };
+        let (events, at) = self.events.frame();
+        let frame = Frame {
+            batch: around.batch,
+            atlas: around.atlas,
+            screen,
+            gui,
+            mouse: at.unwrap_or(around.mouse),
+            events,
+            modifiers: self.modifiers,
+            now,
+            host: &mut host,
+            store: &mut self.store,
+            modules: &self.modules,
+            open: self.mode != Mode::Closed,
+        };
+        if self.mode == Mode::Editor {
+            let bench = Bench {
+                stage: &mut self.play.stage,
+                host: stage_host,
+                facts,
+            };
+            self.hub.draw_editor(frame, bench);
+        } else {
+            self.hub.draw(frame);
+        }
+        settings |= host.changed;
+        settings |= self.same_font(around.settings);
+        let mut requests = self.hub.take_requests();
+        requests.retain(
+            |r| !matches!(r, Request::Action { module, key } if vision_mods::press(module, key)),
+        );
+        if self.is_editing() && self.back && requests.contains(&Request::Close) {
+            requests.retain(|r| *r != Request::Close);
+            self.open();
+        } else if requests.contains(&Request::Close) {
+            self.close();
+        }
+        if requests.contains(&Request::EditHud) {
+            requests.retain(|r| *r != Request::EditHud);
+            self.edit();
+        }
+        Asked { requests, settings }
+    }
+
+    /// The menu's font choice and the game's options' are one. Whether that changed the options.
+    fn same_font(&mut self, settings: &mut Settings) -> bool {
+        let of = |minecraft| {
+            if minecraft {
+                Font::Minecraft
+            } else {
+                Font::Vision
+            }
+        };
+        let (menu, options) = (PREFS.get().font, of(settings.extras.minecraft_font));
+        vision_hud::look::set_menu_font(options == Font::Minecraft);
+        if menu != self.font {
+            settings.extras.minecraft_font = menu == Font::Minecraft;
+            self.font = menu;
+            return true;
+        } else if options != self.font {
+            PREFS.change(|p| p.font = options);
+            self.font = options;
+        }
+        false
+    }
+
+    /// Tells the player what became of a settings file.
+    fn say(&mut self, notice: &Notice) {
+        let name = |id: &str| {
+            let module = self.modules.iter().find(|m| m.id() == id);
+            module.map_or("Vision", |m| m.about().name).to_owned()
+        };
+        match notice {
+            Notice::Reset { id, options } => {
+                let what = match options.len() {
+                    0 => "Its settings could not be read and are the defaults again.".to_owned(),
+                    1 => "One of its settings could not be read and is the default again.".into(),
+                    n => {
+                        format!("{n} of its settings could not be read and are the defaults again.")
+                    }
+                };
+                self.hub.toasts.warn(&name(id), &what);
+            }
+            Notice::NotSaved { id, why } => {
+                let title = format!("{} is not saved", name(id));
+                self.hub.toasts.warn(&title, why);
+            }
+        }
+    }
+
+    /// Something for the player to read in the corner.
+    pub fn tell(&mut self, title: &str, text: &str) {
+        self.hub.toasts.say(title, text);
+    }
+
+    /// The menu's sounds as the game's own: which one, its pitch and how loud.
+    pub fn sound(sound: Sound) -> Option<(&'static str, f32, f32)> {
+        let prefs = PREFS.get();
+        let (event, pitch, volume) = match sound {
+            Sound::Open => ("minecraft:ui.toast.in", 1.15, 0.9),
+            Sound::Close => ("minecraft:ui.toast.out", 1.1, 0.9),
+            Sound::Click => ("minecraft:ui.button.click", 1.0, 0.5),
+            Sound::On => ("minecraft:ui.button.click", 1.25, 0.5),
+            Sound::Off => ("minecraft:ui.button.click", 0.85, 0.5),
+            Sound::Slide => ("minecraft:ui.button.click", 1.7, 0.12),
+            Sound::Error => ("minecraft:block.note_block.bass", 0.7, 0.8),
+        };
+        prefs
+            .sounds
+            .then_some((event, pitch, volume * prefs.volume))
+    }
+}

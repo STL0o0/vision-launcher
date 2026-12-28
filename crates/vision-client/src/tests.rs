@@ -1,0 +1,198 @@
+use super::*;
+use horizon_client_render::hud::HudAtlas;
+
+/// One test at a time: the settings are the whole program's.
+static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct Desk {
+    vision: Vision,
+    atlas: HudAtlas,
+    settings: Settings,
+    _folder: tempfile::TempDir,
+}
+
+fn desk() -> Desk {
+    let folder = tempfile::tempdir().unwrap();
+    Desk {
+        vision: Vision::new(folder.path()),
+        atlas: HudAtlas::boot(),
+        settings: Settings::default(),
+        _folder: folder,
+    }
+}
+
+impl Desk {
+    fn draw(&mut self) -> Asked {
+        let mut batch = HudBatch::scratch([1920, 1080]);
+        self.vision.draw(Around {
+            batch: &mut batch,
+            atlas: &self.atlas,
+            mouse: (5.0, 5.0),
+            settings: &mut self.settings,
+            player: "Player",
+            version: "Vision",
+            skin: None,
+            world: None,
+            scene: None,
+            figure: None,
+        })
+    }
+    fn press(&mut self, key: &'static str, free: bool) -> Took {
+        let took = self.vision.key(Some(key), "", 0, (true, false), free);
+        self.vision.key(Some(key), "", 0, (false, false), free);
+        took
+    }
+}
+
+const SHIFT_KEY: &str = "key.keyboard.right.shift";
+
+#[test]
+fn the_key_opens_and_closes_the_menu_and_leaves_typing_alone() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    assert_eq!(desk.press(SHIFT_KEY, false), Took::No, "someone is typing");
+    assert_eq!(desk.press("key.keyboard.g", true), Took::No);
+    assert_eq!(desk.press(SHIFT_KEY, true), Took::Open);
+    desk.vision.open();
+    assert!(desk.draw().requests.contains(&Request::Sound(Sound::Open)));
+    assert_eq!(
+        desk.press("key.keyboard.g", true),
+        Took::Yes,
+        "not the game's"
+    );
+    assert_eq!(desk.press(SHIFT_KEY, true), Took::Yes);
+    assert!(desk.draw().requests.contains(&Request::Close));
+    assert!(!desk.vision.is_open());
+    assert_eq!(
+        desk.draw(),
+        Asked::default(),
+        "nothing is left on the screen"
+    );
+}
+
+#[test]
+fn escape_and_the_editor_key_are_heard() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    PREFS.change(|p| p.edit_key = Keybind::key("key.keyboard.h"));
+    assert_eq!(desk.press("key.keyboard.h", true), Took::EditHud);
+    desk.vision.open();
+    desk.draw();
+    desk.press("key.keyboard.escape", true);
+    assert!(desk.draw().requests.contains(&Request::Close));
+    PREFS.change(|p| p.edit_key = Keybind::none());
+}
+
+#[test]
+fn the_font_is_one_choice_in_the_menu_and_the_options() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    PREFS.change(|p| p.font = Font::Minecraft);
+    assert!(desk.draw().settings && desk.settings.extras.minecraft_font);
+    assert!(!desk.draw().settings, "said once");
+    desk.settings.extras.minecraft_font = false;
+    desk.draw();
+    assert_eq!(PREFS.get().font, Font::Vision);
+}
+
+#[test]
+fn a_control_is_bound_to_the_last_key_pressed() {
+    use vision_hub::Host;
+    let mut desk = desk();
+    let mut host = host::InGame {
+        clipboard: &mut desk.vision.clipboard,
+        settings: &mut desk.settings,
+        atlas: &desk.atlas,
+        player: "Player",
+        version: "Vision",
+        skin: None,
+        exports: &desk.vision.exports,
+        figure: None,
+        changed: false,
+    };
+    let jump = |host: &host::InGame| {
+        let keys = host.game_keys();
+        keys.into_iter().find(|k| k.id == "key.jump").unwrap()
+    };
+    assert!(jump(&host).is_default);
+    let bind = Keybind {
+        keys: vec!["key.keyboard.g".into(), "key.keyboard.j".into()],
+        modifiers: 0,
+    };
+    host.set_game_key("key.jump", Some(bind));
+    assert_eq!(jump(&host).bind, Keybind::key("key.keyboard.j"));
+    host.set_game_key("key.jump", Some(Keybind::none()));
+    assert!(!jump(&host).bind.is_bound());
+    host.set_game_key("key.jump", None);
+    assert!(jump(&host).is_default && host.changed);
+}
+
+#[test]
+fn the_editor_goes_back_to_where_it_was_opened() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    PREFS.change(|p| (p.first_tours, p.edit_key) = (false, Keybind::key("key.keyboard.h")));
+    desk.vision.edit();
+    desk.draw();
+    assert!(desk.vision.is_editing());
+    assert_eq!(desk.press(SHIFT_KEY, true), Took::Yes);
+    assert!(
+        desk.vision.is_open() && !desk.vision.is_editing(),
+        "the menu"
+    );
+    assert_eq!(desk.press("key.keyboard.h", true), Took::Yes);
+    assert!(desk.vision.is_editing());
+    desk.draw();
+    desk.press("key.keyboard.escape", true);
+    assert!(!desk.draw().requests.contains(&Request::Close));
+    assert!(
+        desk.vision.is_open() && !desk.vision.is_editing(),
+        "the menu again"
+    );
+    desk.vision.close();
+    desk.vision.edit();
+    desk.draw();
+    desk.press("key.keyboard.escape", true);
+    assert!(desk.draw().requests.contains(&Request::Close));
+    assert!(!desk.vision.is_open());
+    PREFS.change(|p| (p.first_tours, p.edit_key) = (true, Keybind::none()));
+}
+
+#[test]
+fn the_huds_are_told_what_happened_once() {
+    use vision_hud::{Happened, Kind, Set, When, Widget};
+    struct Ears;
+    static HEARD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    impl Widget for Ears {
+        fn content(&mut self, _: Set, facts: &Facts, _: &vision_hud::Pen) -> vision_hud::Content {
+            let mut heard = HEARD.lock().unwrap();
+            heard.extend(facts.happened.iter().map(|h| format!("{:?}", h.1)));
+            vision_hud::Content::Nothing
+        }
+    }
+    static KIND: Kind = Kind::new(
+        ("ears", "Ears", vision_hud::kind::Group::Info, "info"),
+        "",
+        Vec::new,
+        || Box::new(Ears),
+    );
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    assert!(!has_huds());
+    let piece = LAYER.add(&KIND);
+    desk.vision.play.lives_in(0.0, Some("play.example.org"));
+    desk.vision.play.lives_in(0.0, Some("play.example.org"));
+    desk.vision.play.happen(0.0, Happened::Placed);
+    let mut show = || {
+        let mut batch = HudBatch::scratch([1920, 1080]);
+        let facts = Facts::default();
+        let atlas = &desk.atlas;
+        let mut host = hud::Nowhere;
+        desk.vision
+            .hud(&mut batch, atlas, facts, &mut host, When::default());
+        std::mem::take(&mut *HEARD.lock().unwrap())
+    };
+    assert_eq!(show(), ["Joined", "Placed"]);
+    assert!(show().is_empty());
+    LAYER.remove(piece.id);
+}

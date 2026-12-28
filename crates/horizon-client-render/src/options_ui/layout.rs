@@ -99,6 +99,7 @@ impl OptionsUi {
         let mut rows = ListRows::default();
         let page = self.page();
         let cx = (w / 2.0).floor();
+        let frame = framed::columns(w, h);
         if matches!(
             page,
             Page::Video | Page::Controls | Page::KeyBinds | Page::ModBrowser
@@ -110,7 +111,7 @@ impl OptionsUi {
         // (list top, list bottom, content height)
         let (mut top, mut bottom, mut content) = (33.0, h - 33.0, 0.0);
         match page {
-            Page::Main => {
+            Page::Main if frame.is_none() => {
                 out.push(Widget {
                     x: 0.0,
                     y: 12.0,
@@ -730,6 +731,13 @@ impl OptionsUi {
         }
         // Layout may change the offset (language centering), or the list may
         // shrink after a resize/search. Correct the rows in this same frame.
+        let old_top = top;
+        if let Some(cols) = &frame {
+            self.frame_middle = cx;
+            self.frame_page(&mut out, cols, (top, h));
+            (top, bottom) = (cols.top, cols.bottom);
+        }
+        let moved = top - old_top;
         let previous_scroll = self.scroll;
         self.clamp_scroll(top, bottom, content);
         for widget in &mut out {
@@ -748,7 +756,7 @@ impl OptionsUi {
         self.row_bands = rows
             .bands
             .into_iter()
-            .map(|band| band.map(|y| y + previous_scroll - self.scroll))
+            .map(|band| band.map(|y| y + moved + previous_scroll - self.scroll))
             .collect();
         // Drop stale focus or slider drag targeting a native mod setting that is no longer in
         // this layout (for example, hidden by a visibility rule), while leaving unrelated focus

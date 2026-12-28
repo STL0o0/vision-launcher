@@ -828,6 +828,9 @@ impl Game<'_> {
                 .ok_or_else(|| format!("missing argument {i} for {}", words[0]))
         };
         let ok = || Ok(Some(json!({ "ok": true })));
+        if self.vision_command(line, &words)? {
+            return ok();
+        }
         // Another server's world changes only through its own commands, typed as the
         // player's; `getblock` and `container` read what this client has of it.
         if self.integrated.is_none()
@@ -2038,6 +2041,7 @@ impl Game<'_> {
             Screen::DebugOptions => "debug-options",
             Screen::Mod => "mod",
             Screen::HudEditor => "hud-editor",
+            Screen::Vision => "vision",
             Screen::Overlay(_) => self.overlay_control_name().unwrap_or("overlay"),
         }
     }
@@ -2363,7 +2367,7 @@ fn released_modifier(line: &str) -> Option<KeyCode> {
     }
 }
 
-fn key_code(name: &str) -> Option<KeyCode> {
+pub(in crate::game) fn key_code(name: &str) -> Option<KeyCode> {
     let name = name.to_ascii_lowercase();
     // The game's own names (`key.keyboard.w`), which a recording writes.
     if let Some(code) = horizon_client::keybinds::key_code(&name) {
@@ -2419,6 +2423,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
     Some(match name.as_str() {
         "space" => KeyCode::Space,
         "shift" | "lshift" => KeyCode::ShiftLeft,
+        "rshift" => KeyCode::ShiftRight,
         "ctrl" | "control" | "lctrl" => KeyCode::ControlLeft,
         // The edit modifier on macOS (Cmd+A selects all there).
         "super" | "cmd" | "meta" => KeyCode::SuperLeft,

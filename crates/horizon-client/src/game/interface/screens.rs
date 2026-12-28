@@ -87,6 +87,7 @@ impl Screen {
             | Self::BlockEditor
             | Self::DebugOptions
             | Self::HudEditor => true,
+            Self::Vision => vision_client::pauses(),
         }
     }
     /// `Screen.isAllowedInPortal`: `LocalPlayer.handlePortalTransitionEffect`
@@ -123,6 +124,8 @@ impl Screen {
             | Self::Mod
             // The HUD editor shows the HUD it moves.
             | Self::HudEditor
+            // Vision's menu blurs what is behind it itself.
+            | Self::Vision
             | Self::Overlay(_) => false,
             // WinScreen.extractBackground: the poem fills the screen with the End portal, the
             // credits alone blur. Game::menu_blur knows which one rolls.
@@ -485,7 +488,66 @@ impl Game<'_> {
             key
         }
     }
+    /// The pause menu's controls in their order, whatever draws them: the action id
+    /// (`execute_pause_action`), the label, whether it can be pressed, and what a hint says.
+    pub(super) fn pause_controls(&self, w: f32, h: f32) -> Vec<(u8, String, bool, String)> {
+        let fallback;
+        let layout = match self.built_pause(w, h) {
+            Some(layout) => layout,
+            None => {
+                fallback = self.pause_layout(w, h);
+                &fallback
+            }
+        };
+        let text = |key: &str| Text::translate(key, &[]).plain();
+        let additions = self.pause_screen_additions();
+        let mut controls = Vec::with_capacity(layout.buttons.len() + ICON_IDS.len());
+        for &(_, _, _, key, id, active) in &layout.buttons {
+            if self.pause_button_removed(key, id) {
+                continue;
+            }
+            let label = match (id, &additions) {
+                (14, Some((label, _))) => label.plain(),
+                _ => text(self.pause_button_key(key)),
+            };
+            let tip = if id == 11 || id == 14 {
+                text("menu.custom_options.tooltip")
+            } else {
+                String::new()
+            };
+            controls.push((id, label, active, tip));
+        }
+        let (friends, reporting) = (self.friends_shown(), self.player_reporting_active());
+        for (i, id) in ICON_IDS.into_iter().enumerate() {
+            if self.pause_icon_removed(i) {
+                continue;
+            }
+            let active = icon_active(i, friends, reporting);
+            let label = if i == FRIENDS_ICON {
+                super::friends::title().to_string()
+            } else {
+                text(ICON_LABELS[i])
+            };
+            let tip = if active {
+                String::new()
+            } else {
+                text(icon_label(i, active))
+            };
+            controls.push((id, label, active, tip));
+        }
+        controls
+    }
+
     pub(super) fn draw_pause_menu(&mut self, batch: &mut HudBatch) {
+        if super::vision_hub::with(|v| v.shows()) == Some(vision_client::screens::Which::Pause) {
+            self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
+            widgets::begin_screen(|| {
+                ScreenInfo::new("pause", Text::translate("menu.game", &[]).plain())
+            });
+            self.draw_vision_menus(batch);
+            self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Foreground);
+            return;
+        }
         let cursor = self.cursor.pixel();
         let friends = self.friends_shown();
         let reporting = self.player_reporting_active();
@@ -496,14 +558,6 @@ impl Game<'_> {
         let title = Text::translate("menu.game", &[]);
         widgets::begin_screen(|| ScreenInfo::new("pause", title.plain()));
         let tw = atlas.font.width_text(&title);
-        batch.text_styled(
-            atlas,
-            &title,
-            ((w - tw) / 2.0).floor(),
-            40.0,
-            u32::MAX,
-            true,
-        );
         let additions = self.pause_screen_additions();
         let fallback;
         let layout = match self.built_pause(w, h) {
@@ -513,6 +567,14 @@ impl Game<'_> {
                 &fallback
             }
         };
+        // One card holds the title and the buttons.
+        let ys = layout.buttons.iter().map(|b| b.1);
+        let (first, last) = ys.fold((h, 0.0f32), |(a, b), y| (a.min(y), b.max(y)));
+        let left = ((w - 204.0) / 2.0).floor() - 14.0;
+        let card = [left, first - 32.0, 232.0, last - first + 66.0];
+        horizon_client::vision::card(batch, atlas, card, u32::MAX);
+        let title_x = ((w - tw) / 2.0).floor();
+        batch.text_styled(atlas, &title, title_x, first - 20.0, u32::MAX, true);
         let mut tooltip = None;
         for &(x, y, bw, key, id, active) in &layout.buttons {
             let key = self.pause_button_key(key);
@@ -1233,6 +1295,7 @@ mod tests {
             Screen::Overlay("emote_wheel"),
             Screen::Mod,
             Screen::Win,
+            Screen::Vision,
         ] {
             assert!(!screen.is_pause_screen(), "{}", screen.id());
         }

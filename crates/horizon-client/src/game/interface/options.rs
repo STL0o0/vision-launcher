@@ -878,6 +878,9 @@ impl Game<'_> {
             font.reset_cache();
             self.ui.chat.rescale(&self.gui.atlas);
         }
+        if self.gui.atlas.font.set_minecraft(s.extras.minecraft_font) {
+            self.ui.chat.rescale(&self.gui.atlas);
+        }
         self.notify_window_resize();
         // The GUI scale is part of the screen's size (`Screen.resize`): a
         // change remakes its build before this frame draws it.

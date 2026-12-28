@@ -1,0 +1,323 @@
+//! What the lobby and the pause screen are built from.
+use super::Figure;
+use crate::{
+    canvas::{Align, BODY, CAPTION, HEADING, LABEL, Rect, SMALL, Type, blend, inset},
+    theme::fade,
+    ui::{Id, Sound, Touch, Ui, id},
+};
+use horizon_client_render::vision::Weight;
+use vision_hud::photo::Photo;
+
+pub const MARGIN: f32 = 28.0;
+pub const GAP: f32 = 16.0;
+pub const NAV: f32 = 64.0;
+pub const LOGO: f32 = 22.0;
+pub const PANEL: f32 = 20.0;
+const HERO: Type = Type {
+    size: 21.0,
+    weight: Weight::Medium,
+};
+
+impl Ui<'_> {
+    /// Glass over the world: what is behind it is blurred.
+    pub fn glass(&mut self, rect: Rect, radius: f32) {
+        self.c.blur(rect, radius, 12.0);
+        self.c.rect(rect, radius, 0xA80E_1318);
+        self.c.border(rect, radius, 0x1FFF_FFFF);
+    }
+
+    /// The dark along the top and the bottom, so that white can be read there.
+    pub fn shades(&mut self, strength: f32) {
+        let [_, _, w, h] = self.bounds;
+        let ink = |a: f32| fade(0xFF0B_0F13, a * strength);
+        self.c.fall([0.0, 0.0, w, 62.0], ink(0.92), ink(0.74));
+        self.c.fall([0.0, 62.0, w, 88.0], ink(0.74), ink(0.0));
+        self.c.fall([0.0, h - 200.0, w, 200.0], ink(0.0), ink(0.6));
+    }
+
+    /// The tabs in the middle of the top. The one pressed.
+    pub fn nav(&mut self, tabs: &[(&str, &str)], open: usize) -> Option<usize> {
+        let widths: Vec<f32> = tabs
+            .iter()
+            .map(|(l, _)| self.c.width(l, LABEL) + 32.0)
+            .collect();
+        let all: f32 = widths.iter().sum();
+        let mut x = (self.bounds[2] - all) / 2.0;
+        self.mark("nav", [x, 12.0, all, NAV - 22.0]);
+        let mut out = None;
+        for (i, ((label, _), w)) in tabs.iter().zip(widths).enumerate() {
+            let rect = [x, 12.0, w, NAV - 22.0];
+            let touch = self.touch(id(("nav", i)), rect);
+            let lit = self.flag(id(("nav lit", i)), touch.over || i == open);
+            let ink = blend(0xFFB4_BBCC, 0xFFFF_FFFF, lit);
+            self.text(label, (x + w / 2.0, NAV / 2.0), LABEL, Align::Centre, ink);
+            if i == open {
+                self.c
+                    .rect([x + 16.0, NAV - 15.0, w - 32.0, 2.5], 1.25, self.t.accent);
+            }
+            if touch.clicked && i != open {
+                self.mem.sound(Sound::Click);
+                out = Some(i);
+            }
+            x += w;
+        }
+        out
+    }
+
+    /// A round-cornered button with an icon, right to left from `right`. Whether it was used.
+    pub fn nav_icon(&mut self, right: &mut f32, icon: &str, tip: &str) -> bool {
+        *right -= 36.0;
+        let rect = [*right, NAV / 2.0 - 17.0, 34.0, 34.0];
+        self.icon_button(id(("nav icon", tip)), rect, icon, 18.0, tip, true)
+    }
+
+    /// The player's face and name, right to left from `right`.
+    pub fn who(&mut self, right: &mut f32, room: f32) {
+        let side = 34.0;
+        *right -= side + 4.0;
+        self.face_at([*right, NAV / 2.0 - side / 2.0, side, side]);
+        let name = self.host.player();
+        let name = self.c.fit(&name, room, LABEL);
+        let w = self.c.width(&name, LABEL);
+        *right -= w + 10.0;
+        self.text(&name, (*right, NAV / 2.0), LABEL, Align::Left, 0xFFFF_FFFF);
+        *right -= 10.0;
+    }
+
+    pub fn face_at(&mut self, rect: Rect) {
+        let [x, y, w, h] = rect;
+        let (gx, gy) = self.c.place.to_gui((x, y));
+        let scale = self.c.place.scale;
+        let at = [gx, gy, w * scale, h * scale];
+        if !self.host.draw_face(self.c.batch, at, self.c.alpha) {
+            self.c.rect(rect, 8.0, self.t.accent);
+            let first = self.host.player().chars().next().unwrap_or('?');
+            let first: String = first.to_uppercase().collect();
+            let mid = (x + w / 2.0, y + h / 2.0);
+            self.text(&first, mid, LABEL, Align::Centre, self.t.on_accent);
+        }
+    }
+
+    /// The big button that starts the game.
+    pub fn play(&mut self, of: Id, rect: Rect, label: &str, icon: Option<&str>) -> bool {
+        let touch = self.touch(of, rect);
+        let lit = self.flag(id((of, "lit")), touch.over);
+        let accent = self.t.accent;
+        for i in 1..=4 {
+            let by = i as f32 * (2.0 + 2.0 * lit);
+            self.c
+                .rect(inset(rect, -by), 14.0 + by, fade(accent, 0.05 + 0.05 * lit));
+        }
+        self.c.rect(rect, 14.0, accent);
+        self.c.rect(rect, 14.0, fade(self.t.on_accent, 0.14 * lit));
+        let [x, y, w, h] = rect;
+        let mid = y + h / 2.0;
+        let text = self.c.width(label, HEADING);
+        let lead = if icon.is_some() { 26.0 } else { 0.0 };
+        let left = x + (w - text - lead) / 2.0;
+        if let Some(icon) = icon {
+            self.c.icon(icon, (left + 8.0, mid), 18.0, self.t.on_accent);
+        }
+        self.text(
+            label,
+            (left + lead, mid),
+            HEADING,
+            Align::Left,
+            self.t.on_accent,
+        );
+        if touch.clicked {
+            self.mem.sound(Sound::Click);
+        }
+        touch.clicked
+    }
+
+    /// A row of a menu: an icon and what it opens.
+    pub fn row(
+        &mut self,
+        of: Id,
+        rect: Rect,
+        icon: &str,
+        label: &str,
+        danger: bool,
+        on: bool,
+    ) -> bool {
+        let touch = if on {
+            self.touch(of, rect)
+        } else {
+            Touch::default()
+        };
+        let lit = self.flag(id((of, "lit")), touch.over);
+        let ink = if danger { self.t.danger } else { 0xFFFF_FFFF };
+        self.c.rect(rect, 10.0, fade(ink, 0.1 * lit));
+        let ink = if danger {
+            ink
+        } else {
+            blend(0xFFC6_CCDA, ink, lit)
+        };
+        let ink = fade(ink, if on { 1.0 } else { 0.4 });
+        let mid = rect[1] + rect[3] / 2.0;
+        self.c
+            .icon(icon, (rect[0] + 22.0 + 2.0 * lit, mid), 18.0, ink);
+        let room = rect[2] - 60.0;
+        self.text_in(label, (rect[0] + 44.0 + 2.0 * lit, mid), room, LABEL, ink);
+        if touch.clicked {
+            self.mem.sound(Sound::Click);
+        }
+        touch.clicked
+    }
+
+    /// A row of the grid the compact pause menu has: words in the middle of a button.
+    pub fn block(&mut self, of: Id, rect: Rect, label: &str, danger: bool, on: bool) -> bool {
+        let touch = if on {
+            self.touch(of, rect)
+        } else {
+            Touch::default()
+        };
+        let lit = self.flag(id((of, "lit")), touch.over);
+        let (fill, ink) = if danger {
+            (fade(self.t.danger, 0.1 + 0.1 * lit), self.t.danger)
+        } else {
+            (fade(0xFFFF_FFFF, 0.07 + 0.08 * lit), 0xFFFF_FFFF)
+        };
+        self.c.rect(rect, 10.0, fill);
+        self.c.border(rect, 10.0, fade(ink, 0.12 + 0.1 * lit));
+        let words = self.c.fit(label, rect[2] - 20.0, LABEL);
+        let mid = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        let ink = fade(ink, if on { 1.0 } else { 0.4 });
+        self.text(&words, mid, LABEL, Align::Centre, ink);
+        if touch.clicked {
+            self.mem.sound(Sound::Click);
+        }
+        touch.clicked
+    }
+
+    /// A picture with round corners, or an icon where there is none.
+    pub fn icon_box(&mut self, rect: Rect, picture: Option<&Photo>, icon: &str) {
+        if let Some(photo) = picture {
+            self.c.photo(photo, [0.0, 0.0, 1.0, 1.0], rect, !0);
+        } else {
+            let round = rect[2] * 0.14;
+            self.c.rect(rect, round, 0xFF20_2830);
+            self.c.border(rect, round, 0x1FFF_FFFF);
+            let mid = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+            self.c.icon(icon, mid, rect[2] * 0.42, self.t.muted);
+        }
+    }
+
+    pub fn hero_name(&mut self, name: &str, at: (f32, f32), room: f32) {
+        self.text_in(name, at, room, HERO, 0xFFFF_FFFF);
+    }
+
+    /// A dot and how a server is.
+    pub fn status(&mut self, (x, y): (f32, f32), room: f32, dot: u32, text: &str, tail: &str) {
+        self.c.circle((x + 4.0, y), 4.0, dot);
+        let text = self.c.fit(text, room - 14.0, SMALL);
+        let w = self.text(&text, (x + 14.0, y), SMALL, Align::Left, 0xFFDD_E2EE);
+        if !tail.is_empty() {
+            self.text(tail, (x + 24.0 + w, y), SMALL, Align::Left, self.t.muted);
+        }
+    }
+
+    pub fn eyebrow(&mut self, text: &str, at: (f32, f32)) {
+        self.text(&text.to_uppercase(), at, CAPTION, Align::Left, self.t.muted);
+    }
+
+    /// The player, with a shadow under them. False when there is nobody to draw.
+    pub fn player(&mut self, feet: (f32, f32), block: f32, turn: &Turn, lift: f32) -> bool {
+        let shade = |by: f32, a: f32| -> (Vec<(f32, f32)>, u32) {
+            let (rx, ry) = (block * 0.42 * by, block * 0.1 * by);
+            let edge = (0..28).map(|i| {
+                let t = i as f32 / 28.0 * std::f32::consts::TAU;
+                (feet.0 + rx * t.cos(), feet.1 + ry * t.sin())
+            });
+            (edge.collect(), fade(0xFF00_0000, a))
+        };
+        for i in 0..12 {
+            let (edge, ink) = shade(1.4 - 0.08 * i as f32, 0.045);
+            self.c.shape(feet, &edge, ink);
+        }
+        let scale = self.c.place.scale;
+        let at = self.c.place.to_gui((feet.0, feet.1 - lift * block));
+        // The head follows the mouse.
+        let eyes = (feet.0, feet.1 - 1.62 * block);
+        let away = (self.mouse.0 - eyes.0, self.mouse.1 - eyes.1);
+        let look = |v: f32, most: f32| (v / (block * 3.0)).atan() / 1.2 * most;
+        let figure = Figure {
+            feet: at,
+            block: block * scale,
+            turn: turn.yaw,
+            look: if turn.held.is_some() {
+                (0.0, 0.0)
+            } else {
+                (look(away.0, 34.0) - turn.yaw * 0.35, look(away.1, 22.0))
+            },
+            tilt: turn.pitch,
+            alpha: self.c.alpha,
+        };
+        self.host.draw_player(self.c.batch, figure)
+    }
+
+    /// A line that says something quietly.
+    pub fn note(&mut self, text: &str, at: (f32, f32), width: f32) -> f32 {
+        let mut y = at.1;
+        for line in self.c.wrap(text, width, SMALL) {
+            self.text(&line, (at.0, y), SMALL, Align::Left, self.t.muted);
+            y += 17.0;
+        }
+        y
+    }
+
+    pub fn quiet(&mut self, text: &str, at: (f32, f32), room: f32) {
+        self.text_in(text, at, room, BODY, self.t.muted);
+    }
+}
+
+/// How the player is turned by hand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub held: Option<(f32, f32)>,
+    /// When they were last clicked.
+    pub hop: f64,
+}
+
+/// How far the player stands turned at first.
+const REST: f32 = 18.0;
+
+impl Default for Turn {
+    fn default() -> Self {
+        Self {
+            yaw: REST,
+            pitch: 0.0,
+            held: None,
+            hop: f64::MIN,
+        }
+    }
+}
+
+impl Turn {
+    /// Turns the player as `rect` is dragged. How high they hop, in blocks.
+    pub fn drag(&mut self, ui: &mut Ui, rect: Rect) -> f32 {
+        let of = id("turn the player");
+        if let Some(at) = ui.drag(of, rect) {
+            if let Some(last) = self.held {
+                self.yaw += (at.0 - last.0) * 0.5;
+                self.pitch = (self.pitch + (at.1 - last.1) * 0.3).clamp(-45.0, 45.0);
+            }
+            self.held = Some(at);
+        } else if self.held.take().is_some() {
+            // Let go without having been turned: a tap.
+            let from = ui.mem.held_at;
+            if (ui.mouse.0 - from.0).hypot(ui.mouse.1 - from.1) < 4.0 {
+                self.hop = ui.now;
+            }
+        }
+        let t = ((ui.now - self.hop) / 0.42) as f32;
+        if ui.motion && (0.0..1.0).contains(&t) {
+            4.0 * t * (1.0 - t) * 0.42
+        } else {
+            0.0
+        }
+    }
+}

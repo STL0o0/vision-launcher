@@ -365,36 +365,16 @@ fn draw_now_playing_text(
     notes: u32,
 ) {
     let [x, width] = placement;
-    // `toast/now_playing`: a nine slice of 160 by 32 with a border of 4, here 30 high.
-    if let Some(rect) = atlas.sprites.get("gui/sprites/toast/now_playing").copied() {
-        let (du, dv) = (
-            (rect.u1 - rect.u0) / rect.w as f32,
-            (rect.v1 - rect.v0) / rect.h as f32,
-        );
-        let source_x = [0.0, 4.0, rect.w as f32 - 4.0, rect.w as f32];
-        let source_y = [0.0, 4.0, rect.h as f32 - 4.0, rect.h as f32];
-        let target_x = [x, x + 4.0, x + width - 4.0, x + width];
-        let target_y = [0.0, 4.0, 26.0, 30.0];
-        for row in 0..3 {
-            for col in 0..3 {
-                let piece = crate::hud::Rect {
-                    u0: rect.u0 + source_x[col] * du,
-                    u1: rect.u0 + source_x[col + 1] * du,
-                    v0: rect.v0 + source_y[row] * dv,
-                    v1: rect.v0 + source_y[row + 1] * dv,
-                    ..rect
-                };
-                batch.rect_uv(
-                    target_x[col],
-                    target_y[row],
-                    target_x[col + 1] - target_x[col],
-                    target_y[row + 1] - target_y[row],
-                    piece,
-                    u32::MAX,
-                );
-            }
-        }
-    }
+    crate::ui::nine_slice(
+        batch,
+        atlas,
+        "gui/sprites/toast/now_playing",
+        x,
+        0.0,
+        width,
+        30.0,
+        u32::MAX,
+    );
     if let Some(rect) = atlas.sprites.get("gui/sprites/icon/music_notes").copied() {
         batch.rect_uv(
             x + 7.0,
@@ -454,7 +434,8 @@ mod tests {
                     .map(|v| v.pos[axis])
                     .fold(f32::MIN, f32::max)
             };
-            assert_eq!((extent(0) - batch.width, extent(1)), (230.0, 20.0));
+            // Vision's card stops 2 px short of the sprite's right edge and 1 px of its bottom.
+            assert_eq!((extent(0) - batch.width, extent(1)), (228.0, 19.0));
         }
     }
 

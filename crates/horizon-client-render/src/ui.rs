@@ -220,6 +220,9 @@ pub fn nine_slice(
     h: f32,
     color: u32,
 ) {
+    if crate::vision::widget(batch, atlas, sprite, [x, y, w, h], color) {
+        return;
+    }
     if let Some(r) = atlas.sprites.get(sprite) {
         match crate::hud::sprite_modifiers::draws(atlas, sprite, *r, [x, y, w, h], color) {
             Some(draws) => {
@@ -244,6 +247,9 @@ pub fn blit_sprite(
     h: f32,
     color: u32,
 ) {
+    if crate::vision::widget(batch, atlas, sprite, [x, y, w, h], color) {
+        return;
+    }
     if let Some(r) = atlas.sprites.get(sprite) {
         match crate::hud::sprite_modifiers::draws(atlas, sprite, *r, [x, y, w, h], color) {
             Some(draws) => {
@@ -859,7 +865,11 @@ fn button_with_room_and_sprites(
         } else {
             "gui/sprites/widget/button"
         };
-        nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
+        if active && crate::vision::is_primary(id) {
+            crate::vision::primary(batch, atlas, [x, y, w, h], hover || focused);
+        } else {
+            nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
+        }
     }
     let color = if active {
         rgba(255, 255, 255, 255)
@@ -936,6 +946,8 @@ pub fn slider_ext(
     }
     let (track, handle) = slider_sprites_ext(hover, active, focused, can_change_value, dragging);
     nine_slice(batch, atlas, track, x, y, w, 20.0, u32::MAX);
+    let filled = (value.clamp(0.0, 1.0) * (w - 8.0)).floor() + 8.0;
+    crate::vision::slider_fill(batch, atlas, [x, y, filled, 20.0], active);
     nine_slice(
         batch,
         atlas,
@@ -1000,8 +1012,7 @@ fn slider_sprites_ext(
 pub fn slider_value(x: f32, w: f32, cx: f32) -> f32 {
     ((cx - (x + 4.0)) / (w - 8.0)).clamp(0.0, 1.0)
 }
-/// Screen.renderMenuBackground: in a world the translucent dark texture,
-/// otherwise the dirt-like menu texture, tiled at 32 pixels.
+/// Screen.renderMenuBackground, as Vision's page colour over the blurred world or panorama.
 #[horizon_mod_api_macros::replaceable]
 pub fn menu_background(
     batch: &mut HudBatch,
@@ -1012,25 +1023,7 @@ pub fn menu_background(
     h: f32,
     in_world: bool,
 ) {
-    let sprite = if in_world {
-        "gui/inworld_menu_background"
-    } else {
-        "gui/menu_background"
-    };
-    if atlas.sprites.contains_key(sprite) {
-        // Screen.extractMenuBackgroundTexture: u and v 0.
-        batch.pack_blit(
-            atlas,
-            sprite,
-            [x, y, w, h],
-            [0.0, 0.0, w, h],
-            [32.0, 32.0],
-            u32::MAX,
-            |batch| tiled(batch, atlas, sprite, x, y, w, h, 32.0, u32::MAX),
-        );
-    } else {
-        batch.fill(atlas, x, y, w, h, rgba(0, 0, 0, 160));
-    }
+    crate::vision::page(batch, atlas, [x, y, w, h], in_world);
 }
 /// Header and footer separators of list screens.
 pub fn separators(
@@ -1038,28 +1031,11 @@ pub fn separators(
     atlas: &HudAtlas,
     header_bottom: f32,
     footer_top: f32,
-    in_world: bool,
+    _in_world: bool,
 ) {
-    let (header, footer) = if in_world {
-        (
-            "gui/inworld_header_separator",
-            "gui/inworld_footer_separator",
-        )
-    } else {
-        ("gui/header_separator", "gui/footer_separator")
-    };
     let w = batch.width;
-    // AbstractSelectionList.extractListSeparators: u and v 0, a 32 x 2 texture.
-    for (sprite, y) in [(header, header_bottom - 2.0), (footer, footer_top)] {
-        batch.pack_blit(
-            atlas,
-            sprite,
-            [0.0, y, w, 2.0],
-            [0.0, 0.0, w, 2.0],
-            [32.0, 2.0],
-            u32::MAX,
-            |batch| tiled_sized(batch, atlas, sprite, 0.0, y, w, 2.0, [32.0, 2.0], u32::MAX),
-        );
+    for y in [header_bottom - 1.0, footer_top] {
+        crate::vision::rule(batch, atlas, 0.0, y, w);
     }
 }
 /// List background between the separators.
@@ -1068,25 +1044,10 @@ pub fn list_background(
     atlas: &HudAtlas,
     top: f32,
     bottom: f32,
-    in_world: bool,
+    _in_world: bool,
 ) {
-    let sprite = if in_world {
-        "gui/inworld_menu_list_background"
-    } else {
-        "gui/menu_list_background"
-    };
-    let (w, h) = (batch.width, bottom - top);
-    // AbstractSelectionList.extractListBackground: u the list's right edge, v its bottom plus the
-    // scroll amount, which these lists don't pass (their native tiles start at 0 too).
-    batch.pack_blit(
-        atlas,
-        sprite,
-        [0.0, top, w, h],
-        [w, bottom, w, h],
-        [32.0, 32.0],
-        u32::MAX,
-        |batch| tiled(batch, atlas, sprite, 0.0, top, w, h, 32.0, u32::MAX),
-    );
+    let w = batch.width;
+    crate::vision::list(batch, atlas, [0.0, top, w, bottom - top]);
 }
 /// `AbstractScrollArea.scrollerHeight`: `Mth.clamp((height * height) / content, 32, height - 8)`.
 /// Java applies the minimum then the maximum, so a list shorter than 40 pixels

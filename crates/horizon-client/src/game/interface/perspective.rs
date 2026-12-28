@@ -1128,9 +1128,7 @@ impl Game<'_> {
             self.mark_outline(&out[start..], color);
         }
     }
-    /// `extractEntityInInventoryFollowsMouse`: the player in the box
-    /// `[x0, x1) x [y0, y1)`, `size` pixels per block, turned toward the
-    /// cursor; drawn with a depth buffer and back-face culling.
+    /// `extractEntityInInventoryFollowsMouse`: [`Self::draw_posed_player`] turned toward the cursor.
     pub(super) fn draw_player_preview(
         &self,
         batch: &mut HudBatch,
@@ -1142,6 +1140,29 @@ impl Game<'_> {
         offset_y: f32,
     ) {
         let cursor = self.cursor.pixel();
+        let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        let x_angle = ((cx - cursor.0) / 40.0).atan();
+        let y_angle = ((cy - cursor.1) / 40.0).atan();
+        let body = 180.0 + x_angle * 20.0;
+        let pose = PreviewPose {
+            body,
+            head: body + x_angle * 20.0,
+            pitch: -y_angle * 20.0,
+            tilt: y_angle * 20.0,
+        };
+        self.draw_posed_player(batch, [x0, y0, x1, y1], pose, size, offset_y);
+    }
+
+    /// The player in the box `[x0, x1) x [y0, y1)`, `size` pixels per block; drawn with a depth
+    /// buffer and back-face culling.
+    pub(super) fn draw_posed_player(
+        &self,
+        batch: &mut HudBatch,
+        [x0, y0, x1, y1]: [f32; 4],
+        pose: PreviewPose,
+        size: f32,
+        offset_y: f32,
+    ) {
         let Some(m) = self.player_model.as_ref() else {
             return;
         };
@@ -1153,21 +1174,19 @@ impl Game<'_> {
             return;
         }
         let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-        let x_angle = ((cx - cursor.0) / 40.0).atan();
-        let y_angle = ((cy - cursor.1) / 40.0).atan();
         let mut m = m.clone();
         // `extractEntityInInventory` divides the size by the entity's scale: the
         // preview is the same size whatever the player's scale.
         m.extra.model_scale = 0.0;
         m.extra.mount = None;
         m.extra.vehicle_body = None;
-        // The render state: still, facing out, the head toward the cursor.
+        // The render state: still, the head where it is told.
         m.previous = m.position;
-        m.body_yaw = 180.0 + x_angle * 20.0;
+        m.body_yaw = pose.body;
         m.previous_body_yaw = m.body_yaw;
-        m.head_yaw = m.body_yaw + x_angle * 20.0;
+        m.head_yaw = pose.head;
         m.previous_head_yaw = m.head_yaw;
-        m.head_pitch = -y_angle * 20.0;
+        m.head_pitch = pose.pitch;
         m.previous_head_pitch = m.head_pitch;
         m.position.y += 0.125 * f64::from(u8::from(m.extra.crouching));
         m.previous = m.position;
@@ -1294,7 +1313,7 @@ impl Game<'_> {
             * glam::Mat4::from_scale(glam::Vec3::new(size, size, -size))
             * glam::Mat4::from_translation(glam::Vec3::new(0.0, height / 2.0 + offset_y, 0.0))
             * glam::Mat4::from_rotation_z(std::f32::consts::PI)
-            * glam::Mat4::from_rotation_x((y_angle * 20.0).to_radians());
+            * glam::Mat4::from_rotation_x(pose.tilt.to_radians());
         let fire = self
             .player
             .as_ref()
@@ -1318,6 +1337,16 @@ impl Game<'_> {
             );
         }
     }
+}
+
+/// How [`Game::draw_posed_player`] stands, in degrees: a body and head of 180 face out.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PreviewPose {
+    pub body: f32,
+    pub head: f32,
+    pub pitch: f32,
+    /// How far the whole player leans.
+    pub tilt: f32,
 }
 
 fn body_visible_in_view(view_detached: bool, sleeping: bool) -> bool {

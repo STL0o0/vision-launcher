@@ -29,6 +29,7 @@ mod edit_world;
 mod experiments;
 mod flat;
 mod graphics_api;
+pub mod lobby;
 mod missing_biome_regions;
 mod missing_mods;
 mod onboarding;
@@ -126,72 +127,15 @@ fn recover_issues(dir: &Path) -> [Option<crate::save::DatIssue>; 2] {
 /// The SafetyScreen's column (WarningScreen: title, 12 px around the message
 /// box of its lines and 4 px padding, the checkbox, then the buttons, 8 px
 /// apart): the title's top.
-// Cap live 208 KB atlas uploads to ~60 Hz on high-refresh monitors.
-const LIVE_UPLOAD_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
-
-fn edition_rect(w: f32) -> [f32; 4] {
-    [(w / 2.0).floor() - 64.0, 30.0 + 44.0 - 7.0, 128.0, 14.0]
-}
-
-fn draw_minecraft_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
-    batch.texture_blit(
-        atlas,
-        "gui/title/minecraft",
-        [(w / 2.0).floor() - 128.0, 30.0, 256.0, 44.0],
-        [0.0; 2],
-        [256.0, 64.0],
-    );
-}
-
-fn draw_static_edition(atlas: &HudAtlas, batch: &mut HudBatch, rect: [f32; 4]) {
-    // The edition banner is generated in the atlas for Horizon's branding.
-    batch.sprite_region(atlas, crate::title_edition::SPRITE, rect, 128.0, 16.0);
-}
-
-/// `LogoRenderer.extractRenderState`: the logo's top 44 of 64 rows, then the
-/// edition banner's top 14 of 16 rows overlapping its bottom by 7.
-fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
-    draw_minecraft_logo(atlas, batch, w);
-    draw_static_edition(atlas, batch, edition_rect(w));
-}
-
 /// Multiplies the alpha of every vertex drawn since `from` by `alpha`
 /// (`Screen.fadeWidgets`' per-widget alpha, applied to the drawn quads).
-fn fade_vertices_since(batch: &mut HudBatch, from: usize, alpha: f32) {
+pub fn fade_vertices_since(batch: &mut HudBatch, from: usize, alpha: f32) {
     if alpha >= 1.0 {
         return;
     }
     for vertex in &mut batch.vertices[from..] {
         let a = (f32::from((vertex.color >> 24) as u8) * alpha).round() as u32;
         vertex.color = vertex.color & 0x00FF_FFFF | a << 24;
-    }
-}
-
-struct Edition3d {
-    main_secs: f32,
-    yaw_deg: f32,
-    pitch_deg: f32,
-    last_frame: Option<std::time::Instant>,
-    last_upload: Option<std::time::Instant>,
-    uploaded: Option<(u64, u64, f32, f32, f32)>,
-    rust_seed: u64,
-    rust_texture: Option<(u64, crate::title_edition::RustTexture)>,
-    scratch: crate::title_edition::Scratch,
-}
-
-impl Default for Edition3d {
-    fn default() -> Self {
-        Self {
-            main_secs: 0.0,
-            yaw_deg: 0.0,
-            pitch_deg: 0.0,
-            last_frame: None,
-            last_upload: None,
-            uploaded: None,
-            rust_seed: crate::title_edition::runtime_seed(),
-            rust_texture: None,
-            scratch: crate::title_edition::Scratch::default(),
-        }
     }
 }
 
@@ -582,6 +526,11 @@ pub struct Title {
     /// Game supplies this when screen hooks are available, even with no mod data.
     preset_data: Option<std::sync::Arc<crate::datapack::DataPack>>,
     pub started: std::time::Instant,
+    /// When the menu took over from the boot screen, whose animation turns into it; none when it
+    /// opened without one.
+    pub opening: Option<std::time::Instant>,
+    /// The lobby stands in the main menu's place, whose own logo is there (`ui_theme::menu::Ends`).
+    pub lobby: Option<[f32; 3]>,
     search: String,
     search_focused: bool,
     /// The focused text field's cursor, selection and scroll.
@@ -601,8 +550,6 @@ pub struct Title {
     /// The bottom notice's `PlainTextButton` as last drawn: x, y, width, height.
     credits_button: Cell<[f32; 4]>,
     /// Gates idle 3D title banner tilt/oxidation via the off-by-default `titleBannerMode` Extra.
-    title_banner_mode: Cell<crate::extras::TitleBannerMode>,
-    edition_3d: RefCell<Edition3d>,
     /// `Minecraft.allowsMultiplayer()` once the account's attributes are known.
     pub allows_multiplayer: bool,
     /// `TitleScreen.getMultiplayerDisabledReason` (a key), read with
@@ -1320,6 +1267,8 @@ impl Title {
             additional_data_packs: std::sync::Arc::from([]),
             preset_data: None,
             started: now,
+            opening: None,
+            lobby: None,
             search: String::new(),
             search_focused: false,
             caret: RefCell::default(),
@@ -1330,8 +1279,6 @@ impl Title {
             message_lines: Cell::new(1),
             warning_check: Cell::new([0.0; 4]),
             credits_button: Cell::new([0.0; 4]),
-            title_banner_mode: Cell::new(crate::extras::TitleBannerMode::Off),
-            edition_3d: RefCell::new(Edition3d::default()),
             allows_multiplayer: true,
             multiplayer_disabled: "title.multiplayer.disabled",
             ban_queue: Default::default(),
@@ -1370,143 +1317,6 @@ impl Title {
             removed_children: std::collections::HashSet::new(),
         }
     }
-    /// Gate idle 3D title banner tilt/oxidation on the off-by-default `titleBannerMode` Extra.
-    pub fn set_title_banner_mode(&self, mode: crate::extras::TitleBannerMode) {
-        self.title_banner_mode.set(mode);
-    }
-
-    pub(super) fn pause_edition_timer(&self) {
-        self.edition_3d.borrow_mut().last_frame = None;
-    }
-
-    pub(super) fn draw_main_logo(
-        &self,
-        atlas: &HudAtlas,
-        batch: &mut HudBatch,
-        w: f32,
-        h: f32,
-        cursor: (f32, f32),
-    ) {
-        draw_minecraft_logo(atlas, batch, w);
-        let rect = edition_rect(w);
-        let Some((palette, live_rect)) = atlas.edition_palette.zip(
-            atlas
-                .sprites
-                .get(crate::title_edition::LIVE_SPRITE)
-                .copied(),
-        ) else {
-            draw_static_edition(atlas, batch, rect);
-            return;
-        };
-        let mut state = self.edition_3d.borrow_mut();
-        let now = std::time::Instant::now();
-        let raw_dt = state
-            .last_frame
-            .replace(now)
-            .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32());
-        if raw_dt > 0.5 {
-            // Returning from another screen or pause forces a fresh live upload
-            // without counting away-time toward the main-screen idle ramp.
-            state.uploaded = None;
-        } else {
-            state.main_secs += raw_dt;
-        }
-        let dt = raw_dt.min(0.1);
-        let mode = self.title_banner_mode.get();
-        let strength = if mode.tilt() {
-            crate::title_edition::reactivity(state.main_secs)
-        } else {
-            0.0
-        };
-        let rust = if mode.oxidation() {
-            crate::title_edition::oxidation(state.main_secs)
-        } else {
-            0.0
-        };
-        let cx = rect[0] + rect[2] * 0.5;
-        let cy = rect[1] + rect[3] * 0.5;
-        let nx = ((cursor.0 - cx) / (w * 0.5).max(1.0)).clamp(-1.0, 1.0);
-        let ny = ((cursor.1 - cy) / (h * 0.5).max(1.0)).clamp(-1.0, 1.0);
-        let target_yaw = nx * crate::title_edition::MAX_YAW_DEG * strength;
-        let target_pitch = ny * crate::title_edition::MAX_PITCH_DEG * strength;
-        if dt > 0.0 {
-            let alpha = 1.0 - (-dt * 8.0).exp();
-            state.yaw_deg += (target_yaw - state.yaw_deg) * alpha;
-            state.pitch_deg += (target_pitch - state.pitch_deg) * alpha;
-        }
-        if strength == 0.0 && state.yaw_deg.abs() < 0.002 && state.pitch_deg.abs() < 0.002 {
-            state.yaw_deg = 0.0;
-            state.pitch_deg = 0.0;
-        }
-        if state.yaw_deg.abs() < 0.002 && state.pitch_deg.abs() < 0.002 && rust <= 0.0 {
-            draw_static_edition(atlas, batch, rect);
-            return;
-        }
-        let epoch = crate::title_edition::live_upload_epoch();
-        let tex_stale = state
-            .rust_texture
-            .as_ref()
-            .is_none_or(|(rev, _)| *rev != atlas.revision);
-        if rust > 0.0 && tex_stale {
-            let seed = state.rust_seed;
-            state.rust_texture = Some((
-                atlas.revision,
-                crate::title_edition::RustTexture::generate(palette, seed),
-            ));
-        }
-        let needs_upload = match state.uploaded {
-            None => true,
-            Some((rev, prev_epoch, _, _, _)) if rev != atlas.revision || prev_epoch != epoch => {
-                true
-            }
-            Some((_, _, _, _, prev_rust)) if rust >= 1.0 && prev_rust < 1.0 => true,
-            Some((_, _, prev_yaw, prev_pitch, prev_rust)) => {
-                let changed = (prev_yaw - state.yaw_deg).abs() > 0.008
-                    || (prev_pitch - state.pitch_deg).abs() > 0.008
-                    || (prev_rust - rust).abs() > 0.005;
-                changed
-                    && state
-                        .last_upload
-                        .is_none_or(|t| now.saturating_duration_since(t) >= LIVE_UPLOAD_INTERVAL)
-            }
-        };
-        if needs_upload {
-            let (yaw, pitch) = (state.yaw_deg, state.pitch_deg);
-            let state_ref = &mut *state;
-            let tex = (rust > 0.0)
-                .then(|| state_ref.rust_texture.as_ref().map(|(_, t)| t))
-                .flatten();
-            let rgba = crate::title_edition::render_live_pose_oxidized(
-                palette,
-                yaw,
-                pitch,
-                rust,
-                tex,
-                &mut state_ref.scratch,
-            );
-            batch.patches.push(crate::font::Patch {
-                x: (live_rect.u0 * atlas.width as f32).round() as u32,
-                y: (live_rect.v0 * atlas.height as f32).round() as u32,
-                width: crate::title_edition::LIVE_WIDTH as u32,
-                height: crate::title_edition::LIVE_HEIGHT as u32,
-                rgba,
-            });
-            state.uploaded = Some((atlas.revision, epoch, yaw, pitch, rust));
-            state.last_upload = Some(now);
-        }
-        // Atlas texels are 4x GUI px; shifting by -LIVE_PAD/4 keeps neutral aligned with SPRITE.
-        let pad_gui = crate::title_edition::LIVE_PAD as f32 / 4.0;
-        batch.sprite_scaled(
-            atlas,
-            crate::title_edition::LIVE_SPRITE,
-            rect[0] - pad_gui,
-            rect[1] - pad_gui,
-            crate::title_edition::LIVE_WIDTH as f32 / 4.0,
-            crate::title_edition::LIVE_HEIGHT as f32 / 4.0,
-            u32::MAX,
-        );
-    }
-
     pub(super) fn registered_title_buttons(
         &self,
     ) -> &'static [&'static dyn horizon_hooks::title::Button] {
@@ -3245,6 +3055,10 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
     /// Navigation buttons can return `Action::None` while still sounding.
     pub fn click(&mut self, x: f32, y: f32, size: (f32, f32)) -> (Action, bool) {
         self.remember_direct_address();
+        // A press meant for the opening animation isn't one for a button still coming out of it.
+        if matches!(self.mode, Mode::Main) && !self.morph().takes_clicks() {
+            return (Action::None, false);
+        }
         // The game rules take the press in `press_rules`, which has the atlas.
         if self.rules.get_mut().is_some()
             || self.experiments.get_mut().is_some()
@@ -5382,20 +5196,20 @@ mod classic_tests {
         let mut title = empty_title();
         for (w, h) in [(960.0, 523.0), (480.0, 320.0), (427.0, 240.0)] {
             let buttons = title.buttons(w, h);
-            let cx = (w / 2.0).floor();
-            let y = (h / 4.0).floor() + 48.0;
+            let (column, y) = preset_buttons::main_column(w, h, 0.0);
+            let left = column + 52.0;
             for (id, x, enabled, icon) in [
-                (5, cx - 34.0, true, "friends/friends"),
-                (6, cx - 10.0, true, "icon/language"),
-                (7, cx + 14.0, true, "icon/accessibility"),
+                (5, left, true, "friends/friends"),
+                (6, left + 24.0, true, "icon/language"),
+                (7, left + 48.0, true, "icon/accessibility"),
             ] {
                 let b = buttons.iter().find(|b| b.id == id).unwrap();
                 assert_eq!(
                     (b.x, b.y, b.w, b.enabled, b.icon),
-                    (x, y + 72.0, 20.0, enabled, Some((icon, 15.0)))
+                    (x, y + 96.0, 20.0, enabled, Some((icon, 15.0)))
                 );
                 assert_eq!(
-                    title.click(x + 10.0, y + 82.0, (w, h)),
+                    title.click(x + 10.0, y + 106.0, (w, h)),
                     match id {
                         6 => (Action::Language, true),
                         7 => (Action::Accessibility, true),
@@ -5411,15 +5225,15 @@ mod classic_tests {
                 }
             }
             for id in [2, 3] {
-                assert_eq!(buttons.iter().find(|b| b.id == id).unwrap().y, y + 96.0);
+                assert_eq!(buttons.iter().find(|b| b.id == id).unwrap().y, y + 72.0);
             }
             // The four-pixel gaps around icons must not activate a button.
             assert_eq!(
-                title.click(cx + 12.0, y + 82.0, (w, h)),
+                title.click(left + 46.0, y + 106.0, (w, h)),
                 (Action::None, false)
             );
             assert_eq!(
-                title.click(cx + 24.0, y + 92.0, (w, h)),
+                title.click(left + 58.0, y + 94.0, (w, h)),
                 (Action::None, false)
             );
         }
@@ -5445,40 +5259,40 @@ mod classic_tests {
         let mut title = empty_title();
         title.added_buttons_override = Some(&REGISTERED);
 
-        // With 0 mods, the button is hidden and vanilla's exact layout is preserved.
+        // With 0 mods, the button is hidden and leaves no gap.
         let (w, h): (f32, f32) = (427.0, 240.0);
-        let cx = (w / 2.0).floor();
-        let vanilla_y = (h / 4.0).floor() + 48.0;
+        let (_, top) = preset_buttons::main_column(w, h, 0.0);
         let buttons = title.buttons(w, h);
         assert!(buttons.iter().all(|b| b.id < ADDED_BUTTON_BASE));
         assert_eq!(
             buttons.iter().find(|b| b.id == 8).unwrap().y,
-            vanilla_y + 48.0
+            top + 48.0
         );
         assert_eq!(
             buttons.iter().find(|b| b.id == 6).unwrap().y,
-            vanilla_y + 72.0
+            top + 96.0
         );
         assert_eq!(
             buttons.iter().find(|b| b.id == 3).unwrap().y,
-            vanilla_y + 96.0
+            top + 72.0
         );
 
         // With 1 mod installed, the added button takes a full-width row below Realms,
-        // lifting on the short 427x240 screen so Options/Quit stay clear of the copyright line.
+        // lifting on the short 427x240 screen so the icons stay clear of the copyright line.
         title.mods = 1;
+        let (left, top) = preset_buttons::main_column(w, h, 1.0);
         let buttons = title.buttons(w, h);
         let realms = buttons.iter().find(|b| b.id == 8).unwrap();
         let added = buttons.iter().find(|b| b.id == ADDED_BUTTON_BASE).unwrap();
         assert_eq!(title.child_id(added), "mods");
         let icon = buttons.iter().find(|b| b.id == 6).unwrap();
         let options = buttons.iter().find(|b| b.id == 3).unwrap();
-        assert_eq!((added.x, added.w, added.enabled), (cx - 100.0, 200.0, true));
+        assert_eq!((added.x, added.w, added.enabled), (left, 172.0, true));
         assert_eq!(added.y, realms.y + 24.0);
-        assert_eq!(added.y, 160.0);
-        assert_eq!(icon.y, added.y + 24.0);
-        assert_eq!(options.y, added.y + 48.0);
-        assert!(options.y + 20.0 <= h - 10.0);
+        assert_eq!(added.y, top + 72.0);
+        assert_eq!(options.y, added.y + 24.0);
+        assert_eq!(icon.y, added.y + 48.0);
+        assert!(icon.y + 20.0 <= h - 10.0);
         assert_eq!(
             title.click(added.x + 100.0, added.y + 10.0, (w, h)),
             (Action::Mods, true)
@@ -5519,288 +5333,45 @@ mod classic_tests {
     }
 
     #[test]
-    fn classic_logo_and_icon_geometry_matches_minecraft() {
-        let root = Path::new("/nonexistent/horizon-test-resources");
-        let mut atlas = HudAtlas::build(
-            &horizon_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
-        )
-        .unwrap();
-        let r = crate::hud::Rect {
-            u0: 0.0,
-            v0: 0.0,
-            u1: 1.0,
-            v1: 1.0,
-            w: 1024,
-            h: 256,
-        };
-        atlas.sprites.insert("gui/title/minecraft".into(), r);
-        atlas.sprites.insert(
-            "gui/title/edition".into(),
-            crate::hud::Rect { w: 128, h: 16, ..r },
-        );
-        for (i, icon) in ["friends/friends", "icon/language", "icon/accessibility"]
-            .into_iter()
-            .enumerate()
-        {
-            atlas.sprites.insert(
-                format!("gui/sprites/{icon}"),
-                crate::hud::Rect {
-                    u0: 0.25 + i as f32 * 0.125,
-                    w: 15,
-                    h: 15,
-                    ..r
-                },
-            );
-        }
-        let mut title = Title::new(PathBuf::new(), root, "");
-        title.splash = Some("Visible splash!".into());
-        let mut batch = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut batch, (0.0, 0.0), false, &mut |_, _| {});
-        let cx = (batch.width / 2.0).floor();
-        assert_eq!(batch.vertices[0].pos, [cx - 128.0, 30.0]);
-        assert_eq!(batch.vertices[2].pos, [cx + 128.0, 74.0]);
-        assert_eq!(batch.vertices[2].uv, [1.0, 44.0 / 64.0]);
-        assert_eq!(batch.vertices[6].pos, [cx - 64.0, 67.0]);
-        assert_eq!(batch.vertices[8].pos, [cx + 64.0, 81.0]);
-        assert_eq!(batch.vertices[8].uv, [1.0, 14.0 / 16.0]);
-        for i in 0..3 {
-            let quad = batch
-                .vertices
-                .as_chunks::<6>()
-                .0
-                .iter()
-                .find(|quad| quad[0].uv == [0.25 + i as f32 * 0.125, 0.0])
-                .unwrap();
-            let x = cx - 34.0 + i as f32 * 24.0 + 3.0;
-            let y = (batch.height / 4.0).floor() + 48.0 + 72.0 + 3.0;
-            assert_eq!(quad[0].pos, [x, y]);
-            assert_eq!(quad[2].pos, [x + 15.0, y + 15.0]);
-            assert!(quad.iter().all(|v| v.color == u32::MAX));
-        }
-        assert!(
-            batch.vertices[12..]
-                .iter()
-                .any(|v| v.color == rgba(255, 255, 0, 255))
-        );
-        let settings = crate::settings::Settings::parse("hideSplashTexts:true\n");
-        for (hide_splash, splash) in [
-            (
-                settings.file.bool("hideSplashTexts"),
-                Some("Hidden splash!".into()),
-            ),
-            (false, None),
-        ] {
-            title.splash = splash;
-            let mut hidden = HudBatch::scratch([1920, 1080]);
-            title.draw(&atlas, &mut hidden, (0.0, 0.0), hide_splash, &mut |_, _| {});
+    fn the_icons_are_drawn_centred_in_their_buttons() {
+        let atlas = HudAtlas::boot();
+        let title = Title::new(PathBuf::new(), Path::new("/nonexistent"), "");
+        let icons: Vec<_> = title.buttons(480.0, 270.0);
+        let icons = icons.iter().filter_map(|b| Some((b, b.icon?.0)));
+        assert_eq!(icons.clone().count(), 3);
+        for (b, icon) in icons {
+            let mut batch = HudBatch::scratch([1920, 1080]);
+            let (x, y) = (b.x + 10.0, b.y + 10.0);
             assert!(
-                !hidden
-                    .vertices
-                    .iter()
-                    .any(|v| v.color == rgba(255, 255, 0, 255))
+                crate::vision::menu_icon(&mut batch, &atlas, icon, (x, y), u32::MAX),
+                "{icon}"
             );
+            let reach = |axis: usize, middle: f32| {
+                let at = batch.vertices.iter().map(|v| v.pos[axis] - middle);
+                at.fold((0.0f32, 0.0f32), |(a, b), v| (a.min(v), b.max(v)))
+            };
+            for (low, high) in [reach(0, x), reach(1, y)] {
+                assert!(low >= -8.0 && high <= 8.0, "{icon}: {low}..{high}");
+                assert!((low + high).abs() < 1.5, "{icon}: {low}..{high}");
+            }
         }
     }
 
     #[test]
-    fn edition_banner_idle_parallax_respects_extras_toggle() {
-        let root = Path::new("/nonexistent/horizon-test-resources");
-        let mut atlas = HudAtlas::build(
-            &horizon_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
-        )
-        .unwrap();
-        let r = crate::hud::Rect {
-            u0: 0.0,
-            v0: 0.0,
-            u1: 1.0,
-            v1: 1.0,
-            w: 1024,
-            h: 256,
-        };
-        atlas.sprites.insert("gui/title/minecraft".into(), r);
-        atlas.sprites.insert(
-            crate::title_edition::SPRITE.into(),
-            crate::hud::Rect { w: 128, h: 16, ..r },
-        );
-        atlas.sprites.insert(
-            crate::title_edition::LIVE_SPRITE.into(),
-            crate::hud::Rect {
-                u0: 0.25,
-                v0: 0.5,
-                u1: 0.75,
-                v1: 0.75,
-                w: crate::title_edition::LIVE_WIDTH as u32,
-                h: crate::title_edition::LIVE_HEIGHT as u32,
-            },
-        );
-        atlas.edition_palette = Some(crate::title_edition::Palette::sample(&[]));
-
-        // Off by default: stays static even past the idle threshold.
-        let mut title = Title::new(PathBuf::new(), root, "");
-        title.edition_3d.borrow_mut().main_secs = 240.0;
-        let mut default_off = HudBatch::scratch([1920, 1080]);
-        title.draw(
-            &atlas,
-            &mut default_off,
-            (1920.0, 200.0),
-            true,
-            &mut |_, _| {},
-        );
-        assert!(default_off.patches.is_empty());
-        assert_eq!(default_off.vertices[6].uv, [0.0, 0.0]);
-
-        // Enabled via Extra, but idle < 60s and away-gaps stay static.
-        title.edition_3d.borrow_mut().main_secs = 0.0;
-        title.set_title_banner_mode(crate::extras::TitleBannerMode::Tilt);
-        let mut resting = HudBatch::scratch([1920, 1080]);
-        let size = (resting.width, resting.height);
-        title.draw(&atlas, &mut resting, (1920.0, 200.0), true, &mut |_, _| {});
-        assert!(resting.patches.is_empty());
-        assert_eq!(resting.vertices[6].uv, [0.0, 0.0]);
-
-        // Time spent away on another screen (e.g., Options) must not advance the idle ramp,
-        // including short sub-screen visits under 500 ms.
-        title.edition_3d.borrow_mut().last_frame =
-            Some(std::time::Instant::now() - std::time::Duration::from_secs(300));
-        let mut returned = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut returned, (1920.0, 200.0), true, &mut |_, _| {});
-        assert!(returned.patches.is_empty());
-        assert!(title.edition_3d.borrow().main_secs < 1.0);
-
-        {
-            let mut st = title.edition_3d.borrow_mut();
-            st.main_secs = 59.9;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
-        }
-        title.preparing = true;
-        let mut away_short = HudBatch::scratch([1920, 1080]);
-        title.draw(
-            &atlas,
-            &mut away_short,
-            (1920.0, 200.0),
-            true,
-            &mut |_, _| {},
-        );
-        title.preparing = false;
-        let mut back_short = HudBatch::scratch([1920, 1080]);
-        title.draw(
-            &atlas,
-            &mut back_short,
-            (1920.0, 200.0),
-            true,
-            &mut |_, _| {},
-        );
-        assert!(back_short.patches.is_empty());
-        assert!((title.edition_3d.borrow().main_secs - 59.9).abs() < 1e-4);
-
-        // Reaching full idle on the main screen wakes 3D cursor parallax without a click.
-        let cx = (size.0 / 2.0).floor();
-        {
-            let mut st = title.edition_3d.borrow_mut();
-            st.main_secs = 240.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
-        }
-
-        let mut tilted = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut tilted, (1920.0, 200.0), true, &mut |_, _| {});
-        assert_eq!(tilted.patches.len(), 1);
-        let patch = &tilted.patches[0];
-        assert_eq!(
-            (patch.x, patch.y, patch.width, patch.height),
-            (
-                (0.25 * atlas.width as f32).round() as u32,
-                (0.5 * atlas.height as f32).round() as u32,
-                crate::title_edition::LIVE_WIDTH as u32,
-                crate::title_edition::LIVE_HEIGHT as u32,
-            )
-        );
-        assert_eq!(
-            patch.rgba.len(),
-            crate::title_edition::LIVE_WIDTH * crate::title_edition::LIVE_HEIGHT * 4
-        );
-        assert_eq!(tilted.vertices[6].pos, [cx - 68.0, 63.0]);
-        assert_eq!(tilted.vertices[8].pos, [cx + 68.0, 87.0]);
-        assert_eq!(tilted.vertices[6].uv, [0.25, 0.5]);
-
-        // Parallax-only stays clean stone even at full idle (oxidation Extra is still off).
-        let pad = crate::title_edition::LIVE_PAD;
-        let rust_warm_count = |buf: &[u8]| -> usize {
-            (0..crate::title_edition::LIVE_HEIGHT)
-                .flat_map(|y| (pad..pad + 195).map(move |x| (x, y)))
-                .filter(|&(x, y)| {
-                    let i = (y * crate::title_edition::LIVE_WIDTH + x) * 4;
-                    buf[i + 3] == 255 && buf[i] > buf[i + 2] + 35
-                })
-                .count()
-        };
-        assert_eq!(rust_warm_count(&patch.rgba), 0);
-
-        // Forgetting atlas slots (device rebuild) forces a re-upload even while stationary.
-        {
-            let mut st = title.edition_3d.borrow_mut();
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(5));
-            st.last_upload = Some(std::time::Instant::now());
-        }
-        crate::title_edition::reset_live_uploads();
-        let mut rebuilt = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut rebuilt, (1920.0, 200.0), true, &mut |_, _| {});
-        assert_eq!(rebuilt.patches.len(), 1);
-
-        // Rust-only stays level (`Tilt` off) while creeping deterministic oxidation over 1..4m.
-        title.set_title_banner_mode(crate::extras::TitleBannerMode::Rust);
-        {
-            let mut st = title.edition_3d.borrow_mut();
-            st.rust_seed = 101;
-            st.yaw_deg = 0.0;
-            st.pitch_deg = 0.0;
-            st.main_secs = 150.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
-            st.last_upload = None;
-        }
-        let mut mid_ox = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut mid_ox, (1920.0, 200.0), true, &mut |_, _| {});
-        assert_eq!(mid_ox.patches.len(), 1);
-        assert_eq!(title.edition_3d.borrow().yaw_deg, 0.0);
-        assert_eq!(title.edition_3d.borrow().pitch_deg, 0.0);
-        let mid_warm = rust_warm_count(&mid_ox.patches[0].rgba);
-
-        {
-            let mut st = title.edition_3d.borrow_mut();
-            st.main_secs = 250.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
-            st.last_upload = None;
-        }
-        let mut full_ox = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut full_ox, (cx, 74.0), true, &mut |_, _| {});
-        assert_eq!(full_ox.patches.len(), 1);
-        let full_warm = rust_warm_count(&full_ox.patches[0].rgba);
-        assert!(mid_warm > 0 && full_warm > mid_warm);
-
-        // `Both` tilts and oxidizes together.
-        title.set_title_banner_mode(crate::extras::TitleBannerMode::Both);
-        {
-            let mut st = title.edition_3d.borrow_mut();
-            st.main_secs = 240.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
-            st.last_upload = None;
-        }
-        let mut both = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut both, (1920.0, 200.0), true, &mut |_, _| {});
-        assert_eq!(both.patches.len(), 1);
-        assert!(title.edition_3d.borrow().yaw_deg.abs() > 0.01);
-        assert!(rust_warm_count(&both.patches[0].rgba) > mid_warm);
-
-        // Custom packs (`edition_palette == None`) stay static even when Extra is enabled.
-        atlas.edition_palette = None;
-        let custom = Title::new(PathBuf::new(), root, "");
-        custom.set_title_banner_mode(crate::extras::TitleBannerMode::Both);
-        {
-            let mut st = custom.edition_3d.borrow_mut();
-            st.main_secs = 240.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
-        }
-        let mut after = HudBatch::scratch([1920, 1080]);
-        custom.draw(&atlas, &mut after, (1920.0, 200.0), true, &mut |_, _| {});
-        assert!(after.patches.is_empty());
+    fn the_menu_opens_out_of_the_boot_screen_before_it_takes_clicks() {
+        use std::time::{Duration, Instant};
+        let mut title = empty_title();
+        let (w, h) = (427.0, 240.0);
+        let (x, y) = preset_buttons::main_column(w, h, 0.0);
+        // Quit Game's place, while the wordmark is still on its way.
+        let quit = (x + 120.0, y + 82.0);
+        title.opening = Some(Instant::now());
+        assert!(!title.settled());
+        assert_eq!(title.click(quit.0, quit.1, (w, h)), (Action::None, false));
+        title.opening = Instant::now().checked_sub(Duration::from_secs(2));
+        assert!(title.settled());
+        assert_eq!(title.click(quit.0, quit.1, (w, h)), (Action::Quit, true));
+        title.opening = None;
+        assert!(title.settled(), "without a boot screen the menu is just there");
     }
 }

@@ -151,6 +151,8 @@ pub fn source_volume(i: usize) -> f32 {
 
 #[derive(Clone, Debug)]
 pub struct Settings {
+    /// The settings screens are open, which lay out with more room (`ROOMY_SCALE`): never saved.
+    pub roomy_gui: bool,
     /// Degrees, 30..=110 (options.txt stores (fov - 70) / 40).
     pub fov: f32,
     /// Chunks, 2..=32.
@@ -279,6 +281,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            roomy_gui: false,
             fov: 70.0,
             render_distance: 12,
             simulation_distance: 12,
@@ -589,6 +592,7 @@ impl Settings {
             volumes[i] = f.double(&format!("soundCategory_{source}")) as f32;
         }
         Self {
+            roomy_gui: false,
             fov: f.int("fov") as f32,
             render_distance: f.int("renderDistance"),
             simulation_distance: f.int("simulationDistance"),
@@ -1115,7 +1119,11 @@ impl Settings {
     /// GUI scaling inputs for this settings owner.
     pub fn gui_scale_inputs(&self) -> crate::hud::GuiScale {
         crate::hud::GuiScale {
-            requested: self.gui_scale,
+            requested: if self.roomy_gui {
+                self.gui_scale | horizon_client_input::window::ROOMY_SCALE
+            } else {
+                self.gui_scale
+            },
             unicode: self.force_unicode,
         }
     }

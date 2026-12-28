@@ -499,9 +499,6 @@ impl Game<'_> {
                 active,
                 horizon_client::hud_overlays::now_ms(),
             );
-            if selected {
-                batch.fill(atlas, x + 2.0, TAB_H - 3.0, tw - 4.0, 1.0, u32::MAX);
-            }
         }
         // The list.
         let (row_h, rows) = self.stats_rows();

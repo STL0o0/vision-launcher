@@ -121,8 +121,10 @@ pub(crate) enum Face {
     Medium,
     /// The wordmark and page titles (the design system's 500).
     SemiBold,
-    /// Counts, timestamps and the boot screen's console lines.
+    /// The boot screen's console lines and tagline.
     Mono,
+    /// Vision's icons, the logo's mark among them.
+    Icons,
 }
 #[cfg(not(test))]
 const TEST_FONTS: Option<horizon_client_render::menu_style::Fonts> = None;
@@ -135,7 +137,7 @@ const TEST_FONTS: Option<horizon_client_render::menu_style::Fonts> =
         mono: horizon_theme::fonts::GEIST_MONO,
     });
 struct Fonts {
-    faces: [FontRef<'static>; 4],
+    faces: [FontRef<'static>; 5],
 }
 impl Fonts {
     /// The faces given in `menu_style`; none given, none (unit tests take the design system's).
@@ -150,6 +152,7 @@ impl Fonts {
                 f(given.medium),
                 f(given.semibold),
                 f(given.mono),
+                f(horizon_client_render::vision::ICON_FONT),
             ],
         })
     }
@@ -568,7 +571,11 @@ impl<'a> Ui<'a> {
     ) -> f32 {
         with_cache(atlas, |c| {
             let (ascent, descent, scale, all_pack) = {
-                let Some(fonts) = &c.fonts else {
+                // The opening animation is drawn before the player's choice of font is known, so
+                // its faces stay.
+                let plain = matches!(face, Face::Regular | Face::Medium);
+                let given = c.fonts.as_ref();
+                let Some(fonts) = given.filter(|_| !(plain && atlas.font.minecraft())) else {
                     return pack_layout(atlas, density, line, px, text, &mut emit);
                 };
                 let scale = fonts.scale(face, px);
@@ -750,7 +757,12 @@ impl<'a> Ui<'a> {
 
 /// The ice blue the boot wordmark's letters glow in while they decode, before
 /// they cool to white over a grey tagline (`0x9BA1A6`).
-const BOOT_GLOW: u32 = 0x5AB4FF;
+const BOOT_GLOW: u32 = horizon_client_render::vision::GLOW;
+/// The logo's mark, then its letters: what decodes one after another.
+const BOOT_PIECES: usize = 1 + horizon_client_render::vision::NAME.len();
+
+/// The main menu the animation turns into.
+pub mod menu;
 
 /// When the first boot frame was drawn: the animation's clock.
 static BOOT_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -778,6 +790,15 @@ pub fn draw_boot(atlas: &HudAtlas, batch: &mut HudBatch, volume: f32, root: &Pat
         .elapsed()
         .as_secs_f32();
     draw_boot_at(atlas, batch, t);
+}
+
+/// Whether the boot screen keeps the window although the menu is ready: until its last letter is
+/// in place.
+pub fn boot_holds() -> bool {
+    let last = boot_letter_locks(BOOT_PIECES - 1) + 0.05;
+    BOOT_START
+        .get()
+        .is_some_and(|at| at.elapsed().as_secs_f32() * BOOT_SPEED < last)
 }
 
 /// Draws the boot screen on the CPU, for the window while the renderer is still being built.
@@ -814,7 +835,7 @@ impl BootPainter {
     ) -> &[u32] {
         let mut batch = HudBatch::scratch(size);
         draw_boot(&self.atlas, &mut batch, volume, root, device);
-        draw_boot_log(&self.atlas, &mut batch, logs);
+        draw_boot_log(&self.atlas, &mut batch, logs, 1.0);
         self.rasterize(size, &batch)
     }
 
@@ -885,6 +906,101 @@ fn boot_wordmark_sizes(ui: &Ui<'_>) -> (f32, f32, f32) {
     (size, small, block)
 }
 
+/// When letter `i` is in place, on the animation's clock.
+fn boot_letter_locks(i: usize) -> f32 {
+    0.55 + 0.11 * i as f32
+}
+/// How far letter `i` has cooled from the glow to white at `t`, 0 to 1.
+fn boot_letter_cools(i: usize, t: f32) -> f32 {
+    let locks = boot_letter_locks(i);
+    smooth(locks, locks + 0.7, t)
+}
+/// The mark or a letter of the logo: where it goes from the logo's left edge, and how wide it is.
+#[derive(Clone, Copy)]
+struct Piece {
+    letter: Option<&'static str>,
+    x: f32,
+    w: f32,
+}
+/// The logo's pieces with letters `size` high, and its whole width.
+fn boot_pieces(ui: &Ui<'_>, size: f32) -> ([Piece; BOOT_PIECES], f32) {
+    use horizon_client_render::vision::{MARK_EDGE, MARK_EM, MARK_GAP, NAME};
+    let mark = Piece {
+        letter: None,
+        x: 0.0,
+        w: (1.0 - 2.0 * MARK_EDGE) * MARK_EM * size,
+    };
+    let mut pieces = [mark; BOOT_PIECES];
+    let left = mark.w + MARK_GAP * size;
+    for (i, piece) in pieces[1..].iter_mut().enumerate() {
+        let letter = &NAME[i..=i];
+        *piece = Piece {
+            letter: Some(letter),
+            x: left + ui.measure(Face::SemiBold, size, &NAME[..i]),
+            w: ui.measure(Face::SemiBold, size, letter),
+        };
+    }
+    (pieces, left + ui.measure(Face::SemiBold, size, NAME))
+}
+/// A piece of the logo in place, the logo's line at `(left, top)`: `glow` is 1 in the ice blue,
+/// 0 once it is white.
+fn boot_letter(ui: &mut Ui<'_>, size: f32, (left, top): (f32, f32), glow: f32, piece: &Piece) {
+    use horizon_client_render::vision::{MARK, MARK_EDGE, MARK_EM, icon};
+    let line = (size * 1.45).round();
+    let mut draw = |dx: f32, dy: f32, color: u32| {
+        let (x, y) = (left + piece.x + dx, top + dy);
+        if let Some(letter) = piece.letter {
+            ui.text_line(Face::SemiBold, size, line, x, y, color, letter);
+            return;
+        }
+        let em = size * MARK_EM;
+        for (name, shows) in MARK {
+            let glyph = icon(name).expect("the mark is one of the icons");
+            let ink = color::with_alpha(color, shows);
+            let glyph = glyph.encode_utf8(&mut [0; 4]).to_owned();
+            ui.text_line(Face::Icons, em, line, x - MARK_EDGE * em, y, ink, &glyph);
+        }
+    };
+    if glow > 0.0 {
+        for (dx, dy) in [(-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
+            draw(dx, dy, alpha(BOOT_GLOW, 0.35 * glow));
+        }
+    }
+    draw(0.0, 0.0, color::hex(mix(BOOT_GLOW, 0xFFFFFF, 1.0 - 0.65 * glow), 255));
+}
+/// The line under the wordmark whose top is `top`.
+fn boot_tagline(ui: &mut Ui<'_>, size: f32, small: f32, top: f32, t: f32) {
+    let tag = smooth(1.3, 1.9, t);
+    if tag > 0.0 {
+        ui.text_centered(
+            Face::Mono,
+            small,
+            ui.w / 2.0,
+            top + size * 1.45 + small * 0.6,
+            alpha(mix(BOOT_GLOW, 0x9BA1A6, tag), tag),
+            "Rust based minecraft client",
+        );
+    }
+}
+
+/// Sparks drifting up around the wordmark while it decodes.
+fn boot_sparks(ui: &mut Ui<'_>, size: f32, top: f32, t: f32) {
+    let sparks = 1.0 - smooth(1.2, 2.0, t);
+    if sparks <= 0.0 {
+        return;
+    }
+    let d = ui.density;
+    for k in 0..18u32 {
+        let x = ui.w / 2.0 + (noise(k, 1) - 0.5) * size * 5.0;
+        let y = top + size * 0.7 + (noise(k, 2) - 0.5) * size * 1.6 - t * size * 0.25;
+        let twinkle = 0.5 + 0.5 * (t * 9.0 + noise(k, 3) * 6.3).sin();
+        let a = sparks * smooth(0.1, 0.4, t) * twinkle;
+        let s = size * 0.035 * (1.0 + noise(k, 4));
+        let color = alpha(BOOT_GLOW, a * 0.9);
+        ui.raw_fill(x * d, y * d, (x + s) * d, (y + s) * d, color);
+    }
+}
+
 /// The boot screen `t` seconds into its animation.
 fn draw_boot_at(atlas: &HudAtlas, batch: &mut HudBatch, t: f32) {
     let t = t * BOOT_SPEED;
@@ -901,30 +1017,18 @@ fn draw_boot_at(atlas: &HudAtlas, batch: &mut HudBatch, t: f32) {
     let mut ui = Ui::new(atlas, batch, (0.0, 0.0));
     let (size, small, block) = boot_wordmark_sizes(&ui);
     let top = (ui.h - block) / 2.0;
-    let word = "Horizon";
-    let left = (ui.w - ui.measure(Face::SemiBold, size, word)) / 2.0;
+    let (pieces, width) = boot_pieces(&ui, size);
+    let left = (ui.w - width) / 2.0;
     let d = ui.density;
     let fill = |ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, c: u32| {
         ui.raw_fill(x * d, y * d, (x + w) * d, (y + h) * d, c)
     };
-    // Sparks drifting up around the wordmark while it decodes.
-    let sparks = 1.0 - smooth(1.2, 2.0, t);
-    if sparks > 0.0 {
-        for k in 0..18u32 {
-            let x = ui.w / 2.0 + (noise(k, 1) - 0.5) * size * 5.0;
-            let y = top + size * 0.7 + (noise(k, 2) - 0.5) * size * 1.6 - t * size * 0.25;
-            let twinkle = 0.5 + 0.5 * (t * 9.0 + noise(k, 3) * 6.3).sin();
-            let a = sparks * smooth(0.1, 0.4, t) * twinkle;
-            let s = size * 0.035 * (1.0 + noise(k, 4));
-            fill(&mut ui, x, y, s, s, alpha(BOOT_GLOW, a * 0.9));
-        }
-    }
-    for (i, ch) in word.char_indices() {
-        let x = left + ui.measure(Face::SemiBold, size, &word[..i]);
-        let w = ui.measure(Face::SemiBold, size, &word[i..i + ch.len_utf8()]);
+    boot_sparks(&mut ui, size, top, t);
+    for (i, piece) in pieces.iter().enumerate() {
+        let (x, w) = (left + piece.x, piece.w);
         let n = i as u32;
         let shows = 0.08 * n as f32;
-        let locks = 0.55 + 0.11 * n as f32;
+        let locks = boot_letter_locks(i);
         if t < shows {
             continue;
         }
@@ -959,42 +1063,18 @@ fn draw_boot_at(atlas: &HudAtlas, batch: &mut HudBatch, t: f32) {
             continue;
         }
         // Locked: the letter glows blue, then cools to white.
-        let cool = smooth(locks, locks + 0.7, t);
-        let glow = 1.0 - cool;
-        if glow > 0.0 {
-            for (dx, dy) in [(-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
-                let c = alpha(BOOT_GLOW, 0.35 * glow);
-                ui.text(
-                    Face::SemiBold,
-                    size,
-                    x + dx,
-                    top + dy,
-                    c,
-                    &word[i..i + ch.len_utf8()],
-                );
-            }
-        }
-        let c = color::hex(mix(BOOT_GLOW, 0xFFFFFF, 0.35 + 0.65 * cool), 255);
-        ui.text(Face::SemiBold, size, x, top, c, &word[i..i + ch.len_utf8()]);
+        let glow = 1.0 - boot_letter_cools(i, t);
+        boot_letter(&mut ui, size, (left, top), glow, piece);
     }
-    let tag = smooth(1.3, 1.9, t);
-    if tag > 0.0 {
-        ui.text_centered(
-            Face::Mono,
-            small,
-            ui.w / 2.0,
-            top + size * 1.45 + small * 0.6,
-            alpha(mix(BOOT_GLOW, 0x9BA1A6, tag), tag),
-            "Rust based minecraft client",
-        );
-    }
+    boot_tagline(&mut ui, size, small, top, t);
     ui.finish();
 }
 
 /// The console's newest lines at the bottom left, wrapping within half the screen.
 /// Grow upwards only into the space below the animation, not over its letters or tagline.
-pub fn draw_boot_log(atlas: &HudAtlas, batch: &mut HudBatch, logs: &[String]) {
-    if logs.is_empty() {
+/// `shown` fades them, from 1 to 0.
+pub fn draw_boot_log(atlas: &HudAtlas, batch: &mut HudBatch, logs: &[String], shown: f32) {
+    if logs.is_empty() || shown <= 0.0 {
         return;
     }
     let mut ui = Ui::new(atlas, batch, (0.0, 0.0));
@@ -1022,7 +1102,7 @@ pub fn draw_boot_log(atlas: &HudAtlas, batch: &mut HudBatch, logs: &[String]) {
             if drawn == max_rows {
                 break 'lines;
             }
-            ui.text(Face::Mono, size, pad, y, color::hex(0x9BA1A6, 255), chunk);
+            ui.text(Face::Mono, size, pad, y, alpha(0x9BA1A6, shown), chunk);
             y -= line;
             drawn += 1;
         }
@@ -1300,7 +1380,7 @@ mod tests {
         let mut frame = |logs: &[String]| {
             let mut batch = HudBatch::scratch(size);
             draw_boot_at(&painter.atlas, &mut batch, 1.5);
-            draw_boot_log(&painter.atlas, &mut batch, logs);
+            draw_boot_log(&painter.atlas, &mut batch, logs, 1.0);
             painter.rasterize(size, &batch).to_vec()
         };
         let blank = frame(&[]);

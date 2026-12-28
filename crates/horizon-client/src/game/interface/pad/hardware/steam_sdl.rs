@@ -737,6 +737,18 @@ pub(super) fn state_for(
     })
 }
 
+/// Whether Windows lists a controller only SDL reads. SDL looks for devices again whenever Windows
+/// says one changed, on the thread that pumps it: about 80 ms of the render thread each time, more
+/// than once a second on a PC whose devices keep reporting changes. So it opens only for these.
+#[cfg(windows)]
+fn sdl_controller_listed() -> bool {
+    horizon_dualsense::listed::models().is_none_or(|models| {
+        models.into_iter().any(|(vendor, product)| {
+            is_steam_physical(Some(vendor), Some(product)) || is_switch_2(Some(vendor), Some(product))
+        })
+    })
+}
+
 #[cfg(not(target_os = "macos"))]
 pub(super) fn state_any(
     seen: &mut Seen,
@@ -745,6 +757,12 @@ pub(super) fn state_any(
     let (live, samples, name, vendor, product) = with_sdl(|reader, failed_at| {
         if reader.is_none() {
             if failed_at.is_some_and(|at| at.elapsed() < RETRY_DELAY) {
+                return None;
+            }
+            // Looked for again after the delay, as one that failed to open is.
+            #[cfg(windows)]
+            if !sdl_controller_listed() {
+                *failed_at = Some(Instant::now());
                 return None;
             }
             *reader = SteamSdl::open();

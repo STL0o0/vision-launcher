@@ -1379,24 +1379,23 @@ fn icon_buttons_show_their_tooltip_while_hovered() {
     let mut frame = 12_067_000;
     let (none, plain) = draw_hovered(&f.title, &atlas, (0.0, 0.0), &mut frame);
     assert_eq!(none, None);
-    // The icons sit at y 185, 20 high. Over the middle of one (y 195),
-    // MenuTooltipPositioner puts the text 12 right of the pointer and at
-    // 195 + 3 + round(lerp(13 / 20, 17, 5)) = 198 + 9 = 207.
+    // Vision's icons sit at x 206 and y 199, 20 high. Over the middle of one
+    // (y 209), MenuTooltipPositioner puts the text 12 right of the pointer and
+    // at 209 + 3 + round(lerp(13 / 20, 17, 5)) = 212 + 9 = 221.
     for (id, text, top_left) in [
-        (5, "Friends", (228.0, 207.0)),
-        (6, "Change Language", (252.0, 207.0)),
-        (7, "Accessibility Settings", (276.0, 207.0)),
+        (5, "Friends", (228.0, 221.0)),
+        (6, "Change Language", (252.0, 221.0)),
+        (7, "Accessibility Settings", (276.0, 221.0)),
     ] {
         let mouse = button_middle(&f.title, id);
         let (tooltip, drawn) = draw_hovered(&f.title, &atlas, mouse, &mut frame);
         assert_eq!(tooltip.as_deref(), Some(text), "icon button {id}");
         // The test atlas has no widget or tooltip sprites, so everything past
-        // the plain frame's vertices is the tooltip's text.
-        assert!(
-            drawn.len() > plain.len(),
-            "icon button {id} drew no tooltip"
-        );
-        let tail = &drawn[plain.len()..];
+        // the plain frame's vertices and the light around the button (three
+        // shapes) is the tooltip's text.
+        let lit = plain.len() + 3 * 6;
+        assert!(drawn.len() > lit, "icon button {id} drew no tooltip");
+        let tail = &drawn[lit..];
         let min_x = tail.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min);
         let min_y = tail.iter().map(|v| v.pos[1]).fold(f32::MAX, f32::min);
         assert_eq!((min_x, min_y), top_left, "icon button {id}");
@@ -4039,11 +4038,11 @@ fn init_children_lists_title_controls_in_order_and_removals_hide_them_until_rein
             "singleplayer",
             "multiplayer",
             "minecraft-realms",
+            "options",
+            "quit-game",
             "friends",
             "language",
             "accessibility-settings",
-            "options",
-            "quit-game",
             "not-affiliated-with-mojang-or-microsoft",
         ]
     );
@@ -4053,11 +4052,11 @@ fn init_children_lists_title_controls_in_order_and_removals_hide_them_until_rein
             "menu.singleplayer",
             "menu.multiplayer",
             "menu.online",
+            "menu.options",
+            "menu.quit",
             "gui.friends.open",
             "options.language",
             "options.accessibility",
-            "menu.options",
-            "menu.quit",
             "horizon.title.not_affiliated",
         ]
     );

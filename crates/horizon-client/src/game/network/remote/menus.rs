@@ -557,7 +557,9 @@ impl Game<'_> {
                 self.pvp.editor = None;
                 self.settings.save(&Self::options_path());
             }
+            // The menu closes with the next frame (`draw_vision`).
             Screen::Playing
+            | Screen::Vision
             | Screen::Chat
             | Screen::Dead
             | Screen::Stats
@@ -798,7 +800,7 @@ impl Game<'_> {
                 self.remote_reject_container(p.container);
                 self.add_chat_line(
                     horizon_client::text::Text::literal(format!(
-                        "(Horizon cannot show {menu} screens yet)"
+                        "(Vision cannot show {menu} screens yet)"
                     )),
                     horizon_client::chat::ChatSource::Client,
                 );

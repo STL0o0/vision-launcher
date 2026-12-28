@@ -548,7 +548,7 @@ impl Game<'_> {
             || Text::translate("gui.advancements", &[]),
             |d| text_of(&d.title),
         );
-        batch.text_styled(atlas, &title, left + 8.0, top + 6.0, 0xFF40_4040, false);
+        batch.text_styled(atlas, &title, left + 8.0, top + 6.0, horizon_client::vision::PANEL_LABEL, false);
         // Done.
         let atlas = &self.gui.atlas;
         let (bx, by) = ((w / 2.0 - 100.0).floor(), h - FOOTER + 6.0);

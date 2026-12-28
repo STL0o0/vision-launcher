@@ -1,5 +1,107 @@
 use super::*;
+use crate::ui_theme::menu;
+
+/// The title's buttons are one column in the middle, under the wordmark the opening animation
+/// leaves there.
+const MAIN_WIDTH: f32 = 172.0;
+const ICONS_WIDTH: f32 = 68.0;
+/// Between the wordmark's tagline and the first button.
+const MAIN_GAP: f32 = 14.0;
+/// The wordmark's top and height, and the column's left edge and first button's top, with `extra`
+/// buttons added to it: together they are centred in the height.
+fn main_layout(w: f32, h: f32, extra: f32) -> ([f32; 2], (f32, f32)) {
+    let rows = 116.0 + extra * 24.0;
+    // What `ui_theme::boot_wordmark_sizes` comes to here, where there is room for it.
+    let letters = (w / 16.0).min(h * 96.0 / 700.0);
+    let word = (letters * 1.975).min(h - 16.0 - rows - MAIN_GAP).max(0.0);
+    let top = ((h - 12.0 - word - MAIN_GAP - rows) / 2.0).floor().max(4.0);
+    let x = ((w - MAIN_WIDTH) / 2.0).floor();
+    ([top, word], (x, (top + word + MAIN_GAP).floor()))
+}
+pub(super) fn main_column(w: f32, h: f32, extra: f32) -> (f32, f32) {
+    main_layout(w, h, extra).1
+}
 impl Title {
+    /// How far the opening animation has turned into the menu.
+    pub(super) fn morph(&self) -> menu::Morph {
+        menu::Morph::new(self.opening)
+    }
+    /// Whether the menu is all there, for whoever takes it over from the loading screen.
+    pub fn settled(&self) -> bool {
+        !matches!(self.mode, Mode::Main) || self.morph().settled()
+    }
+
+    /// How much of the lobby shows while it comes out of the boot screen, and whether it takes the
+    /// pointer yet.
+    pub fn lobby_opens(&self) -> (f32, bool) {
+        let morph = self.morph();
+        let shown = if morph.settled() { 1.0 } else { morph.lobby().min(0.999) };
+        (shown, morph.takes_clicks())
+    }
+
+    /// What is behind the main menu.
+    pub(super) fn draw_main(&self, atlas: &HudAtlas, batch: &mut HudBatch) {
+        let clock = self.started.elapsed().as_secs_f32();
+        menu::backdrop(atlas, batch, self.morph(), clock, self.lobby.is_some());
+    }
+    /// The wordmark over the buttons.
+    pub(super) fn draw_main_word(&self, atlas: &HudAtlas, batch: &mut HudBatch, w: f32, h: f32) {
+        if let Some(logo) = self.lobby {
+            // The lobby has it from there.
+            if !self.morph().settled() {
+                menu::wordmark(atlas, batch, self.morph(), menu::Ends::Logo(logo));
+            }
+            return;
+        }
+        let extra = self.added_buttons().len() as f32;
+        let (word, _) = main_layout(w, h, extra);
+        menu::wordmark(atlas, batch, self.morph(), menu::Ends::Over(word));
+    }
+    /// One of the main menu's buttons, `lit` while it is pointed at or focused.
+    pub(super) fn draw_main_button(
+        &self,
+        atlas: &HudAtlas,
+        batch: &mut HudBatch,
+        (w, h): (f32, f32),
+        b: &Button,
+        lit: bool,
+    ) {
+        let rect = [b.x, b.y, b.w, 20.0];
+        let (left, top) = main_column(w, h, self.added_buttons().len() as f32);
+        let row = (b.y - top) / 24.0 + (b.x - left) / MAIN_WIDTH * 0.8;
+        let open = self.morph().button(row);
+        let from = batch.vertices.len();
+        crate::vision::halo(batch, atlas, rect, if lit { 1.0 } else { open.glow });
+        let main = crate::vision::is_primary(b.agent_id);
+        let color = crate::vision::menu_button(batch, atlas, rect, main, (lit, b.enabled));
+        if let Some((icon, size)) = b.icon {
+            let middle = (b.x + b.w / 2.0, b.y + 10.0);
+            if !crate::vision::menu_icon(batch, atlas, icon, middle, color) {
+                batch.sprite_scaled(
+                    atlas,
+                    &format!("gui/sprites/{icon}"),
+                    b.x + (b.w / 2.0).floor() - (size / 2.0).floor(),
+                    b.y + 10.0 - (size / 2.0).floor(),
+                    size,
+                    size,
+                    u32::MAX,
+                );
+            }
+        } else {
+            let width = HudBatch::text_width(atlas, &b.label);
+            // A long one slides in its box, as every button's does.
+            if width > b.w - 30.0 {
+                b.draw_label(batch, atlas, color);
+            } else {
+                let px = batch.scale.max(1.0);
+                let x = ((b.x + (b.w - width) / 2.0) * px).round() / px;
+                batch.text(atlas, &b.label, x, b.y + 6.0, color, false);
+            }
+        }
+        fade_vertices_since(batch, from, open.shown);
+        menu::blocks(atlas, batch, rect, &open, u32::from(b.id));
+    }
+
     pub(super) fn buttons(&self, w: f32, h: f32) -> Vec<Button> {
         let mut buttons = self.raw_buttons(w, h);
         if !self.removed_children.is_empty() {
@@ -28,21 +130,18 @@ impl Title {
             action: None,
         };
         match &self.mode {
+            // The lobby has its own.
+            Mode::Main if self.lobby.is_some() => Vec::new(),
             Mode::Main => {
-                let cx = (w / 2.0).floor();
                 let added = self.added_buttons();
                 let extra = added.len() as f32;
-                let mut y = (h / 4.0).floor() + 48.0;
-                if !added.is_empty() {
-                    // Lift on short screens so Options/Quit stay clear of the copyright line.
-                    y = y.min(h - 128.0 - extra * 24.0);
-                }
+                let (x, y) = main_column(w, h, extra);
                 let shift = extra * 24.0;
                 let mut buttons = vec![
                     b(
-                        cx - 100.0,
+                        x,
                         y,
-                        200.0,
+                        MAIN_WIDTH,
                         &lang::get_or("menu.singleplayer", "Singleplayer"),
                         true,
                         1,
@@ -50,9 +149,9 @@ impl Title {
                     .identified("singleplayer")
                     .key("menu.singleplayer"),
                     b(
-                        cx - 100.0,
+                        x,
                         y + 24.0,
-                        200.0,
+                        MAIN_WIDTH,
                         &lang::get_or("menu.multiplayer", "Multiplayer"),
                         self.allows_multiplayer,
                         4,
@@ -60,9 +159,9 @@ impl Title {
                     .identified("multiplayer")
                     .key("menu.multiplayer"),
                     b(
-                        cx - 100.0,
+                        x,
                         y + 48.0,
-                        200.0,
+                        MAIN_WIDTH,
                         &lang::get_or("menu.online", "Minecraft Realms"),
                         // TitleScreen.createNormalMenuOptions: Realms is off when
                         // multiplayer is.
@@ -74,9 +173,9 @@ impl Title {
                 ];
                 for (i, (id, button)) in added.into_iter().enumerate() {
                     let mut added = b(
-                        cx - 100.0,
+                        x,
                         y + 72.0 + i as f32 * 24.0,
-                        200.0,
+                        MAIN_WIDTH,
                         &lang::get(button.label()),
                         true,
                         id,
@@ -87,6 +186,32 @@ impl Title {
                     }
                     buttons.push(added);
                 }
+                buttons.push(
+                    b(
+                        x,
+                        y + 72.0 + shift,
+                        MAIN_WIDTH / 2.0 - 2.0,
+                        &lang::get_or("menu.options", "Options..."),
+                        true,
+                        3,
+                    )
+                    .identified("options")
+                    .key("menu.options")
+                    .does(crate::widgets::Action::Options),
+                );
+                buttons.push(
+                    b(
+                        x + MAIN_WIDTH / 2.0 + 2.0,
+                        y + 72.0 + shift,
+                        MAIN_WIDTH / 2.0 - 2.0,
+                        &lang::get_or("menu.quit", "Quit Game"),
+                        true,
+                        2,
+                    )
+                    .identified("quit-game")
+                    .key("menu.quit")
+                    .does(crate::widgets::Action::Exit),
+                );
                 // CommonButtons' icon buttons; Horizon's Join a Friend (an
                 // invite code) sits behind vanilla's Friends button.
                 for (i, (key, plain, agent_id, id, icon)) in [
@@ -116,8 +241,8 @@ impl Title {
                 .enumerate()
                 {
                     let mut button = b(
-                        cx - 34.0 + i as f32 * 24.0,
-                        y + 72.0 + shift,
+                        x + (MAIN_WIDTH - ICONS_WIDTH) / 2.0 + i as f32 * 24.0,
+                        y + 96.0 + shift,
                         20.0,
                         &lang::get_or(key, plain),
                         id != 5 || crate::net::joins_friends(),
@@ -128,32 +253,6 @@ impl Title {
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
                 }
-                buttons.push(
-                    b(
-                        cx - 100.0,
-                        y + 96.0 + shift,
-                        98.0,
-                        &lang::get_or("menu.options", "Options..."),
-                        true,
-                        3,
-                    )
-                    .identified("options")
-                    .key("menu.options")
-                    .does(crate::widgets::Action::Options),
-                );
-                buttons.push(
-                    b(
-                        cx + 2.0,
-                        y + 96.0 + shift,
-                        98.0,
-                        &lang::get_or("menu.quit", "Quit Game"),
-                        true,
-                        2,
-                    )
-                    .identified("quit-game")
-                    .key("menu.quit")
-                    .does(crate::widgets::Action::Exit),
-                );
                 buttons
             }
             Mode::Select { worlds, selected } => {

@@ -1,5 +1,8 @@
 use super::*;
 
+/// The main menu's corners, in the grey of the boot screen's console.
+const SMALL_PRINT: u32 = rgba(0x9B, 0xA1, 0xA6, 255);
+
 impl Title {
     fn delete_lines(&self, atlas: &HudAtlas, w: f32, world: &WorldEntry) -> Vec<String> {
         let message = translate(
@@ -297,10 +300,12 @@ impl Title {
             && cursor.1 < rect[1] + rect[3];
         crate::widgets::widget_cursor(inside, true);
         let mut text = Text::literal(notice);
+        let mut color = SMALL_PRINT;
         if inside {
             text = text.underlined();
+            color = u32::MAX;
         }
-        batch.text_styled(atlas, &text, rect[0], rect[1], u32::MAX, true);
+        batch.text_styled(atlas, &text, rect[0], rect[1], color, false);
     }
 
     /// The notice as plain text over a mod screen replacing the title main
@@ -342,20 +347,12 @@ impl Title {
         items: Option<&crate::item_render::ItemRenderer>,
         batch: &mut HudBatch,
         cursor: (f32, f32),
-        hide_splash: bool,
+        _hide_splash: bool,
         hide_server_address: bool,
         phases: &mut dyn FnMut(crate::screen_draw::RenderPhase, &mut HudBatch),
         decorate_server_row: Option<&mut crate::multiplayer::DecorateServerRow<'_>>,
     ) {
         let (w, h) = (batch.width.ceil(), batch.height.ceil());
-        let drawing_main = matches!(self.mode, Mode::Main)
-            && self.rules.borrow().is_none()
-            && !self.preparing
-            && self.confirm_experiments.borrow().is_none()
-            && self.experiments.borrow().is_none();
-        if !drawing_main {
-            self.pause_edition_timer();
-        }
         if self.rules.borrow().is_some() {
             self.rules
                 .borrow()
@@ -386,11 +383,10 @@ impl Title {
             let tw = atlas.font.width_text(&Text::literal(text.clone()));
             let (tx, ty) = (w / 2.0 - tw / 2.0, h / 2.0 - 4.5);
             // `FocusableTextWidget.builder(title, font, 12)`: 12 pixels of
-            // padding around the text, on a black box with a 1-pixel border.
+            // padding around the text, on a card.
             let (bx, by) = (tx - 12.0, ty - 12.0);
             let (bw, bh) = (tw + 24.0, 9.0 + 24.0);
-            batch.fill(atlas, bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0, 0xFFD0D0D0);
-            batch.fill(atlas, bx, by, bw, bh, 0xFF000000);
+            crate::vision::card(batch, atlas, [bx, by, bw, bh], u32::MAX);
             batch.text(atlas, &text, tx, ty, u32::MAX, false);
             phases(crate::screen_draw::RenderPhase::Foreground, batch);
             return;
@@ -410,54 +406,27 @@ impl Title {
         }
         match &self.mode {
             Mode::Main => {
+                self.draw_main(atlas, batch);
                 phases(crate::screen_draw::RenderPhase::Background, batch);
-                if self.title_banner_mode.get().active()
-                    && crate::options_ui::HORIZON_EXTRAS.load(std::sync::atomic::Ordering::Relaxed)
-                {
-                    self.draw_main_logo(atlas, batch, w, h, cursor);
-                } else {
-                    self.pause_edition_timer();
-                    draw_logo(atlas, batch, w);
+                self.draw_main_word(atlas, batch, w, h);
+                if self.lobby.is_some() {
+                    self.credits_button.set([0.0; 4]);
+                    return;
                 }
-                if let Some(splash) = self.splash_text(hide_splash) {
-                    let tw = HudBatch::text_width(atlas, splash);
-                    let start = batch.vertices.len();
-                    batch.text(
-                        atlas,
-                        splash,
-                        -(tw / 2.0).floor(),
-                        -8.0,
-                        rgba(255, 255, 0, 255),
-                        true,
-                    );
-                    let scale = (1.8
-                        - (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU)
-                            .sin()
-                            .abs()
-                            * 0.1)
-                        * 100.0
-                        / (tw + 32.0);
-                    let (sin, cos) = (-20.0f32).to_radians().sin_cos();
-                    for v in &mut batch.vertices[start..] {
-                        let [x, y] = v.pos;
-                        v.pos = [
-                            w / 2.0 + 123.0 + scale * (x * cos - y * sin),
-                            69.0 + scale * (x * sin + y * cos),
-                        ];
-                    }
-                }
-                let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
-                batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
+                let small_print = batch.vertices.len();
+                let version = format!("Vision {}", horizon_core::VANILLA_VERSION);
+                batch.text(atlas, &version, 2.0, h - 10.0, SMALL_PRINT, false);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
                 if let Some(nightly) = horizon_core::release::nightly_label() {
-                    batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
+                    batch.text(atlas, &nightly, 2.0, 2.0, SMALL_PRINT, false);
                 }
                 if !self.is_child_removed(Self::NOTICE_CHILD_ID) {
                     self.draw_notice(atlas, batch, cursor);
                 } else {
                     self.credits_button.set([0.0; 4]);
                 }
+                fade_vertices_since(batch, small_print, self.morph().corners());
             }
             Mode::Select { worlds, selected } => {
                 crate::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, false);
@@ -544,15 +513,7 @@ impl Title {
                     }
                     // extractSelection: white once the list has focus.
                     if *selected == Some(i) {
-                        batch.fill(atlas, x - 2.0, y - 2.0, ROW_WIDTH, ROW_HEIGHT, u32::MAX);
-                        batch.fill(
-                            atlas,
-                            x - 1.0,
-                            y - 1.0,
-                            ROW_WIDTH - 2.0,
-                            ROW_HEIGHT - 2.0,
-                            rgba(0, 0, 0, 255),
-                        );
+                        crate::vision::selection(batch, atlas, [x - 2.0, y - 2.0, ROW_WIDTH, ROW_HEIGHT], true);
                     }
                     batch.text(atlas, &world.name, x + 35.0, y + 1.0, u32::MAX, true);
                     let date: chrono::DateTime<chrono::Local> = world.modified.into();
@@ -1047,6 +1008,10 @@ impl Title {
             }
             let is_focused = self.focused_button == Some(b.id);
             let hover = b.enabled && (inside || is_focused);
+            if matches!(self.mode, Mode::Main) {
+                self.draw_main_button(atlas, batch, (w, h), &b, hover);
+                continue;
+            }
             let sprite = if !b.enabled {
                 "gui/sprites/widget/button_disabled"
             } else if hover {
@@ -1057,7 +1022,11 @@ impl Title {
             // `Button.extractContents`: `blitSprite` with the sprite's own `gui.scaling`, so
             // a pack's button of another size (a 20x20 nine-slice) draws as it does on the
             // other screens.
-            crate::ui::nine_slice(batch, atlas, sprite, b.x, b.y, b.w, 20.0, u32::MAX);
+            if b.enabled && crate::vision::is_primary(b.agent_id) {
+                crate::vision::primary(batch, atlas, [b.x, b.y, b.w, 20.0], hover);
+            } else {
+                crate::ui::nine_slice(batch, atlas, sprite, b.x, b.y, b.w, 20.0, u32::MAX);
+            }
             let color = if b.enabled {
                 u32::MAX
             } else {

@@ -4,7 +4,7 @@
 //! pages and Continue. It fades in over two seconds and out over one.
 use super::{Button, Mode, Title, translate};
 use crate::{
-    hud::{HudAtlas, HudBatch, rgba},
+    hud::{HudAtlas, HudBatch},
     lang,
 };
 use std::{cell::Cell, time::Instant};
@@ -264,13 +264,7 @@ impl Title {
         self.message_lines.set(lines.len());
         let first = batch.vertices.len();
         let [x, y, bw, bh] = layout(w, h, lines.len()).text;
-        // FocusableTextWidget: a black fill from x + 1 and the grey outline.
-        batch.fill(atlas, x + 1.0, y, bw - 1.0, bh, rgba(0, 0, 0, 255));
-        let border = rgba(160, 160, 160, 255);
-        batch.fill(atlas, x, y, bw, 1.0, border);
-        batch.fill(atlas, x, y + bh - 1.0, bw, 1.0, border);
-        batch.fill(atlas, x, y, 1.0, bh, border);
-        batch.fill(atlas, x + bw - 1.0, y, 1.0, bh, border);
+        crate::vision::card(batch, atlas, [x - 4.0, y - 4.0, bw + 8.0, bh + 8.0], u32::MAX);
         // Centred on the widget, the text 4 px inside.
         let middle = x + (bw / 2.0).trunc();
         for (i, line) in lines.iter().enumerate() {
@@ -301,7 +295,8 @@ impl Title {
         };
         let alpha = screen.alpha.get();
         super::fade_vertices_since(batch, from, alpha);
-        super::draw_logo(atlas, batch, w);
+        let x = ((w - crate::vision::LOGO[0]) / 2.0).floor();
+        crate::vision::logo(batch, atlas, x, 36.0);
     }
 }
 

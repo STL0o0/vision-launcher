@@ -161,6 +161,7 @@ impl Game<'_> {
         })? {
             return Ok(());
         }
+        super::vision_menus::went_to_world(folder);
         // A world saved with mods that are not loaded now, or at other versions, asks first
         // (arismoko/horizon#3856), unless the player already chose to open it anyway; the
         // question reads the world and writes nothing.

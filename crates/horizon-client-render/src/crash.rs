@@ -127,12 +127,12 @@ struct ReportType {
     comments: &'static [&'static str],
 }
 const CRASH: ReportType = ReportType {
-    header: "Horizon Crash Report",
+    header: "Vision Crash Report",
     comments: COMMENTS,
 };
 /// `ReportType.NETWORK_PROTOCOL_ERROR`, a disconnect's report.
 const NETWORK_PROTOCOL_ERROR: ReportType = ReportType {
-    header: "Horizon Network Protocol Error Report",
+    header: "Vision Network Protocol Error Report",
     comments: NETWORK_COMMENTS,
 };
 
@@ -721,7 +721,7 @@ fn deliver(home: &Path, report: Report) -> Option<PathBuf> {
     crate::logging::write_only(
         log::Level::Error,
         &format!(
-            "Horizon crashed: {}\n{}",
+            "Vision crashed: {}\n{}",
             report.error,
             report
                 .stack

@@ -480,7 +480,7 @@ fn a_disconnect_report_is_a_network_protocol_error_report() {
     assert!(path.ends_with("debug/disconnect-2026-10-14_09.05.07-client.txt"));
     let text = std::fs::read_to_string(&path).unwrap();
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines[0], "---- Horizon Network Protocol Error Report ----");
+    assert_eq!(lines[0], "---- Vision Network Protocol Error Report ----");
     assert!(lines[1].starts_with("// "));
     assert_eq!(
         lines[2],
@@ -504,7 +504,7 @@ fn file_names_are_vanillas() {
 fn the_report_reads_like_vanillas() {
     let text = report().text();
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines[0], "---- Horizon Crash Report ----");
+    assert_eq!(lines[0], "---- Vision Crash Report ----");
     assert!(lines[1].starts_with("// "));
     assert_eq!(lines[3], "Time: 2026-10-14 09:05:07");
     assert_eq!(lines[4], "Description: Unexpected error");
@@ -720,7 +720,7 @@ fn mod_lines_are_asked_when_the_report_is_written() {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[..2],
-            ["---- Horizon Crash Report ----", "test: modded"]
+            ["---- Vision Crash Report ----", "test: modded"]
         );
         assert!(lines[2].starts_with("// "));
     });

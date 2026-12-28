@@ -717,9 +717,8 @@ impl Game<'_> {
         ox: f32,
         oy: f32,
     ) {
-        use horizon_client::hud::rgba;
         let atlas = &self.gui.atlas;
-        let grey = rgba(64, 64, 64, 255);
+        let grey = horizon_client::vision::PANEL_LABEL;
         if self
             .container_state()
             .is_some_and(|id| is_shulker_box(self.res.behaviours(), id))

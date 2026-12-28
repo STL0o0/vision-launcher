@@ -400,7 +400,7 @@ impl PageSet {
         }
         for provider in &mut self.providers {
             match provider {
-                Provider::Space(filter, advances) if filter.passes(font.uniform, font.japanese) => {
+                Provider::Space(filter, advances) if filter.passes(font.options()) => {
                     if let Some(&advance) = advances.get(&ch) {
                         return Glyph {
                             advance,
@@ -409,7 +409,7 @@ impl PageSet {
                         };
                     }
                 }
-                Provider::Bitmap(filter, glyphs) if filter.passes(font.uniform, font.japanese) => {
+                Provider::Bitmap(filter, glyphs) if filter.passes(font.options()) => {
                     match glyphs.get(&ch) {
                         Some(BitmapGlyph::Sheet(cell)) => {
                             if cell.w > SIZE || cell.h > SIZE {
@@ -422,7 +422,7 @@ impl PageSet {
                     }
                 }
                 Provider::Unihex(filter, lazy, loaded)
-                    if filter.passes(font.uniform, font.japanese) =>
+                    if filter.passes(font.options()) =>
                 {
                     let table = ensure_unihex(&font.source, lazy, loaded, &mut cache.unihex);
                     if let Some(advance) = table.advance(u32::from(ch)) {
@@ -433,7 +433,7 @@ impl PageSet {
                         };
                     }
                 }
-                Provider::TrueType(filter, ttf) if filter.passes(font.uniform, font.japanese) => {
+                Provider::TrueType(filter, ttf) if filter.passes(font.options()) => {
                     let Some(id) = ttf.glyph_id(ch) else { continue };
                     if !ttf.fits_atlas(id, (SIZE, SIZE)) {
                         return self.missing.glyph;
@@ -473,7 +473,7 @@ impl PageSet {
             let mut bitmap = None;
             let mut kind = PageKind::Color;
             let glyph = match provider {
-                Provider::Space(filter, advances) if filter.passes(font.uniform, font.japanese) => {
+                Provider::Space(filter, advances) if filter.passes(font.options()) => {
                     let Some(&advance) = advances.get(&ch) else {
                         continue;
                     };
@@ -483,7 +483,7 @@ impl PageSet {
                         ..Default::default()
                     }
                 }
-                Provider::Bitmap(filter, glyphs) if filter.passes(font.uniform, font.japanese) => {
+                Provider::Bitmap(filter, glyphs) if filter.passes(font.options()) => {
                     match glyphs.get(&ch) {
                         Some(BitmapGlyph::Sheet(cell)) => {
                             if non_fishy && page_fishy(cell.glyph) {
@@ -505,7 +505,7 @@ impl PageSet {
                     }
                 }
                 Provider::Unihex(filter, lazy, loaded)
-                    if filter.passes(font.uniform, font.japanese) =>
+                    if filter.passes(font.options()) =>
                 {
                     let table = ensure_unihex(&font.source, lazy, loaded, &mut cache.unihex);
                     let Some(hex) = table.get(u32::from(ch)) else {
@@ -521,7 +521,7 @@ impl PageSet {
                     bitmap = Some(([cols, 16], hex_pixels(&hex, cols)));
                     glyph
                 }
-                Provider::TrueType(filter, ttf) if filter.passes(font.uniform, font.japanese) => {
+                Provider::TrueType(filter, ttf) if filter.passes(font.options()) => {
                     let Some(id) = ttf.glyph_id(ch) else { continue };
                     let metrics = Glyph {
                         advance: ttf.advance(id),

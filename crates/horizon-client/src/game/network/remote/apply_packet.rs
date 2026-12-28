@@ -2,6 +2,7 @@
 
 use super::*;
 use mod_api::DimensionTransitionCause;
+use vision_client::vision_hud::Happened;
 
 /// The players a server can make the client keep; a whole network's list is a few thousand.
 pub(super) const MOST_PLAYERS: usize = 8192;
@@ -25,7 +26,10 @@ impl Game<'_> {
         match packet {
             // ClientCommonPacketListenerImpl.handlePing runs on the game
             // thread, after all preceding packets (especially teleports).
-            C::Ping(p) => self.send(S::Pong(p)),
+            C::Ping(p) => {
+                vision_client::happen(Happened::TickPing);
+                self.send(S::Pong(p))
+            }
             // The server's next generation of mod registries: all of it or the connection.
             C::CustomPayload(p) if p.channel == horizon_client::datapack_net::CHANNEL => {
                 horizon_client::datapack_net::accept_chunk(&p.data)?;
@@ -1810,6 +1814,7 @@ impl Game<'_> {
             // advance all clocks to the packet's game time before applying its
             // (possibly partial) updates. Tracks may also use non-default clocks.
             C::SetTime(p) => {
+                vision_client::happen(Happened::Time(p.game_time));
                 self.world.game_time = p.game_time;
                 self.remote_clock_tick();
                 if let Some(r) = self.remote.as_mut() {

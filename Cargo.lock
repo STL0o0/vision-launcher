@@ -2509,6 +2509,7 @@ dependencies = [
  "toml",
  "tungstenite",
  "ureq",
+ "vision-client",
  "wat",
  "wgpu",
  "winit",
@@ -7717,6 +7718,92 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vision-client"
+version = "0.1.0"
+dependencies = [
+ "horizon-client-render",
+ "horizon-winit-ios",
+ "log",
+ "tempfile",
+ "vision-config",
+ "vision-hub",
+ "vision-hud",
+ "vision-media",
+ "vision-mods",
+ "vision-mods-agpl",
+ "winit",
+]
+
+[[package]]
+name = "vision-config"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "log",
+ "serde_json",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
+name = "vision-hub"
+version = "0.1.0"
+dependencies = [
+ "horizon-client-render",
+ "log",
+ "png",
+ "serde_json",
+ "tempfile",
+ "vision-config",
+ "vision-hud",
+ "vision-media",
+ "vision-mods",
+]
+
+[[package]]
+name = "vision-hud"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "horizon-client-render",
+ "log",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "vision-config",
+ "vision-media",
+]
+
+[[package]]
+name = "vision-media"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "vision-mods"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "horizon-client-render",
+ "png",
+ "serde_json",
+ "vision-config",
+]
+
+[[package]]
+name = "vision-mods-agpl"
+version = "0.1.0"
+dependencies = [
+ "vision-config",
+ "vision-hud",
+]
 
 [[package]]
 name = "walkdir"

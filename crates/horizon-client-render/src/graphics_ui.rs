@@ -2618,7 +2618,8 @@ mod tests {
         key(&mut ui, &mut s, K::ArrowDown);
         let item = ui.focused_row().unwrap();
         assert!(ui.in_view(&s, SIZE, item), "{item:?}");
-        assert_eq!(ui.scroll_amount(), before);
+        // No further than it takes to show all of a row that was partly in view.
+        assert!((ui.scroll_amount() - before).abs() < style::ROW);
     }
 
     #[test]
@@ -2698,7 +2699,7 @@ mod tests {
         lang::scoped(lang::Language::load(&[], "en_us"), || {
             assert_eq!(
                 super::row(setting, &s, &output).chosen.as_deref(),
-                Some("Horizon switched to OpenGL after graphics crashes.")
+                Some("Vision switched to OpenGL after graphics crashes.")
             );
             set_graphics_api(&mut s, GraphicsApi::Auto);
             assert!(super::row(setting, &s, &output).chosen.is_none());
@@ -2716,6 +2717,7 @@ mod tests {
             groups.flat_map(|group| group.rows).collect()
         };
         let find = |s: &Settings, item| rows_of(s).into_iter().find(|r| r.id == item).unwrap();
+        s.horizon.entity_culling = EntityCullingMode::Off;
         let culling = find(&s, Item::Horizon(H::EntityCulling));
         assert_eq!(
             culling.chosen.as_deref(),
@@ -2880,7 +2882,7 @@ mod tests {
         assert_eq!(s.horizon.preset, Preset::Ultra);
         // Ultra keeps the optimizations that leave the picture as it is, and no others.
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Asynchronous);
-        assert_eq!(s.horizon.gpu_culling, GpuCullingMode::Auto);
+        assert_eq!(s.horizon.gpu_culling, GpuCullingMode::Off);
         assert_eq!((s.horizon.lod_distance, s.horizon.opaque_ice), (128, false));
         let g = &s.horizon;
         assert_eq!((g.resolution_scale, g.dynamic_resolution), (85, true));
@@ -2955,10 +2957,11 @@ mod tests {
     }
 
     #[test]
-    fn entity_culling_modes_are_opt_in_and_cycle_from_its_row() {
+    fn entity_culling_modes_start_asynchronous_and_cycle_from_its_row() {
         let mut s = Settings::default();
         let item = Item::Horizon(H::EntityCulling);
-        assert_eq!(s.horizon.entity_culling, EntityCullingMode::Off);
+        assert_eq!(s.horizon.entity_culling, EntityCullingMode::Asynchronous);
+        s.horizon.entity_culling = EntityCullingMode::Off;
         assert_eq!(item.label(&s, &NONE).plain(), "Entity Culling: Off");
         let mut ui = ui();
         let r = row(&mut ui, &s, item);
@@ -2981,10 +2984,11 @@ mod tests {
     }
 
     #[test]
-    fn particle_culling_modes_are_opt_in_and_cycle_from_its_row() {
+    fn particle_culling_modes_start_asynchronous_and_cycle_from_its_row() {
         let mut s = Settings::default();
         let item = Item::Horizon(H::ParticleCulling);
-        assert_eq!(s.horizon.particle_culling, ParticleCullingMode::Off);
+        assert_eq!(s.horizon.particle_culling, ParticleCullingMode::Asynchronous);
+        s.horizon.particle_culling = ParticleCullingMode::Off;
         assert_eq!(item.label(&s, &NONE).plain(), "Particle Culling: Off");
         for mode in ParticleCullingMode::ALL {
             s.horizon.particle_culling = mode;
@@ -3018,6 +3022,7 @@ mod tests {
     #[test]
     fn graphics_cycle_button_cycles_forward_and_shift_click_cycles_backward_with_wrapping() {
         let mut s = Settings::default();
+        s.horizon.entity_culling = EntityCullingMode::Off;
         let item = Item::Horizon(H::EntityCulling);
         let mut ui = ui();
         let r = row(&mut ui, &s, item);
@@ -3050,6 +3055,7 @@ mod tests {
     #[test]
     fn left_and_right_step_a_focused_choice_back_and_on() {
         let mut s = Settings::default();
+        s.horizon.entity_culling = EntityCullingMode::Off;
         let mut ui = ui();
         row(&mut ui, &s, Item::Horizon(H::EntityCulling));
         focus_on(&mut ui, Item::Horizon(H::EntityCulling));

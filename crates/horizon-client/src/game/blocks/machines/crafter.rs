@@ -5,7 +5,7 @@
 use super::*;
 use horizon_client::{
     containers::Crafter,
-    hud::{HudBatch, rgba},
+    hud::HudBatch,
     menu::{Maps as _, Menu},
 };
 use horizon_protocol::packets::play::{self, Serverbound as S};
@@ -393,7 +393,7 @@ impl Game<'_> {
         self.paint_screen(batch, ox, oy, background, true);
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         let atlas = &self.gui.atlas;
-        let grey = rgba(64, 64, 64, 255);
+        let grey = horizon_client::vision::PANEL_LABEL;
         // A server's crafter menu has the title it was given.
         let title = self.remote_menu_title().unwrap_or_else(|| {
             horizon_client::text::Text::literal(

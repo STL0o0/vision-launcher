@@ -1,0 +1,257 @@
+//! The lobby and the pause screen used as a player uses them.
+use super::*;
+use crate::{prefs::Source, tests::Desk};
+
+fn spot(id: &str, state: State) -> Spot {
+    Spot {
+        id: id.into(),
+        name: id.to_uppercase(),
+        detail: String::new(),
+        picture: None,
+        state,
+    }
+}
+
+struct Room {
+    desk: Desk,
+    menus: Menus,
+    worlds: Vec<Spot>,
+    servers: Vec<Spot>,
+    rows: Vec<Row>,
+}
+
+impl Room {
+    fn new(which: Which) -> Self {
+        let desk = Desk::new();
+        let mut menus = Menus::default();
+        menus.show(Some(which));
+        let row = |id, kind| Row {
+            id,
+            label: format!("Row {id}"),
+            icon: "cog",
+            on: id != 9,
+            tip: String::new(),
+            kind,
+        };
+        let mut room = Self {
+            desk,
+            menus,
+            worlds: vec![spot("one", State::Ready), spot("two", State::Ready)],
+            servers: vec![spot("a.example", State::Asking)],
+            rows: vec![
+                row(0, Kind::Resume),
+                row(1, Kind::Plain),
+                row(9, Kind::Plain),
+                row(2, Kind::Quit),
+            ],
+        };
+        room.frame(Vec::new());
+        room
+    }
+
+    fn frame(&mut self, events: Vec<Event>) -> Vec<Request> {
+        let place = Where::default();
+        let facts = Facts {
+            worlds: &self.worlds,
+            servers: &self.servers,
+            rows: &self.rows,
+            place: &place,
+            song: None,
+            scenes: &[],
+            scene: None,
+            scene_state: scenes::Making::Ready,
+            stand: Stand::default(),
+            opened: 1.0,
+            online: true,
+            friends: true,
+        };
+        let menus = &mut self.menus;
+        self.desk
+            .with_frame(events, |frame| menus.draw(frame, &facts, &[]));
+        self.menus.take_requests()
+    }
+
+    /// Clicks the middle of what a tour calls `mark`.
+    fn click(&mut self, mark: &str) -> Vec<Request> {
+        let [x, y, w, h] = self.menus.mem.marks[mark];
+        self.click_at((x + w / 2.0, y + h / 2.0))
+    }
+
+    fn click_at(&mut self, at: (f32, f32)) -> Vec<Request> {
+        let (place, _) = whole(self.desk.screen(), self.desk.gui(), 1.0);
+        self.desk.pointer = place.to_gui(at);
+        let mut out = self.frame(vec![Event::Press(Mouse::Left)]);
+        out.extend(self.frame(vec![Event::Release(Mouse::Left)]));
+        out.retain(|r| !matches!(r, Request::Sound(_)));
+        out
+    }
+
+    fn key(&mut self, name: &str) -> Vec<Request> {
+        let mut out = self.frame(vec![Event::Key {
+            name: format!("key.keyboard.{name}"),
+            modifiers: 0,
+        }]);
+        out.retain(|r| !matches!(r, Request::Sound(_)));
+        out
+    }
+}
+
+#[test]
+fn play_starts_the_last_world() {
+    let mut room = Room::new(Which::Lobby);
+    let one = Request::Menu(Ask::World("one".into()));
+    assert_eq!(room.click("play button"), [one]);
+    PREFS.change(|p| p.last_world = "two".into());
+    let two = Request::Menu(Ask::World("two".into()));
+    assert_eq!(room.click("play button"), [two]);
+}
+
+#[test]
+fn a_world_that_can_not_be_played_is_not() {
+    let mut room = Room::new(Which::Lobby);
+    room.worlds = vec![spot("old", State::Blocked("Too new".into()))];
+    let list = Request::Menu(Ask::Open(Open::Worlds));
+    assert_eq!(room.click("play button"), [list]);
+}
+
+#[test]
+fn play_joins_a_server() {
+    let mut room = Room::new(Which::Lobby);
+    PREFS.change(|p| p.play_from = Source::Servers);
+    let join = Request::Menu(Ask::Server("a.example".into()));
+    assert_eq!(room.click("play button"), [join]);
+}
+
+#[test]
+fn escape_goes_back_to_the_game() {
+    for style in [PauseStyle::Full, PauseStyle::Spotlight, PauseStyle::Compact] {
+        let mut room = Room::new(Which::Pause);
+        PREFS.change(|p| p.pause_style = style);
+        assert_eq!(
+            room.key("escape"),
+            [Request::Menu(Ask::Row(0))],
+            "{style:?}"
+        );
+    }
+}
+
+#[test]
+fn the_pause_menu_works_with_the_keys_alone() {
+    let mut room = Room::new(Which::Pause);
+    let mut found = Vec::new();
+    for i in 0..8 {
+        room.key("tab");
+        // Past the top bar, whose buttons lead elsewhere.
+        if i < 4 {
+            continue;
+        }
+        for request in room.key("enter") {
+            if let Request::Menu(Ask::Row(id)) = request {
+                found.push(id);
+            }
+        }
+    }
+    // Every button that is on can be got to, and the one that is off can't.
+    for id in [0, 1, 2] {
+        assert!(found.contains(&id), "{id} in {found:?}");
+    }
+    assert!(!found.contains(&9));
+}
+
+#[test]
+fn the_first_time_has_a_tour_and_the_second_has_none() {
+    let mut room = Room::new(Which::Lobby);
+    PREFS.change(|p| p.first_tours = true);
+    room.menus.show(None);
+    room.menus.show(Some(Which::Lobby));
+    room.frame(Vec::new());
+    assert!(room.menus.is_touring());
+    // What the tour covers can't be pressed.
+    assert_eq!(room.click("play button"), []);
+    for _ in 0..8 {
+        room.key("enter");
+    }
+    assert!(!room.menus.is_touring());
+    room.menus.show(None);
+    room.menus.show(Some(Which::Lobby));
+    assert!(!room.menus.is_touring());
+}
+
+#[test]
+fn the_arrows_go_to_the_nearest() {
+    let stops = [
+        [0.0, 0.0, 10.0, 10.0],
+        [100.0, 0.0, 10.0, 10.0],
+        [0.0, 50.0, 10.0, 10.0],
+    ];
+    let from = Some(stops[0]);
+    assert_eq!(next(&stops, from, Way::Towards(1.0, 0.0)), Some(stops[1]));
+    assert_eq!(next(&stops, from, Way::Towards(0.0, 1.0)), Some(stops[2]));
+    assert_eq!(next(&stops, from, Way::Towards(0.0, -1.0)), from);
+    assert_eq!(next(&stops, from, Way::Back), Some(stops[2]));
+    assert_eq!(next(&stops, None, Way::On), Some(stops[0]));
+}
+
+#[test]
+fn scenes_are_kept_renamed_and_cleared_out() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let root = folder.path().join("scenes");
+    let scene = |i: u64, by_hand| Scene {
+        id: format!("s{i}"),
+        name: format!("Scene {i}"),
+        world: "World".into(),
+        detail: "Overworld".into(),
+        made: i,
+        favourite: false,
+        by_hand,
+        yaw: 45.0,
+        away: 3.4,
+        height: 1.62,
+        bytes: 0,
+        small: None,
+    };
+    let sides = vec![vec![1u8, 2, 3]; 6];
+    for i in 0..6 {
+        scenes::Scenes::write(&root, &scene(i, i == 0), &sides, &[1]).expect("written");
+    }
+    let mut all = scenes::Scenes::open(root.clone(), 0);
+    assert_eq!(all.list.len(), 6);
+    assert_eq!(all.chosen("").map(|s| s.id.as_str()), Some("s5"));
+    assert_eq!(all.chosen("s2").map(|s| s.id.as_str()), Some("s2"));
+    assert!(all.chosen("game").is_none());
+    all.rename("s2", "  Home  ");
+    all.like("s1");
+    all.prune(2, "s2");
+    let mut left: Vec<&str> = all.list.iter().map(|s| s.id.as_str()).collect();
+    left.sort_unstable();
+    // Asked for, a favourite, in use, and the two newest.
+    assert_eq!(left, ["s0", "s1", "s2", "s4", "s5"]);
+    all.reload();
+    let home = all.list.iter().find(|s| s.id == "s2").expect("kept");
+    assert_eq!((home.name.as_str(), home.yaw), ("Home", 45.0));
+    // Nothing but a scene is ever deleted.
+    all.delete("..");
+    assert!(root.exists());
+}
+
+#[test]
+fn the_feet_are_on_the_ground_of_the_scene() {
+    let scene = Scene {
+        id: String::new(),
+        name: String::new(),
+        world: String::new(),
+        detail: String::new(),
+        made: 0,
+        favourite: false,
+        by_hand: true,
+        yaw: 0.0,
+        away: 3.4,
+        height: 1.62,
+        bytes: 0,
+        small: None,
+    };
+    let stand = scene.stand();
+    // All of a player of 1.8 blocks is on the screen, and in its lower part.
+    assert!((0.7..1.0).contains(&stand.down), "{stand:?}");
+    assert!(stand.down - 1.8 * stand.block > 0.05, "{stand:?}");
+}

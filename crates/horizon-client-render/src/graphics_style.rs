@@ -10,7 +10,7 @@ use crate::menu_style::{self, SettingsColours};
 use crate::{
     hud::{HudAtlas, HudBatch},
     text::Text,
-    ui,
+    ui, vision,
 };
 
 /// The settings pages' colours (`menu_style`, given at startup).
@@ -68,10 +68,6 @@ fn glass() -> u32 {
 pub fn edge() -> u32 {
     hex(b().ink, 26)
 }
-/// A group's panel, a little lighter than the plate it sits on.
-fn group_fill() -> u32 {
-    hex(b().ink, 11)
-}
 /// A hovered or focused row, lit on its group's panel.
 pub fn hover() -> u32 {
     hex(b().ink, 18)
@@ -101,22 +97,12 @@ fn button_hover() -> u32 {
 fn track_fill() -> u32 {
     hex(b().ink, 64)
 }
-fn handle_fill() -> u32 {
-    hex(b().ink, 255)
-}
 /// The one main button.
 pub fn face() -> u32 {
     hex(b().face, 255)
 }
 fn face_hover() -> u32 {
     hex(b().face_hover, 255)
-}
-/// A tick box's edge when off.
-fn box_edge() -> u32 {
-    hex(b().ink_soft, 89)
-}
-fn outline() -> u32 {
-    hex(b().outline, 255)
 }
 pub fn accent() -> u32 {
     hex(b().accent, 255)
@@ -144,7 +130,7 @@ pub fn veil() -> u32 {
 /// Sizes in GUI pixels.
 /// Shorter screens than this (a 720p window at scale 3) keep a narrower margin on top.
 pub const TITLED: f32 = 300.0;
-pub const ROW: f32 = 20.0;
+pub const ROW: f32 = 24.0;
 /// A group's name over its panel, and a page's over its groups while searching.
 pub const GROUP_ROW: f32 = 14.0;
 pub const PAGE_ROW: f32 = 16.0;
@@ -169,13 +155,27 @@ pub const SLIDER_VALUE_GAP: f32 = 6.0;
 /// The handle's middle stops this far from the track's ends.
 pub const SLIDER_END: f32 = 5.0;
 /// Round a segment's label.
-const SEGMENT_PAD: f32 = 5.0;
+const SEGMENT_PAD: f32 = 6.0;
+/// A switch, in place of vanilla's tick box.
+const SWITCH: [f32; 2] = [22.0, 12.0];
+/// A slider's knob.
+const KNOB: f32 = 9.0;
 
 pub fn fill(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32) {
     batch.fill(atlas, x, y, w, h, color);
 }
+/// A filled control: rounded, square on vanilla's surfaces.
+fn plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], color: u32) {
+    if vanilla_surfaces() {
+        return fill(batch, atlas, rect, color);
+    }
+    vision::rounded(batch, atlas, rect, vision::RADIUS, color);
+}
 /// A 1 px ring inside `rect`: the keyboard or controller focus, in white as vanilla draws it.
 pub fn ring(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32) {
+    if !vanilla_surfaces() {
+        return vision::border(batch, atlas, [x, y, w, h], vision::RADIUS, color);
+    }
     batch.fill(atlas, x, y, w, 1.0, color);
     batch.fill(atlas, x, y + h - 1.0, w, 1.0, color);
     batch.fill(atlas, x, y + 1.0, 1.0, h - 2.0, color);
@@ -183,14 +183,18 @@ pub fn ring(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], colo
 }
 /// The screen's plate, and the strip under it: dark glass with a thin edge.
 pub fn panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
-    fill(batch, atlas, rect, glass());
-    ring(batch, atlas, rect, edge());
+    vision::rounded(batch, atlas, rect, vision::RADIUS_CARD, glass());
+    vision::border(batch, atlas, rect, vision::RADIUS_CARD, edge());
 }
-/// A group's panel on the plate, its rows on it. Vanilla's lists have none.
-pub fn group(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+/// A row's card, which its name and control sit on. Vanilla's lists have none.
+pub fn card(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
     if !vanilla_surfaces() {
-        fill(batch, atlas, rect, group_fill());
+        vision::setting(batch, atlas, [x, y + 1.0, w, h - 2.0], false);
     }
+}
+/// Ends the settings' text without shadows, for whatever is drawn after them.
+pub fn end(batch: &mut HudBatch) {
+    batch.flat_text = false;
 }
 /// The veil over the backdrop, under the panels; none on vanilla's surfaces, whose list
 /// backgrounds darken what they cover. `in_world`: a world is behind the screen.
@@ -215,19 +219,14 @@ pub fn heading_rule(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
     }
     fill(batch, atlas, rect, head_rule());
 }
-/// The rule between two rows of a group; vanilla's lists have none.
-pub fn rule(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
-    if !vanilla_surfaces() {
-        fill(batch, atlas, rect, row_rule());
-    }
-}
 /// A row's light while it is pointed at or focused: on vanilla's surfaces, a selection list's
 /// grey edge round it, its control lit too.
 pub fn lit(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
     if vanilla_surfaces() {
         return vanilla::outline(batch, atlas, rect);
     }
-    fill(batch, atlas, rect, hover());
+    let [x, y, w, h] = rect;
+    vision::setting(batch, atlas, [x - 2.0, y, w + 4.0, h], true);
 }
 /// The open page in the page list: a plate with the accent's bar beside it, or vanilla's
 /// selection-list entry (a grey outline round black; the focus ring makes it white).
@@ -235,8 +234,7 @@ pub fn open_page(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
     if vanilla_surfaces() {
         return vanilla::selected(batch, atlas, rect);
     }
-    fill(batch, atlas, rect, open());
-    fill(batch, atlas, [rect[0], rect[1], 2.0, rect[3]], accent());
+    vision::open_page(batch, atlas, rect);
 }
 /// The width of a value's control (a cycler, a key) from the row's right edge: the value
 /// between its arrows, or a vanilla button at least a control wide.
@@ -245,13 +243,17 @@ pub fn value_w(atlas: &HudAtlas, value: &str) -> f32 {
     if vanilla_surfaces() {
         (w + vanilla::LABEL_PAD).max(CONTROL_W)
     } else {
-        w + 18.0
+        w + 24.0
     }
+}
+/// How wide a switch (or vanilla's tick box) is at a row's end.
+pub fn switch_w() -> f32 {
+    if vanilla_surfaces() { CONTROL_H } else { SWITCH[0] }
 }
 /// Where a value's control sits in the row at `y`, from `x` to `right`: a well 14 high, or a
 /// vanilla button as tall as the row's other controls.
 pub fn value_rect(x: f32, right: f32, y: f32) -> [f32; 4] {
-    let h = if vanilla_surfaces() { CONTROL_H } else { 14.0 };
+    let h = if vanilla_surfaces() { CONTROL_H } else { 16.0 };
     [x, y + ((ROW - h) / 2.0).floor(), right - x, h]
 }
 /// A sunk well: the search field, the value stepper.
@@ -259,15 +261,16 @@ pub fn well(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
     if vanilla_surfaces() {
         return vanilla::well(batch, atlas, rect);
     }
-    fill(batch, atlas, rect, well_fill());
+    plate(batch, atlas, rect, well_fill());
 }
 /// The scroller: a faint track and its thumb, or vanilla's.
 pub fn scroller(batch: &mut HudBatch, atlas: &HudAtlas, track: [f32; 4], thumb: [f32; 4]) {
     if vanilla_surfaces() {
         return vanilla::scroller(batch, atlas, track, thumb);
     }
-    fill(batch, atlas, track, row_rule());
-    fill(batch, atlas, thumb, track_fill());
+    let slim = |[x, y, w, h]: [f32; 4]| [x + 1.5, y, w - 3.0, h];
+    vision::rounded(batch, atlas, slim(track), 1.5, row_rule());
+    vision::rounded(batch, atlas, slim(thumb), 1.5, track_fill());
 }
 /// `text` cut to `width` with an ellipsis, as a long name gives way to its control: the HUD
 /// kit's `fit::ellipsize`.
@@ -285,39 +288,9 @@ pub fn checkbox(
     if vanilla_surfaces() {
         return vanilla::checkbox(batch, atlas, [right, y], on, (lit, live));
     }
-    let rect = [right - 12.0, y + 4.0, 12.0, 12.0];
-    fill(batch, atlas, rect, well_fill());
-    let edge = match (on, live) {
-        (true, true) => accent(),
-        (true, false) => muted(),
-        (false, _) => box_edge(),
-    };
-    ring(batch, atlas, rect, edge);
-    if on {
-        tick(batch, atlas, rect[0] + 1.0, rect[1] + 2.0, edge);
-    }
-}
-/// A pixel tick, 10 by 8, over its own shadow.
-fn tick(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32, color: u32) {
-    const TICK: [&str; 8] = [
-        "         #",
-        "        ##",
-        "       ## ",
-        "#     ##  ",
-        "##   ##   ",
-        " ## ##    ",
-        "  ###     ",
-        "   #      ",
-    ];
-    for (j, row) in TICK.iter().enumerate() {
-        for (i, c) in row.chars().enumerate() {
-            if c == '#' {
-                let (px, py) = (x + i as f32, y + j as f32);
-                fill(batch, atlas, [px + 1.0, py + 1.0, 1.0, 1.0], outline());
-                fill(batch, atlas, [px, py, 1.0, 1.0], color);
-            }
-        }
-    }
+    let [w, h] = SWITCH;
+    let rect = [right - w, y + ((ROW - h) / 2.0).floor(), w, h];
+    vision::switch(batch, atlas, rect, on, (lit, live));
 }
 /// A flat button with its label centred: Undo, Calibrate..., and Done in the
 /// violet (`primary`). Pointed at or focused, vanilla's white edge.
@@ -351,9 +324,9 @@ pub fn button_with_room(
         (true, false, false) => button_fill(),
         (true, false, true) => button_hover(),
     };
-    fill(batch, atlas, rect, face);
-    if hover && live {
-        ring(batch, atlas, rect, WHITE);
+    plate(batch, atlas, rect, face);
+    if hover && live && !primary {
+        ring(batch, atlas, rect, accent());
     }
     let color = if live { WHITE } else { muted() };
     let ty = y + ((h - 8.0) / 2.0).floor();
@@ -423,14 +396,14 @@ pub fn slider(
     let at = (x + SLIDER_END + position.clamp(0.0, 1.0) * (track - 2.0 * SLIDER_END)).round();
     let start = x + SLIDER_END - 2.0;
     let end = x + track - SLIDER_END + 2.0;
-    fill(batch, atlas, [start, line, end - start, 2.0], track_fill());
-    let filled = if live { accent() } else { muted() };
-    fill(batch, atlas, [start, line, at - start, 2.0], filled);
-    let handle = if live { handle_fill() } else { muted() };
-    fill(batch, atlas, [at - 2.0, line - 3.0, 4.0, 8.0], handle);
-    if hover && live {
-        ring(batch, atlas, [at - 3.0, line - 4.0, 6.0, 10.0], accent());
-    }
+    let line = [start, line + 1.0, end - start];
+    vision::track(batch, atlas, line, at, KNOB, (hover, live));
+}
+/// An action's row: its name, and a chevron at the row's `right` that says it opens or does
+/// something.
+pub fn action_mark(batch: &mut HudBatch, atlas: &HudAtlas, right: f32, middle: f32, lit: bool) {
+    let color = if lit { WHITE } else { muted() };
+    vision::chevron(batch, atlas, (right - 3.0, middle), false, color);
 }
 /// How wide a choice of a row's segments is with `label` in it.
 pub fn segment_w(atlas: &HudAtlas, label: &str) -> f32 {
@@ -448,12 +421,12 @@ pub fn segment(
     let [x, y, _, h] = rect;
     match (picked, vanilla_surfaces()) {
         (true, true) => vanilla::selected(batch, atlas, rect),
-        (true, false) if live => fill(batch, atlas, rect, face()),
+        (true, false) if live => plate(batch, atlas, rect, face()),
         (_, true) => {}
-        _ => fill(batch, atlas, rect, well_fill()),
+        _ => plate(batch, atlas, rect, well_fill()),
     }
     if hover && live && !picked {
-        fill(batch, atlas, rect, button_hover());
+        plate(batch, atlas, rect, button_hover());
     }
     let color = match (live, picked || hover) {
         (false, _) => muted(),
@@ -478,18 +451,19 @@ pub fn cycler(
     let [x, y, w, h] = rect;
     well(batch, atlas, rect);
     if hover && live {
-        ring(batch, atlas, rect, WHITE);
+        ring(batch, atlas, rect, accent());
     }
     let ty = y + ((h - 8.0) / 2.0).floor();
     let arrows = if hover && live { WHITE } else { muted() };
-    batch.text_styled(atlas, &Text::literal("<"), x + 3.0, ty, arrows, true);
-    batch.text_styled(atlas, &Text::literal(">"), x + w - 8.0, ty, arrows, true);
+    let middle = y + h / 2.0;
+    vision::chevron(batch, atlas, (x + 6.0, middle), true, arrows);
+    vision::chevron(batch, atlas, (x + w - 6.0, middle), false, arrows);
     let color = match (live, hover) {
         (false, _) => muted(),
         (true, true) => WHITE,
         (true, false) => soft(),
     };
-    scrolling_label(batch, atlas, value, [x + 9.0, ty, w - 18.0], (y, h), color);
+    scrolling_label(batch, atlas, value, [x + 12.0, ty, w - 24.0], (y, h), color);
 }
 /// A tab as vanilla's Create World screen draws it (`MenuTabBar.MenuTabButton`), in any look:
 /// the tab sprite, and on the open tab the menu background inside it and an underline under the

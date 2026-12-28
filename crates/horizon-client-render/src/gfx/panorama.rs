@@ -11,6 +11,8 @@ const BACKGROUND: &str = "assets/minecraft/textures/gui/title/background";
 /// Upper bound per panorama face side before assembling all 6 faces in memory
 /// (6 * 4096 * 4096 * 4 = 384 MiB max).
 const MAX_PANORAMA_FACE_SIDE: u32 = 4096;
+/// How high the title's camera sees, in degrees (`CubeMap`).
+pub const FOV: f32 = 85.0;
 
 fn cube_extent_within_limit(face_size: u32, max_2d: u32) -> bool {
     face_size > 0 && face_size <= max_2d
@@ -55,6 +57,25 @@ impl Faces {
             colour,
             decoded: Mutex::new(None),
         }
+    }
+
+    /// Six PNG files in the order of a pack's `panorama_0.png` to `panorama_5.png`, which is also
+    /// the order `cube_capture` has its faces in. Decodes them, so not for the frame's thread.
+    pub fn own(mut files: Vec<Vec<u8>>) -> Result<Self> {
+        if files.len() != FACE_ORDER.len() {
+            return Err("a panorama has six faces".into());
+        }
+        let files: Vec<_> = FACE_ORDER
+            .iter()
+            .map(|face| std::mem::take(&mut files[usize::from(*face)]))
+            .collect();
+        let (size, texels) = decode_faces(&files)?;
+        Ok(Self {
+            size,
+            files,
+            colour: [0; 4],
+            decoded: Mutex::new(Some(texels)),
+        })
     }
 
     fn try_load(root: &ResourceSource, defaults: &ResourceSource) -> Result<Self> {
@@ -187,10 +208,10 @@ fn load_face(
     Err(tried.join("; ").into())
 }
 
-fn projection(width: u32, height: u32, yaw: f32, pitch: f32) -> Mat4 {
+fn projection(width: u32, height: u32, fov: f32, yaw: f32, pitch: f32) -> Mat4 {
     // CubeMap.render: 85-degree FOV, near/far 0.05/10, rotationX(PI), rotateX, rotateY.
     Mat4::perspective_rh(
-        85.0f32.to_radians(),
+        fov.to_radians(),
         width as f32 / height.max(1) as f32,
         0.05,
         10.0,
@@ -205,6 +226,7 @@ pub(super) struct Panorama {
     sampler: wgpu::Sampler,
     uniform: wgpu::Buffer,
     faces: Arc<Faces>,
+    fov: f32,
     /// The cube and its bindings, while the title screen shows.
     cube: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
@@ -317,6 +339,7 @@ impl Panorama {
             sampler,
             uniform,
             faces,
+            fov: FOV,
             cube: None,
         };
         panorama.cube = shown
@@ -339,7 +362,7 @@ impl Panorama {
         queue.write_buffer(
             &self.uniform,
             0,
-            bytemuck::cast_slice(&projection(width, height, yaw, pitch).to_cols_array()),
+            bytemuck::cast_slice(&projection(width, height, self.fov, yaw, pitch).to_cols_array()),
         );
         if self.cube.is_none() {
             self.cube = Some(self.cube(device, queue));
@@ -348,6 +371,15 @@ impl Panorama {
 
     /// Give the cube's video memory back: no frame draws it until the title
     /// screen shows again.
+    /// Shows `faces` from now on, as far up and down as `fov` degrees.
+    pub(super) fn show(&mut self, faces: &Arc<Faces>, fov: f32) {
+        self.fov = fov;
+        if !Arc::ptr_eq(&self.faces, faces) {
+            self.faces = faces.clone();
+            self.cube = None;
+        }
+    }
+
     pub(super) fn release(&mut self) {
         self.cube = None;
     }
@@ -707,13 +739,62 @@ mod tests {
 
     #[test]
     fn vanilla_camera_centres_the_positive_z_face_and_pitches_ten_degrees() {
-        let straight = projection(1920, 1080, 0.0, 0.0) * glam::Vec4::new(0.0, 0.0, 1.0, 1.0);
+        let straight = projection(1920, 1080, FOV, 0.0, 0.0) * glam::Vec4::new(0.0, 0.0, 1.0, 1.0);
         assert!((straight.x / straight.w).abs() < 1e-6);
         assert!((straight.y / straight.w).abs() < 1e-6);
         assert!(straight.w > 0.0);
-        let pitched = projection(1920, 1080, 0.0, 10.0) * glam::Vec4::new(0.0, 0.0, 1.0, 1.0);
+        let pitched = projection(1920, 1080, FOV, 0.0, 10.0) * glam::Vec4::new(0.0, 0.0, 1.0, 1.0);
         let expected_y = 10.0f32.to_radians().tan() / 42.5f32.to_radians().tan();
         assert!((pitched.y / pitched.w - expected_y).abs() < 1e-6);
+    }
+
+    /// A capture's faces shown as a panorama look the way the player looked: what is straight
+    /// ahead at any yaw is in the middle, and right is right.
+    #[test]
+    fn a_captured_scene_is_seen_as_it_was() {
+        use super::super::cube_capture::FACES;
+        // Each layer's texel directions (sampler's s and t), as the cube map's rules have them.
+        let texel = |layer: usize, s: f32, t: f32| match layer {
+            0 => glam::Vec3::new(1.0, -t, -s),
+            1 => glam::Vec3::new(-1.0, -t, s),
+            2 => glam::Vec3::new(s, 1.0, t),
+            3 => glam::Vec3::new(s, -1.0, -t),
+            4 => glam::Vec3::new(s, -t, 1.0),
+            _ => glam::Vec3::new(-s, -t, -1.0),
+        };
+        for (layer, face) in FACE_ORDER.into_iter().enumerate() {
+            let (forward, right, up) = FACES[usize::from(face)].basis();
+            for (s, t) in [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5)] {
+                // The rows are turned over, so `t` grows upwards in the picture.
+                let world = forward + right * s + up * t;
+                let cube = texel(layer, s, t);
+                let want = glam::Vec3::new(-world.x, -world.y, world.z);
+                assert!((cube - want).length() < 1e-5, "{face}: {cube} {want}");
+            }
+        }
+        for yaw in [0.0f32, 35.0, 90.0, 180.0, -120.0] {
+            let turn = yaw.to_radians();
+            let ahead = glam::Vec3::new(-turn.sin(), 0.0, turn.cos());
+            let right = glam::Vec3::new(-turn.cos(), 0.0, -turn.sin());
+            let at = |world: glam::Vec3| {
+                let cube = glam::Vec4::new(-world.x, -world.y, world.z, 1.0);
+                projection(100, 100, 50.0, -yaw, 0.0) * cube
+            };
+            let middle = at(ahead);
+            assert!(middle.w > 0.0 && (middle.x / middle.w).abs() < 1e-5, "{yaw}");
+            assert!(at(ahead + right * 0.2).x > 0.0, "{yaw}");
+            assert!(at(ahead + glam::Vec3::Y * 0.2).y > 0.0, "{yaw}");
+        }
+    }
+
+    #[test]
+    fn six_files_of_ones_own_are_a_panorama() {
+        let f = Fixture::new(4);
+        let read = |i: u8| fs::read(f.background().join(format!("panorama_{i}.png"))).unwrap();
+        let own = Faces::own((0..6).map(read).collect()).unwrap();
+        let source = ResourceSource::directory(f.0.clone());
+        assert_eq!(own.texels(), Faces::try_load(&source, &source).unwrap().texels());
+        assert!(Faces::own(vec![read(0); 5]).is_err());
     }
 
     #[test]

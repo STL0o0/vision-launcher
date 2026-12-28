@@ -597,25 +597,25 @@ impl super::Game<'_> {
                         x + 30.0,
                         text_y + 11.0 * n as f32,
                         if n < t.title_lines {
-                            0xFF50_0050
+                            horizon_client::vision::text()
                         } else {
-                            0xFF00_0000
+                            horizon_client::vision::muted()
                         },
                         false,
                     );
                 }
                 if let Some(progress) = t.progress {
-                    batch.fill(atlas, x + 3.0, y + height - 4.0, 154.0, 1.0, u32::MAX);
+                    batch.fill(atlas, x + 9.0, y + height - 5.0, 142.0, 1.0, 0x30FF_FFFF);
                     let color = if progress >= t.smooth {
-                        0xFF00_5500
+                        0xFFFF_664A
                     } else {
-                        0xFF55_0000
+                        0xFF55_55FF
                     };
                     batch.fill(
                         atlas,
-                        x + 3.0,
-                        y + height - 4.0,
-                        154.0 * t.smooth.clamp(0.0, 1.0),
+                        x + 9.0,
+                        y + height - 5.0,
+                        142.0 * t.smooth.clamp(0.0, 1.0),
                         1.0,
                         color,
                     );

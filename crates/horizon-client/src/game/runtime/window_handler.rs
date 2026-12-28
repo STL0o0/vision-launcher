@@ -486,6 +486,7 @@ impl Game<'_> {
         if self.error.is_none() && self.safe_start_proof.exit() {
             horizon_client::gfx::safe_start::clear(&Self::options_path());
         }
+        vision_client::save();
         self.cancel_export_on_quit();
         self.end_screenshot_sequence(Err("cancelled: the game is closing".into()));
         self.pad_close_output();
@@ -634,6 +635,11 @@ impl Game<'_> {
         }
         // A native mod's own title page asked for a button's work (`request_title`).
         if let Err(error) = self.drain_native_title_request(event_loop) {
+            self.error = Some(error.into());
+            event_loop.exit();
+            return;
+        }
+        if let Err(error) = self.vision_todo(event_loop) {
             self.error = Some(error.into());
             event_loop.exit();
             return;
@@ -952,6 +958,9 @@ impl ApplicationHandler for Game<'_> {
                 input_trace::InputOrigin::User,
                 input_trace::TraceKind::Motion { x, y },
             );
+            // As far as the view turns at the default sensitivity.
+            let turn = |by: f64| (by * 0.15) as f32;
+            vision_client::happen(vision_client::vision_hud::Happened::Moved(turn(x), turn(y)));
             self.mouse.on_move(0.0, 0.0, x, y, true, true);
             self.last_input = Instant::now();
         }

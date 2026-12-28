@@ -228,6 +228,8 @@ pub struct Extras {
     /// Animate the resource and shader reload overlay (`reloadAnimation`).
     /// Off by default, keeping vanilla's calm static fade.
     pub reload_animation: bool,
+    /// The game's own font in place of Vision's (`minecraftFont`).
+    pub minecraft_font: bool,
     /// The built-in music tracks the Music page turned off (sound ids): they
     /// leave every pool they play in (`musicOff`, empty by default: vanilla's
     /// random selection).
@@ -296,6 +298,7 @@ impl Default for Extras {
             wheel_cycles_settings: false,
             title_banner_mode: TitleBannerMode::Off,
             reload_animation: false,
+            minecraft_font: false,
             music_off: Vec::new(),
             music_page: false,
             three_d_skin_layers: false,
@@ -474,6 +477,7 @@ impl Extras {
                     }
                 }
                 "reloadAnimation" => e.reload_animation = flag(e.reload_animation),
+                "minecraftFont" => e.minecraft_font = flag(e.minecraft_font),
                 "titleBannerParallax" => {
                     e.title_banner_mode = if flag(e.title_banner_mode.tilt()) {
                         TitleBannerMode::Tilt
@@ -561,8 +565,9 @@ impl Extras {
             self.title_banner_mode.key(),
         );
         text.push_str(&format!(
-            "reloadAnimation:{}\n",
-            bool_text(self.reload_animation)
+            "reloadAnimation:{}\nminecraftFont:{}\n",
+            bool_text(self.reload_animation),
+            bool_text(self.minecraft_font)
         ));
         text.push_str(&format!("{EMOTE_KEY}:{}\n", self.emote_key));
         text.push_str(&format!("{FULLBRIGHT_KEY}:{}\n", self.fullbright_key));
@@ -784,6 +789,8 @@ pub enum Item {
     TitleBannerMode,
     /// Animate the resource and shader reload overlay (`reloadAnimation`).
     ReloadAnimation,
+    /// Which font every text is in: Vision's or the game's.
+    Font,
     /// On the PvP & HUD page (`pvp::rows`).
     Pvp(crate::pvp::Opt),
 }
@@ -801,6 +808,7 @@ pub(crate) fn rows_for(pack_browser_available: bool) -> Vec<Result<Item, &'stati
     use Item::*;
     let mut out = vec![
         Err("horizon.extras.header.look"),
+        Ok(Font),
         Ok(SpyglassPolarLook),
         // The own name tag's row (horizon-name-tag, a section: `horizon_hooks::pages`).
         Err("horizon.extras.header.third_person"),
@@ -822,7 +830,6 @@ pub(crate) fn rows_for(pack_browser_available: bool) -> Vec<Result<Item, &'stati
     if pack_browser_available {
         out.push(Ok(PackBrowser));
     }
-    out.push(Ok(TitleBannerMode));
     out.push(Ok(ReloadAnimation));
     out
 }
@@ -849,6 +856,7 @@ impl Item {
             Item::PackBrowser => "horizon.extras.pack_browser",
             Item::TitleBannerMode => "horizon.extras.title_banner_mode",
             Item::ReloadAnimation => "horizon.extras.reload_animation",
+            Item::Font => "horizon.extras.font",
             Item::Pvp(o) => o.caption_key(),
         }
     }
@@ -874,6 +882,7 @@ impl Item {
             Item::PackBrowser => "horizon.extras.pack_browser.tooltip",
             Item::TitleBannerMode => "horizon.extras.title_banner_mode.tooltip",
             Item::ReloadAnimation => "horizon.extras.reload_animation.tooltip",
+            Item::Font => "horizon.extras.font.tooltip",
             Item::Pvp(o) => o.description_key(),
         }
     }
@@ -908,6 +917,7 @@ impl Item {
             Item::PackBrowser => "Resource pack browser",
             Item::TitleBannerMode => "3D title banner",
             Item::ReloadAnimation => "Reload animation",
+            Item::Font => "Font",
             Item::Pvp(o) => o.caption(),
         }
     }
@@ -921,6 +931,7 @@ impl Item {
             Fullbright | DynamicLights | HideBlockParticles | ShaderPackKey | AutoReconnect
             | NoAi | AgentControl | ReproKeys | Splitscreen | ChatAnimation
             | WheelCyclesSettings | MusicPage | PackBrowser | TitleBannerMode | ReloadAnimation
+            | Font
             | SpyglassPolarLook | LodZoomDetail => {
                 return None;
             }
@@ -983,6 +994,9 @@ impl Item {
             Item::ReloadAnimation => {
                 "Animate the resource and shader reload screen instead of a static fade. Off keeps vanilla's calm fade."
             }
+            Item::Font => {
+                "The font of every menu, the HUD, chat and signs: Vision's smooth one, or Minecraft's own."
+            }
         }
     }
     /// The frame-time cost the main switch of an extra shows.
@@ -1002,7 +1016,8 @@ impl Item {
             | Item::SpyglassPolarLook
             | Item::PackBrowser
             | Item::TitleBannerMode
-            | Item::ReloadAnimation => Some(Cost::None),
+            | Item::ReloadAnimation
+            | Item::Font => Some(Cost::None),
             _ => None,
         }
     }
@@ -1027,7 +1042,7 @@ impl Item {
             Item::PackBrowser => e.pack_browser,
             Item::ReloadAnimation => e.reload_animation,
             Item::Pvp(o) => return o.switch(&e.pvp),
-            Item::ShaderPackKey | Item::TitleBannerMode => return None,
+            Item::ShaderPackKey | Item::TitleBannerMode | Item::Font => return None,
         })
     }
     /// The value of the other items, as their button shows it.
@@ -1035,6 +1050,8 @@ impl Item {
         match self {
             Item::ShaderPackKey => crate::keybinds::display_name(&e.shader_pack_key).plain(),
             Item::TitleBannerMode => e.title_banner_mode.label(),
+            Item::Font if e.minecraft_font => "Minecraft".into(),
+            Item::Font => "Vision".into(),
             Item::Pvp(o) if o.switch(&e.pvp).is_none() => o.value(&e.pvp).unwrap_or_default(),
             other => match other.switch(e) {
                 Some(true) => crate::lang::get_or("On", "On"),
@@ -1064,6 +1081,7 @@ impl Item {
             Item::PackBrowser => e.pack_browser = !e.pack_browser,
             Item::TitleBannerMode => e.title_banner_mode = e.title_banner_mode.step(back),
             Item::ReloadAnimation => e.reload_animation = !e.reload_animation,
+            Item::Font => e.minecraft_font = !e.minecraft_font,
             Item::Pvp(o) => o.cycle(&mut e.pvp, back),
             Item::ShaderPackKey => {}
         }
@@ -1243,6 +1261,10 @@ mod tests {
         assert!(Extras::parse("reloadAnimation:true\n").reload_animation);
         Item::ReloadAnimation.cycle(&mut e, true);
         assert!(!e.reload_animation);
+        assert_eq!(Item::Font.value(&e), "Vision");
+        Item::Font.cycle(&mut e, false);
+        assert_eq!(Item::Font.value(&e), "Minecraft");
+        assert!(Extras::parse(&e.serialize()).minecraft_font);
         e.macos_shift_hotbar_scroll_fix = true;
         assert_eq!(Extras::parse(&e.serialize()), e);
     }

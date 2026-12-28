@@ -92,6 +92,7 @@ impl Game<'_> {
     pub(in crate::game) fn hud_reusable(&self) -> bool {
         use mod_api::{__private::listened, HookId};
         self.screen == Screen::Playing
+            && !super::vision_hub::draws()
             && self.title.is_none()
             && self.player.is_some()
             && !self.ui.hide_gui

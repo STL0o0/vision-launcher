@@ -251,6 +251,70 @@ impl Game<'_> {
         Some(model)
     }
 
+    /// The skin, whether it is slim, and the cape the player has on the title, where no server
+    /// says so: their account's, else the launcher's offline ones, else their default.
+    pub(in crate::game) fn title_player_look(&mut self) -> (String, bool, Option<String>) {
+        use horizon_client::skins;
+        thread_local! {
+            /// The account asked, and what came of it.
+            static OWN: std::cell::RefCell<(u128, OwnProfile)> =
+                const { std::cell::RefCell::new((0, OwnProfile::Idle)) };
+        }
+        let auth = self.auth();
+        let uuid = auth.as_ref().map_or_else(
+            || horizon_protocol::crypto::offline_uuid(&self.options.player_name()),
+            |auth| auth.uuid,
+        );
+        let textures = OWN.with_borrow_mut(|(of, own)| {
+            if *of != uuid {
+                (*of, *own) = (uuid, OwnProfile::Idle);
+            }
+            own.poll(auth);
+            match own {
+                OwnProfile::Done(textures) => textures.clone(),
+                _ => None,
+            }
+        });
+        let (mut skin, mut cape) = (None, None);
+        if let Some(textures) = &textures {
+            let mut downloads = self.skin_downloads.borrow_mut();
+            let state = |kind, url: &str| downloads.state(kind, url);
+            if let Some(found) = skins::lookup(textures, false, state) {
+                skin = found.map(|skin| (skin, textures.slim));
+                cape = skins::cape(textures);
+            }
+        }
+        let has = |game: &Self, location: &str| {
+            game.skin_slots.contains(location) && game.gui.atlas.sprites.contains_key(location)
+        };
+        let own = !skins::debug_default_skin_override();
+        if skin.is_none()
+            && own
+            && let Some((rgba, slim)) = skins::offline_skin()
+        {
+            let location = skins::OFFLINE_SKIN_LOCATION;
+            if !has(self, location) {
+                self.store_skin(location.into(), rgba.clone());
+            }
+            skin = Some((location.into(), *slim));
+        }
+        if cape.is_none()
+            && own
+            && let Some(rgba) = skins::offline_cape()
+        {
+            let location = "capes/offline";
+            if !has(self, location) {
+                self.store_skin(location.into(), rgba.to_vec());
+            }
+            cape = Some(location.into());
+        }
+        let default = horizon_client::tab_list::default_skin(uuid);
+        let skin = skin.unwrap_or_else(|| (default.to_owned(), default.contains("/slim/")));
+        let (skin, slim) = self.drawn_skin(uuid, skin);
+        let cape = cape.filter(|cape| self.again_skin(cape));
+        (skin, slim, cape)
+    }
+
     pub(super) fn update_remote_skins_body(&mut self) {
         self.update_mannequin_skins();
         let local = self.remote.as_ref().map(|r| r.profile);

@@ -3,6 +3,7 @@
 //! Language and Resource Packs, laid out like vanilla's HeaderAndFooter /
 //! OptionsList screens and drawn with the shared widgets.
 mod draw;
+mod framed;
 mod pack_drop;
 
 use horizon_core::java_number::{float_to_string, format_fixed2};
@@ -1632,6 +1633,8 @@ pub enum Page {
 pub(crate) enum Act {
     None,
     Push(Page),
+    /// Another page picked in the list at the window's side (`framed`).
+    Nav(Page),
     Done,
     Cycle(Opt),
     Extra(crate::extras::Item),
@@ -2006,6 +2009,8 @@ pub struct OptionsUi {
     /// The list's rows as last laid out: each row's top and bottom (GUI
     /// pixels), for the narration's row under the mouse.
     row_bands: Vec<[f32; 2]>,
+    /// The middle of the screen the rows were laid out about, for `frame_page`.
+    frame_middle: f32,
     /// The PvP & HUD items that take a whole row (`wide_extras`), measured
     /// when the page is drawn.
     wide_extras: Vec<crate::extras::Item>,
@@ -2097,6 +2102,7 @@ impl Default for OptionsUi {
             split_output: String::new(),
             split_directional: false,
             row_bands: Vec::new(),
+            frame_middle: 0.0,
             wide_extras: Vec::new(),
             rev: 0,
             layout_cache: None,
@@ -2693,6 +2699,18 @@ impl OptionsUi {
         self.selected_mod_key = None;
         self.pending_mod_key = None;
     }
+    /// Another of the pages at the window's side: back to the first, which applies what the page
+    /// left holds until then (Language, Packs), and on to `page`.
+    fn go_to(&mut self, s: &mut Settings, page: Page) -> Vec<Event> {
+        let mut events = Vec::new();
+        while self.stack.len() > 1 {
+            events.extend(self.back(s));
+        }
+        if page != Page::Main {
+            self.push(page);
+        }
+        events
+    }
     fn push(&mut self, page: Page) {
         self.relayout();
         self.stack.push(page);
@@ -2811,7 +2829,10 @@ impl OptionsUi {
             Page::Music => "horizon.pages.music",
         }
     }
-    fn scrollbar_x(&self, width: f32) -> f32 {
+    fn scrollbar_x(&self, (width, height): (f32, f32)) -> f32 {
+        if let Some(cols) = framed::columns(width, height) {
+            return cols.bar_x();
+        }
         (width / 2.0).floor()
             + match self.page() {
                 Page::KeyBinds => 178.0,
@@ -3161,6 +3182,23 @@ impl OptionsUi {
 
     fn list_rows(&self, s: &Settings) -> Vec<Row> {
         match self.page() {
+            // The first page of the settings' window (`framed`): what players change most.
+            Page::Main => {
+                let mut rows = vec![Row::Big(Opt::Fov)];
+                rows.extend(pairs(&[
+                    Opt::Volume(0),
+                    Opt::Sensitivity,
+                    Opt::RenderDistance,
+                    Opt::SimulationDistance,
+                    Opt::MaxFps,
+                    Opt::Gamma,
+                    Opt::GuiScale,
+                    Opt::Fullscreen,
+                    Opt::Vsync,
+                    Opt::ViewBobbing,
+                ]));
+                rows
+            }
             Page::SplitSetup => Vec::new(),
             Page::Pvp => {
                 // Each section's switches two to a row, as vanilla's
@@ -3500,7 +3538,7 @@ impl OptionsUi {
         widgets: &[Widget],
         key: u64,
         (top, bottom): (f32, f32),
-        w: f32,
+        (w, h): (f32, f32),
         cursor: (f32, f32),
     ) {
         use crate::widgets::{ListKind, Narratable, Row as Narrated};
@@ -3544,7 +3582,11 @@ impl OptionsUi {
         } else {
             155.0
         };
-        let hovered_row = (in_list && (cursor.0 - (w / 2.0).floor()).abs() < half)
+        let (middle, half) = match framed::columns(w, h) {
+            Some(cols) => (cols.list_x + cols.list_w / 2.0, cols.list_w / 2.0),
+            None => ((w / 2.0).floor(), half),
+        };
+        let hovered_row = (in_list && (cursor.0 - middle).abs() < half)
             .then(|| {
                 self.row_bands
                     .iter()
@@ -3834,7 +3876,7 @@ impl OptionsUi {
             return events;
         }
         if ui::scrollbar_thumb(top, bottom, content, self.scroll).is_some()
-            && ui::hovered((x, y), self.scrollbar_x(size.0), top, 6.0, bottom - top)
+            && ui::hovered((x, y), self.scrollbar_x(size), top, 6.0, bottom - top)
         {
             self.scrollbar_drag_y = Some(y);
             return events;
@@ -3878,6 +3920,7 @@ impl OptionsUi {
                             }
                             self.push(*p)
                         }
+                        Act::Nav(page) => events.extend(self.go_to(s, *page)),
                         Act::Done => events.extend(self.back(s)),
                         Act::Cycle(opt) => {
                             events.extend(self.cycle_option(s, *opt, self.shift, framebuffer));
@@ -4991,6 +5034,12 @@ impl OptionsUi {
                             }
                             self.push(p);
                         }
+                        Act::Nav(page) => {
+                            events.extend(self.go_to(s, page));
+                            // The keys go on from the page picked.
+                            self.focus = Some(FocusId::Act(Act::Nav(page)));
+                            self.focus_from_keyboard = true;
+                        }
                         Act::Done => {
                             self.focus = None;
                             self.focus_from_keyboard = false;
@@ -5352,7 +5401,7 @@ mod tests {
         fresh(&mut ui, &s, "Key Binds", &mut stale);
         ui.wheel(&mut s, ui.size, (200.0, 200.0), [1708, 960], -3.0);
         fresh(&mut ui, &s, "wheel scroll", &mut stale);
-        let sx = ui.scrollbar_x(ui.size.0);
+        let sx = ui.scrollbar_x(ui.size);
         ui.scrollbar_drag_y = Some(100.0);
         ui.click(
             &mut s,
@@ -6021,9 +6070,9 @@ mod tests {
             vec![Event::ButtonClick, Event::OpenModFolder]
         );
         // Config does nothing until a native mod with settings is picked from the list
-        // (Horizon, Minecraft, then Native).
+        // (Minecraft, Native, then Vision).
         assert!(click(&mut ui, &mut s, 397.0, 192.0).is_empty());
-        assert!(click(&mut ui, &mut s, 61.0, 104.0).is_empty());
+        assert!(click(&mut ui, &mut s, 61.0, 76.0).is_empty());
         let events = click(&mut ui, &mut s, 397.0, 192.0);
         // Its labels were made with the list, maybe in another language.
         assert_eq!(events, vec![Event::ButtonClick, Event::NativeSettings(0)]);
@@ -7384,7 +7433,7 @@ mod tests {
             "the key binds list has more rows than the window"
         );
         // Just inside the bar's left edge, near its top.
-        let over = (ui.scrollbar_x(w) + 1.0, top + 1.0);
+        let over = (ui.scrollbar_x((w, h)) + 1.0, top + 1.0);
         assert_eq!(frame(&mut ui, over), Cursor::PointingHand);
         // Pressing the bar holds it: the resize cursor, wherever the pointer is.
         ui.scrollbar_drag_y = Some(over.1);
@@ -8581,9 +8630,7 @@ mod tests {
                 .vertices
                 .iter()
                 .filter(|v| {
-                    (0.25..=0.5).contains(&v.uv[0])
-                        && (0.25..=0.5).contains(&v.uv[1])
-                        && v.pos[0] >= x
+                    v.pos[0] >= x
                         && v.pos[0] <= x + width
                         && v.pos[1] >= row_y
                         && v.pos[1] <= row_y + height
@@ -8650,7 +8697,7 @@ mod tests {
             let (_, top, bottom, content) = ui.layout(&s, size.0, size.1);
             let max = content - (bottom - top);
             assert!(max > 0.0, "{page:?}");
-            let x = ui.scrollbar_x(size.0) + 2.0;
+            let x = ui.scrollbar_x(size) + 2.0;
             let (_, thumb) = ui::scrollbar_thumb(top, bottom, content, ui.scroll).unwrap();
             let y = top + thumb / 2.0;
             assert!(
@@ -8775,7 +8822,7 @@ mod tests {
         let mut ui = OptionsUi::default();
         ui.show(Page::KeyBinds);
         ui.selected_key = Some("key.jump");
-        let x = ui.scrollbar_x(480.0) + 2.0;
+        let x = ui.scrollbar_x((480.0, 270.0)) + 2.0;
         assert_eq!(
             ui.click(
                 &mut s,

@@ -596,7 +596,7 @@ impl Game<'_> {
                     batch.rect_uv(dx, dy, w, h, r, u32::MAX);
                 }
             };
-            let grey = rgba(64, 64, 64, 255);
+            let grey = horizon_client::vision::PANEL_LABEL;
             match self
                 .container
                 .and_then(|k| self.world.block_entities.get(&k))

@@ -1,5 +1,5 @@
 [workspace]
-exclude = ["crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/pp-rs", "third_party/libmimalloc-sys", "ios/rust/winit", "tools/fixtures/paper-trace-mod"]
+exclude = ["crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/pp-rs", "third_party/libmimalloc-sys", "ios/rust/winit", "tools/fixtures/paper-trace-mod", "tools/vision-icons"]
 members = [
     "crates/horizon-guest-stack",
     "crates/horizon-mod-vocab",
@@ -19,6 +19,11 @@ members = [
     "crates/horizon-pregen",
     "crates/horizon-pregen-runner",
     "crates/horizon-pvp-hud",
+    # Vision's built-in mods: their settings, files and profiles.
+    "crates/vision-client",
+    "crates/vision-config",
+    # Their screens: the mod menu.
+    "crates/vision-hub",
 
     "crates/horizon-core",
     "crates/horizon-simd",

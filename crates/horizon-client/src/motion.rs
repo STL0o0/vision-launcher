@@ -54,6 +54,9 @@ mod exclusions;
 mod fall_resets;
 mod restitution;
 
+/// How often this game's own player has jumped, for Vision's HUD.
+pub static JUMPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// A living entity jumped (`LivingEvent.LivingJumpEvent`).
 #[inline(never)]
 pub fn native_living_jump(context: &LoopContext, entity: u32, kind: &str) {
@@ -2971,6 +2974,9 @@ impl MotionWorld<'_, '_, '_> {
     }
     pub fn jump_from_ground(&mut self) -> Result<()> {
         living_motion::jump_from_ground(self)?;
+        if self.player.client_side && !self.player.replaying {
+            JUMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         if !self.player.replaying {
             fire_living_jump(
                 self.loop_context,

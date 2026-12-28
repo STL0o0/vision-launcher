@@ -12,6 +12,7 @@ use horizon_client::{
     text::Text,
 };
 use std::sync::Arc;
+use vision_client::vision_hud::Happened;
 use winit::event::MouseButton;
 
 #[derive(Default)]
@@ -301,6 +302,10 @@ impl Game<'_> {
     /// ray met its box (the combo counter waits for the server's report; the reach widget
     /// shows the distance).
     pub(in crate::game) fn pvp_attacked(&mut self, id: i32, distance: f64) {
+        vision_client::happen(Happened::Swung {
+            target: id.into(),
+            reach: distance as f32,
+        });
         let now = self.started.elapsed().as_secs_f64();
         self.pvp.combo.attacked(id, now);
         self.pvp.reach.hit(distance, now);
@@ -320,7 +325,7 @@ impl Game<'_> {
         self.pvp.clicks[i].press(now);
     }
     /// Whether the key `mapping` is bound to is held: a keyboard key or a mouse button.
-    fn binding_held(&self, mapping: &str) -> bool {
+    pub(in crate::game) fn binding_held(&self, mapping: &str) -> bool {
         let bound = self.settings.keys.get(mapping);
         if let Some(button) = horizon_client::keybinds::mouse_button(bound) {
             return self.physical_buttons.contains(&button);
@@ -330,6 +335,15 @@ impl Game<'_> {
     /// The server reports entity `id` hurt; `own` when it is this player,
     /// `by_me` whether this player was the damage's direct entity (if named).
     pub(in crate::game) fn pvp_hurt(&mut self, id: i32, own: bool, by_me: Option<bool>) {
+        if own {
+            vision_client::happen(Happened::Hurt);
+        } else if by_me == Some(true) {
+            let hit = self.mobs.iter().find(|m| m.id as i32 == id);
+            vision_client::happen(Happened::Hit {
+                target: id.into(),
+                player: hit.is_some_and(|m| m.kind.id.trim_start_matches("minecraft:") == "player"),
+            });
+        }
         if own {
             self.pvp.combo.broken();
         } else {

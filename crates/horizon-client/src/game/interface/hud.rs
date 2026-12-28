@@ -46,6 +46,7 @@ impl Game<'_> {
         batch
     }
     pub(super) fn hud_into(&mut self, size: [u32; 2], batch: &mut HudBatch) {
+        self.vision_front(batch);
         // Off a world (title, options, Win, a prompt before joining) the HUD shows nothing to
         // keep clear of; `hud_layers_into` fills it in once the world's HUD draws.
         let gui = Self::gui_metrics(size, self.settings.gui_scale_inputs());
@@ -78,6 +79,7 @@ impl Game<'_> {
         // player there.
         self.draw_narrator_toast(batch);
         self.draw_mod_toasts(batch);
+        self.draw_vision(batch);
         // Gui.extractRenderState: the debug overlay comes after the screen
         // and the toasts, so it is over everything, menus included.
         self.draw_debug_overlay(batch, size);
@@ -271,7 +273,6 @@ impl Game<'_> {
                     .then_some(
                         &mut decorate as &mut horizon_client::multiplayer::DecorateServerRow<'_>,
                     );
-                title.set_title_banner_mode(self.settings.extras.title_banner_mode);
                 title.draw_with_items(
                     &self.gui.atlas,
                     Some(&self.pack.item_renderer),
@@ -282,6 +283,10 @@ impl Game<'_> {
                     &mut |phase, batch| self.draw_screen_phase(batch, phase),
                     decorate,
                 );
+            }
+            if super::vision_hub::with(|v| v.shows()) == Some(vision_client::screens::Which::Lobby)
+            {
+                self.draw_vision_menus(batch);
             }
             // ScreenEvent.Render.Post over the title's own screens: a mod draws
             // over them here (a pack browser over Create New World, say), and the
@@ -312,7 +317,10 @@ impl Game<'_> {
             self.native_render_gui_pre(&mut gui_canceled);
         }
         // RenderGuiEvent.Pre: a mod's cancel hides the HUD as F1 does.
-        let show_hud = !self.ui.hide_gui && !gui_canceled && !self.replay.playing();
+        let show_hud = !self.ui.hide_gui
+            && !gui_canceled
+            && !self.replay.playing()
+            && !self.vision_hides_hud();
         // Hud.extractRenderState asks `Screen.isInGameUi` twice: such a screen
         // defers the subtitles over itself, and keeps them while F1 hides the
         // rest of the HUD.
@@ -341,21 +349,38 @@ impl Game<'_> {
             let strength = self.hand_strength.scale(0.0, self.main_hand_attack_speed());
             // The 3D crosshair (F3) takes the 2D one's place.
             // Hud.extractCrosshair: a spectator only sees it over something to open.
-            if self.camera_type.is_first_person()
+            let own_place = self.camera_type.is_first_person()
                 && (!spectator || self.spectator_crosshair())
-                && !self.debug_crosshair()
-                && !self.overlay_holds_view()
-            {
+                && !self.overlay_holds_view();
+            let shown = own_place && (!self.debug_crosshair() || self.vision_axes());
+            let ours = self.vision_crosshair(batch, shown);
+            if shown || ours.as_ref().is_some_and(|o| !o.is_empty()) {
                 let attack = (indicator == 1).then_some(strength);
                 let full = attack.is_some_and(|a| {
                     hud_layout::full_attack_indicator(a, delay, self.crosshair_living())
                 });
                 draws.clear();
-                hud_layout::crosshair_into(wi, hi, attack, full, &mut draws);
+                if shown {
+                    hud_layout::crosshair_into(wi, hi, attack, full, &mut draws);
+                }
+                let bars = (own_place && !spectator)
+                    .then(|| self.vision_indicator(batch, ours.as_ref(), indicator, full))
+                    .flatten();
+                let mut custom = shown && self.custom_crosshair();
+                if ours.is_some() || bars.is_some() {
+                    custom &= !ours.as_ref().is_some_and(|o| o.replaced);
+                    super::vision_crosshair::make_room(
+                        ours.as_ref(),
+                        bars.is_some(),
+                        custom,
+                        &mut draws,
+                    );
+                }
                 self.gui_layer("minecraft:crosshair", batch, |g, batch| {
+                    g.draw_vision_crosshair(batch, ours.as_ref(), bars.as_deref());
                     // The custom crosshair takes the sprite's place (the first draw); the
                     // attack indicator stays.
-                    if g.custom_crosshair() {
+                    if custom {
                         g.draw_custom_crosshair(batch, wi, hi);
                         hud_layout::paint_with_scratch(
                             batch,
@@ -735,7 +760,7 @@ impl Game<'_> {
                 self.draw_pad_menu_guide(batch, from);
             }
             Screen::Chat => self.draw_chat_screen(batch),
-            Screen::Playing | Screen::Options | Screen::Win => {}
+            Screen::Playing | Screen::Options | Screen::Win | Screen::Vision => {}
         }
         if focused_chat && !drawn {
             self.end_hud_layers(batch);

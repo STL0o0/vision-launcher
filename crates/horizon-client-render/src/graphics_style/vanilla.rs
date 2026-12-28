@@ -240,12 +240,6 @@ pub(super) fn tab(
     };
     ui::nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
     let colour = text(live);
-    if selected {
-        ui::menu_background(batch, atlas, x + 2.0, y + 2.0, w - 4.0, h - 2.0, false);
-        let lw = atlas.font.width(&label.plain()).min(w - 4.0);
-        let lx = x + ((w - lw) / 2.0).floor();
-        super::fill(batch, atlas, [lx, y + h - 2.0, lw, 1.0], colour);
-    }
     let top = y + if selected { 0.0 } else { TAB_DROP };
     let ty = tab_label_y(y, h, selected);
     scrolling_label(

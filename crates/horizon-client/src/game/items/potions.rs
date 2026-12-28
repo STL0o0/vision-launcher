@@ -3302,6 +3302,9 @@ impl Game<'_> {
     /// `Hud.extractEffects`: icons top-right, beneficial row then harmful row;
     /// every screen but the inventories keeps them.
     pub(super) fn draw_effect_icons(&self, batch: &mut HudBatch) {
+        if vision_client::vision_hud::Stage::hides_effects() {
+            return;
+        }
         if self.potions.effects.list.is_empty() || self.screen_shows_active_effects(batch) {
             return;
         }
@@ -4359,7 +4362,7 @@ mod tests {
             seed: 0,
             max_players: 2,
             integrated: false,
-            levels: game.level_shapes,
+            levels: game.level_shapes.clone(),
             level_seeds: game.levels.runtime.seeds(),
         };
         game.lan_host(

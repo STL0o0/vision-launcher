@@ -243,6 +243,7 @@ impl Game<'_> {
         (pos, changes): (&horizon_core::position::BlockPos, &DryChanges),
         seq: i32,
     ) {
+        vision_client::happen(vision_client::vision_hud::Happened::Placed);
         let ticks = self.ticks;
         if let Some(r) = self.remote.as_mut() {
             // set_block plays the place sound of the block at `placing`.

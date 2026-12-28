@@ -460,7 +460,7 @@ impl Game<'_> {
                 tab.name
                     .as_ref()
                     .and_then(|n| n.1)
-                    .map_or(rgba(64, 64, 64, 255), |c| {
+                    .map_or(horizon_client::vision::PANEL_LABEL, |c| {
                         rgba((c >> 16) as u8, (c >> 8) as u8, c as u8, 255)
                     }),
                 false,

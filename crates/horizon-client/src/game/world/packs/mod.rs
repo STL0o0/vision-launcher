@@ -219,6 +219,18 @@ impl Game<'_> {
         let additional = self.discover_mod_packs(mod_api::PackType::ClientResources);
         pack_infos(&self.vanilla_root(), &self.server_packs.active, &additional)
     }
+    /// The packs in use that have textures, the lowest first: `Vision`'s HUD shows one.
+    pub(in crate::game) fn packs_with_textures(&self) -> Vec<Pack> {
+        let all = packs::discover(&self.vanilla_root(), &packs_dir());
+        let mut used = packs::enabled(&all, &self.settings.resource_packs);
+        used.extend(self.server_packs.active.iter().cloned());
+        let textured = |pack: &Pack| {
+            let files = pack.source.open().map(|s| s.list("assets/"));
+            files.is_ok_and(|files| files.iter().any(|f| f.contains("/textures/")))
+        };
+        used.retain(textured);
+        used
+    }
     pub(super) fn vanilla_root(&self) -> PathBuf {
         if self.ui.vanilla_root.as_os_str().is_empty() {
             self.options.resources.clone()
@@ -574,7 +586,7 @@ impl Game<'_> {
             root_feature_flags,
             client_applies,
             creative,
-            gui,
+            mut gui,
             pack,
             textures,
             cem,
@@ -586,6 +598,8 @@ impl Game<'_> {
             ui_metadata,
             language,
         } = staged;
+        let minecraft = self.settings.extras.minecraft_font;
+        gui.atlas.font.set_minecraft(minecraft);
         let loop_context = self.prepare_loop_context(&root)?;
         let standalone_geometry =
             super::native_block_entity_draw::StandaloneGeometry::new(&pack, &gui);

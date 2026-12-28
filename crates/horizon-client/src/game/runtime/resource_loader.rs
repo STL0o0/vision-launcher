@@ -429,6 +429,7 @@ pub(super) fn run_loading(
         shown: false,
         ui_at: None,
         title_drawn: false,
+        booted: false,
         menu,
         device_recoveries: 0,
         error: None,

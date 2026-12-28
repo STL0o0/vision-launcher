@@ -284,13 +284,13 @@ pub struct NetLog {
 pub const HORIZON_CLIENTS_ONLY: &str = "horizon-clients-only";
 /// What another client is told.
 pub const HORIZON_CLIENTS_ONLY_REASON: &str =
-    "This server is for the Horizon client: playhorizon.dev";
+    "This server only lets clients built on Horizon join: playhorizon.dev";
 /// The server.properties key (server.toml's `server.accept_older_clients`) that lets clients of 1.20.5 to
 /// 26.2 join and play (off unless "true").
 pub const ACCEPT_OLDER_CLIENTS: &str = "horizon-accept-older-clients";
 /// What a 26.2 client is told while only its packet ids are translated (#10404).
 pub const OLDER_CLIENTS_UNFINISHED: &str =
-    "This server lets 26.2 join, but Horizon cannot translate 26.2 yet: join with 26.4.1";
+    "This server lets 26.2 join, but Vision cannot translate 26.2 yet: join with 26.4.1";
 
 /// How the server side of the network behaves: an integrated server's LAN
 /// uses the defaults, a dedicated server takes them from server.properties.

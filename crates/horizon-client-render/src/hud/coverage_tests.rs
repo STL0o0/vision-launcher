@@ -1455,20 +1455,6 @@ fn installing_a_hud_atlas_enables_its_pack_core_gui_shaders() {
     };
     gpu.hud.install_atlas(&gpu.device, &atlas);
 
-    // Menu background must use the pack's `position_tex_color` shader (magenta), not native tiles (green).
-    let mut bg_batch = HudBatch::scratch([4, 2]);
-    crate::ui::menu_background(&mut bg_batch, &atlas, 0.0, 0.0, 4.0, 2.0, false);
-    gpu.prepare(&bg_batch);
-    let (bg_pixels, _) = gpu.draw(&bg_batch, 0.0, 0.0, true);
-    assert!(
-        bg_pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|p| *p == [255, 0, 255, 255]),
-        "expected pack position_tex_color output, got {bg_pixels:?}"
-    );
-
     // GUI fills must use the pack's `core/gui` shader (blue), not the native fill (red).
     let mut fill_batch = HudBatch::scratch([4, 2]);
     fill_batch.fill(&atlas, 0.0, 0.0, 4.0, 2.0, rgba(255, 0, 0, 255));

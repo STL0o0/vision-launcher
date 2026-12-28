@@ -36,7 +36,28 @@ struct Out {
     out.cit_tint = cit_tint;
     return out;
 }
+// A rounded rectangle on one quad (`HudBatch::rounded_shape`), smooth over one target pixel:
+// `p` from its centre, `extent` its half size, the radius and border width packed. `pixel` is how
+// far `p` moves across one pixel.
+fn shape(p: vec2<f32>, extent: vec2<f32>, packed: u32, pixel: f32) -> f32 {
+    let radius = f32(packed & 0xffffu) / 256.0;
+    let line = f32(packed >> 16u) / 256.0;
+    let q = abs(p) - extent + radius;
+    let d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+    let px = max(pixel, 0.000001);
+    var cover = clamp(0.5 - d / px, 0.0, 1.0);
+    if line > 0.0 {
+        cover *= clamp(0.5 + (d + line) / px, 0.0, 1.0);
+    }
+    return cover;
+}
 @fragment fn fs_main(in: Out) -> @location(0) vec4<f32> {
+    let across = length(dpdx(in.uv));
+    if in.cit_tint != 0xffffffffu {
+        let cover = in.color.a * shape(in.uv, in.glint_uv, in.cit_tint, across);
+        if cover < 0.004 { discard; }
+        return vec4(in.color.rgb, cover);
+    }
     // u >= 2: the GLINT_TEXTURING sample over the item, masked by the item's
     // texture alpha (item.fsh's ALPHA_CUTOUT and GLINT path). u >= 4: the same
     // over a GUI model's armour, from enchanted_glint_armor (ARMOR_ENTITY_GLINT).

@@ -220,7 +220,7 @@ impl Game<'_> {
                     }
                     // Horizon's own passes, in a group of their own.
                     let own_lines = self.renderer.as_ref().map_or_else(Vec::new, |r| {
-                        overlay::labelled_pass_lines("Horizon GPU", &r.own_pass_times())
+                        overlay::labelled_pass_lines("Vision GPU", &r.own_pass_times())
                     });
                     if self.debug {
                         d.lines(Group::HorizonPasses, own_lines);
@@ -417,7 +417,7 @@ impl Game<'_> {
     }
 
     /// `Level.getEntityCount` over the entities Horizon keeps.
-    fn debug_entity_count(&self) -> usize {
+    pub(super) fn debug_entity_count(&self) -> usize {
         self.mobs.iter().filter(|m| !m.removed).count()
             + self.dropped.len()
             + self.orbs.len()

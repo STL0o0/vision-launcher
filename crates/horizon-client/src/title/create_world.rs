@@ -846,20 +846,6 @@ impl Title {
                 (false, false) => "gui/sprites/widget/tab",
             };
             ui::nine_slice(batch, atlas, sprite, x, 0.0, tw, TAB_BAR, u32::MAX);
-            let lw = atlas.font.width_text(&label).floor();
-            if selected {
-                ui::menu_background(batch, atlas, x + 2.0, 2.0, tw - 4.0, TAB_BAR - 2.0, false);
-                // renderFocusUnderline.
-                let uw = lw.min(tw - 4.0);
-                batch.fill(
-                    atlas,
-                    x + ((tw - uw) / 2.0).floor(),
-                    TAB_BAR - 2.0,
-                    uw,
-                    1.0,
-                    u32::MAX,
-                );
-            }
             ui::menu_tab_label(
                 batch,
                 atlas,

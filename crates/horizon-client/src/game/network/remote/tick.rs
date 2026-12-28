@@ -283,6 +283,7 @@ impl Game<'_> {
             .as_ref()
             .is_some_and(|r| r.level_load.is_active());
         let playing = self.screen == Screen::Playing && !loading && !self.dialog_open();
+        self.vision_before_player();
         let external_server = self.input_is_external_multiplayer();
         let (stick, bypass_square_movement, stick_keys) = if playing {
             self.input_move_for_tick(external_server)

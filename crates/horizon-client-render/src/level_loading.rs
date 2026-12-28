@@ -452,7 +452,7 @@ pub fn draw(
 
 /// One solid piece of the overlay's logo: `[x, y, width, height]` on the GUI and its
 /// ARGB color. The engine draws no logo of its own; the game supplies one.
-pub type LogoFill = ([i32; 4], u32);
+pub type LogoFill = ([f32; 4], u32);
 
 /// Multiply two ARGB colors channel by channel.
 fn modulate(a: u32, b: u32) -> u32 {
@@ -512,7 +512,7 @@ pub fn draw_loading_overlay_with_style(
     draw_bar(batch, atlas, half_width, progress, style, 255, line);
 }
 
-const PORTAL_LINE_FALLBACK: u32 = 0xFF9A_86FF;
+const PORTAL_LINE_FALLBACK: u32 = 0xFFFF_FFFF;
 
 fn span(t: f32, start: f32, end: f32) -> f32 {
     if end <= start {
@@ -1063,7 +1063,7 @@ impl ReloadFrame {
         let unit = (logo_height / 6).max(1) as f32;
         let line_top = ((h as i32) / 2 - (unit as i32) / 2) as f32;
         let line_bottom = line_top + unit;
-        let is_line = |fill: &LogoFill| fill.0[2] >= w as i32 - 2;
+        let is_line = |fill: &LogoFill| fill.0[2] >= w - 2.0;
         let line_color = logo
             .iter()
             .find(|f| is_line(f))
@@ -1159,10 +1159,10 @@ impl ReloadFrame {
             for fill in logo.iter().filter(|f| !is_line(f)) {
                 let ([x, y, rw, rh], color) = *fill;
                 let rect = [
-                    cx + (x as f32 - cx) * mark_zoom,
-                    cy + (y as f32 - cy) * mark_zoom,
-                    rw as f32 * mark_zoom,
-                    rh as f32 * mark_zoom,
+                    cx + (x - cx) * mark_zoom,
+                    cy + (y - cy) * mark_zoom,
+                    rw * mark_zoom,
+                    rh * mark_zoom,
                 ];
                 draw_styled_rect(batch, atlas, style, rect, color, self.logo_alpha);
             }
@@ -1174,7 +1174,7 @@ impl ReloadFrame {
                     batch,
                     atlas,
                     style,
-                    [x as f32, y as f32, rw as f32, rh as f32],
+                    [x, y, rw, rh],
                     color,
                     horizon_alpha,
                 );
@@ -1245,8 +1245,7 @@ fn draw_brand(
     if logo_alpha != 0 {
         // Native fills record one run under `blend`; a pack's `core/gui` would add a second.
         for &([x, y, rw, rh], color) in logo {
-            let rect = [x as f32, y as f32, rw as f32, rh as f32];
-            draw_styled_rect(batch, atlas, style, rect, color, logo_alpha);
+            draw_styled_rect(batch, atlas, style, [x, y, rw, rh], color, logo_alpha);
         }
     }
     half_width
@@ -1352,8 +1351,8 @@ fn styled_loading_overlay_blends_the_logo_fills_on_gpu() {
     };
     // A stem-like fill and a translucent one, in the mark's colors.
     let logo = [
-        ([120, 75, 20, 40], 0xFFEC_EDF3),
-        ([120, 125, 20, 40], 0x5CEC_EDF3),
+        ([120.0, 75.0, 20.0, 40.0], 0xFFEC_EDF3),
+        ([120.0, 125.0, 20.0, 40.0], 0x5CEC_EDF3),
     ];
     draw_loading_overlay_with_style(&mut styled, &atlas, "", 0.5, &style, &logo);
     let pixels = render_hud(&styled, &atlas, size).expect("styled overlay software Vulkan draw");
@@ -1996,6 +1995,7 @@ mod tracker_tests {
             ),
             ([0, line_top, w as i32, unit], 0xFF9A_86FF),
         ];
+        let logo = logo.map(|(rect, ink): ([i32; 4], u32)| (rect.map(|v| v as f32), ink));
         let bg_rgba = swap_red_blue(0xFF16_181F);
         let stem_rgba = swap_red_blue(0xFFEC_EDF3);
         let refl_rgba = swap_red_blue(0x5CEC_EDF3);

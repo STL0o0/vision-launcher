@@ -1,0 +1,77 @@
+# Ports of Polyfrost's mods
+
+Vision carries the features of Polyfrost's own client mods in its source. Each is finished, tested
+and committed before the next starts. The originals were read at the revisions of 2026-12-28.
+
+## Licences
+
+| Original's licence | What Vision does |
+| --- | --- |
+| GPL-3.0, LGPL-3.0 | Ported. The built game is GPL-3.0 as a whole from the first port on. |
+| LGPL-3.0 with OneConfig's additional terms | Ported and conveyed under the GPL, which their section 5 allows without the notice of section 3. No "OneConfig" or "Polyfrost" name or logo in the interface (section 1). |
+| AGPL-3.0 | Ported into a module that keeps the AGPL notice (section 13 of the GPL allows the combination). |
+| CC BY-NC-SA 4.0, PolyForm Shield | Not compatible: the code isn't read or copied. The features are written from the README. |
+
+Credit for each original is in `THIRD_PARTY_NOTICES.md`.
+
+## Not ported
+
+- Voice chat (PolyPlus), by request.
+- What needs Polyfrost's servers and accounts: PolyPlus' store, cosmetics, friends and hosted worlds.
+  The engine's own friends, emotes and LAN play stay.
+- Fixes for Minecraft 1.8.9 or for Java that have nothing to fix here: Legacy-Starlight,
+  ForgeCompat, the Forge and Mixin parts of PolyPatcher, CrashPatch's mixin reports.
+- Forks of other people's mods, libraries, build tools, servers and websites.
+
+## Order and state
+
+States: `todo`, `doing`, `done` (built, tested, committed).
+
+| # | Original | Licence | In Vision | State |
+| --- | --- | --- | --- | --- |
+| 0 | Vision's base: menus, speed, opening animation | | | doing |
+| 1 | OneConfig: config tree, option kinds, files | LGPL+ | settings model | todo |
+| 2 | OneConfig: settings screen, mod cards, search | LGPL+ | Right Shift menu | todo |
+| 3 | OneConfig: HUD editor | LGPL+ | HUD editor | todo |
+| 4 | OneConfig: keybinds page | LGPL+ | Keybinds | todo |
+| 5 | OneConfig: profiles, themes, notifications | LGPL+ | Profiles, Themes | todo |
+| 6 | OneClient: main menu, bundle and mod screen | GPL | main menu, Mods | todo |
+| 6b | PolyPlus: the lobby (main menu with the player in a scene), switchable with Vision's own menu | GPL | Main menu style | todo |
+| 6c | PolyPlus, OneConfig: first-launch setup and a tour on every menu, replayable | GPL, LGPL+ | Tours | todo |
+| 6d | OneClient's other features Vision lacks (survey first) | GPL | | todo |
+| 7 | EvergreenHUD: every HUD widget | GPL | HUD elements | todo |
+| 7b | EvergreenHUD's media card and lyrics, PolyPlus's pause-screen player | GPL | Now Playing (Spotify and any other player, through the system's media controls) and Lyrics | todo |
+| 8 | VanillaHUD | GPL | HUD elements | todo |
+| 9 | PolySprint | AGPL | Toggle Sprint | todo |
+| 10 | PolyCrosshair (with CrosshairV2) | GPL | Crosshair | todo |
+| 11 | PolyHitbox | GPL | Hitboxes | todo |
+| 12 | PolyNametag | GPL | Nametags | todo |
+| 13 | TeamColors | GPL | Team Colours | todo |
+| 14 | DamageTint | LGPL | Damage Tint | todo |
+| 15 | GlintColorizer | GPL | Glint | todo |
+| 16 | ColorSaturation | GPL | Colour | todo |
+| 17 | PolyBlur | GPL | Motion Blur | todo |
+| 18 | PolyTime | GPL | Time Changer | todo |
+| 19 | PolyWeather | GPL | Weather Changer | todo |
+| 20 | PolyFullBright | GPL | Fullbright | todo |
+| 21 | PolyZoom (with PolyZoomOld) | GPL | Zoom | todo |
+| 22 | BehindYouV3, FOVTweaks | GPL | Look Behind, FOV | todo |
+| 23 | OverflowAnimationsV2 | GPL | Old Animations | todo |
+| 24 | OverflowParticles | GPL | Particles | todo |
+| 25 | SoundTweaks | GPL | Sound Tweaks | todo |
+| 26 | Chatting | GPL | Chat | todo |
+| 27 | ChatTweaks | CC-NC: from the README | Chat | todo |
+| 28 | AutoText | AGPL | Auto Text | todo |
+| 29 | REDACTION | GPL | Blackbar, Inventory Snow | todo |
+| 30 | BlockOverlay | GPL | Block Overlay | todo |
+| 31 | NickHider | GPL | Nick Hider | todo |
+| 32 | Small tweaks: RenderTweaks, DroppedItemTweaks, ShakeTweaks, MountOpacity, ScrollTweaks, BetterScreens, NumericalEnchantments, FPSLimiter, LegacyTweaks, Easeify, Spice | GPL, LGPL | Tweaks | todo |
+| 33 | ConfirmDisconnect, OverlayTweaks, WindowedFullscreen, PolyPatcher's client tweaks | CC-NC: from the README | Tweaks | todo |
+| 34 | LegacySkinLayers, LegacyWaveyCapes | GPL | 3D Skins, Capes | todo |
+| 35 | CrashPatch | GPL | crash screen | todo |
+| 36 | Hytils-Reborn | GPL | Hypixel | todo |
+| 37 | PolyDebug | GPL | frame cost page | todo |
+| 38 | PolyReflex | GPL | Low Latency | todo |
+| 39 | Polydium | PolyForm Shield: from the README | speed | todo |
+| 40 | SmartSearch | GPL | settings search | todo |
+| 41 | Keyframe | AGPL | Replay | todo |

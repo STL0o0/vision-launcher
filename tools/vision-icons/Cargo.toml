@@ -1,0 +1,13 @@
+[package]
+name = "vision-icons"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "Turns a folder of SVG icons into the font the Vision menu draws them from"
+
+[workspace]
+
+[dependencies]
+usvg = { version = "0.45.1", default-features = false }
+tiny-skia-path = "0.11.4"

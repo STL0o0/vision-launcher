@@ -14,6 +14,7 @@ use std::{
     sync::mpsc::{Receiver, Sender, TryRecvError},
     time::{Duration, Instant},
 };
+use vision_client::screens::scenes::Scene;
 
 /// The face size when none is asked for.
 const DEFAULT_SIZE: u32 = 1024;
@@ -28,6 +29,8 @@ pub(super) enum Origin {
     Control(Sender<String>),
     /// A mod's `panorama` ticket.
     Mod(u64),
+    /// A scene for Vision's lobby, and the folder scenes are in.
+    Scene(PathBuf, Box<Scene>),
 }
 
 /// A capture whose faces the renderer is still drawing.
@@ -190,7 +193,7 @@ impl Game<'_> {
         // player's eye. A mod's own capture always uses the player, even during a path.
         let camera = match origin {
             Origin::Control(_) => self.control_camera,
-            Origin::Mod(_) => None,
+            Origin::Mod(_) | Origin::Scene(..) => None,
         };
         renderer.start_cube_capture(size, camera.map_or(self.yaw, |c| c.yaw))?;
         if let Some(camera) = camera {
@@ -206,6 +209,28 @@ impl Game<'_> {
             held: Some(Held::Asked),
         });
         Ok(())
+    }
+
+    /// Takes the pictures of a scene for Vision's lobby (`vision_scene_done` hears of the end).
+    pub(super) fn vision_scene_start(
+        &mut self,
+        root: PathBuf,
+        about: Scene,
+        size: u32,
+    ) -> Result<()> {
+        let origin = Origin::Scene(root, Box::new(about));
+        self.panorama_start(PathBuf::new(), None, size, Format::Cube, origin)
+    }
+
+    /// Whether such pictures are being taken: from the player's eyes, without them in it.
+    pub(super) fn vision_capturing(&self) -> bool {
+        matches!(
+            &self.panorama,
+            Some(Capture {
+                origin: Origin::Scene(..),
+                ..
+            })
+        )
     }
 
     /// A mod's request (`ClientHost::panorama`).
@@ -259,12 +284,17 @@ impl Game<'_> {
         else {
             return;
         };
+        // The player waits for theirs, and what is there now is what they saw.
+        let wait = match capture.origin {
+            Origin::Scene(..) => Duration::from_millis(400),
+            _ => TERRAIN_WAIT,
+        };
         match capture.held {
             None => {}
             Some(Held::Asked) => capture.held = Some(Held::Since(Instant::now())),
             Some(Held::Since(since))
                 if (!waiting && renderer.deferred_sections_settled())
-                    || since.elapsed() >= TERRAIN_WAIT =>
+                    || since.elapsed() >= wait =>
             {
                 capture.held = None;
                 renderer.hold_cube_capture(false);
@@ -339,10 +369,19 @@ impl Game<'_> {
         let (sender, done) = std::sync::mpsc::channel();
         let (size, center_yaw, eye) = (faces.size, faces.center_yaw, faces.eye);
         let (path, root, format) = (capture.path, capture.root, capture.format);
+        let scene = match &capture.origin {
+            Origin::Scene(root, about) => Some((root.clone(), (**about).clone())),
+            _ => None,
+        };
         let worker = std::thread::Builder::new()
             .name("Panorama writer".into())
             .spawn(move || {
-                let _ = sender.send(cube_capture::write(&faces, &path, format, root.as_deref()));
+                let _ = sender.send(match scene {
+                    Some((root, about)) => {
+                        super::vision_scene::write(faces, root, about).map(|_| Vec::new())
+                    }
+                    None => cube_capture::write(&faces, &path, format, root.as_deref()),
+                });
             });
         match worker {
             Ok(_) => self.panorama_writing.push(Writing {
@@ -363,6 +402,9 @@ impl Game<'_> {
         result: std::result::Result<serde_json::Value, String>,
     ) {
         match origin {
+            Origin::Scene(_, about) => {
+                self.vision_scene_done(about.by_hand, result.map(|_| about.name));
+            }
             Origin::Control(reply) => {
                 let _ = reply.send(result.unwrap_or_else(|e| json!({ "error": e })).to_string());
             }

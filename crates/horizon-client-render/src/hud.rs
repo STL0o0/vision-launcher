@@ -1956,6 +1956,9 @@ impl HudAtlas {
             }
             images.push(image);
         }
+        for (name, _, _, rgba) in &mut images {
+            crate::vision::restyle(name, rgba);
+        }
         let mut cit_names = HashSet::new();
         let mut gui_sprite_keys = HashMap::new();
         if full {
@@ -2485,6 +2488,8 @@ pub struct HudBatch {
     pub scale: f32,
     pub width: f32,
     pub height: f32,
+    /// Text is drawn without its shadow: the settings, whose surfaces are solid.
+    pub flat_text: bool,
     /// Glyph pixels to upload into the atlas before drawing.
     pub patches: Vec<crate::font::Patch>,
     /// Vertex ranges with another blend or depth/scissor state, in order.
@@ -2540,6 +2545,15 @@ pub enum Blend {
     AlphaAdd,
     /// `dst - src * src_alpha` for color; leave destination alpha unchanged.
     AlphaSubtract,
+    /// `dst * src`; what is see-through comes as white. The next three don't look at the
+    /// opacity either, and leave destination alpha unchanged.
+    Multiply,
+    /// `src + dst * (1 - src)`; black changes nothing.
+    Screen,
+    /// The darker of the two, channel by channel.
+    Darken,
+    /// The lighter of the two.
+    Lighten,
     /// Alpha blending with an isolated depth buffer and a pixel scissor.
     Depth([u32; 4]),
     /// The glint over the `Depth` run before it with the same scissor, in its
@@ -2772,6 +2786,7 @@ impl HudBatch {
             scale: gui.scale as f32,
             width: gui.size[0] as f32,
             height: gui.size[1] as f32,
+            flat_text: false,
             patches: Vec::new(),
             blends: Vec::new(),
             next_scene_pass: 0,
@@ -2801,6 +2816,7 @@ impl HudBatch {
         self.scale = gui.scale as f32;
         self.width = gui.size[0] as f32;
         self.height = gui.size[1] as f32;
+        self.flat_text = false;
         self.patches.clear();
         self.blends.clear();
         self.next_scene_pass = 0;
@@ -3293,7 +3309,7 @@ impl HudBatch {
     }
     pub fn sprite(&mut self, atlas: &HudAtlas, name: &str, x: f32, y: f32) {
         if let Some(r) = atlas.sprites.get(name).copied() {
-            self.rect_uv(x, y, r.w as f32, r.h as f32, r, u32::MAX);
+            self.sprite_scaled(atlas, name, x, y, r.w as f32, r.h as f32, u32::MAX);
         }
     }
     pub fn sprite_scaled(
@@ -3306,6 +3322,9 @@ impl HudBatch {
         h: f32,
         color: u32,
     ) {
+        if crate::vision::widget(self, atlas, name, [x, y, w, h], color) {
+            return;
+        }
         if let Some(r) = atlas.sprites.get(name).copied() {
             self.rect_uv(x, y, w, h, r, color);
         }
@@ -3786,6 +3805,7 @@ impl HudBatch {
         use_pages: bool,
         scratch: &mut HudGlyphScratch,
     ) -> f32 {
+        let shadow = shadow && !self.flat_text;
         scratch.0.clear();
         let cursor = if is_plain_ltr_ascii(text) {
             prepare_glyphs_ascii(
@@ -4391,6 +4411,18 @@ const GUI_ADDITIVE: wgpu::BlendState = wgpu::BlendState {
     alpha: GUI_ADD,
 };
 
+/// The interface's vertices stay in system memory where the device can draw from it: they are
+/// small, written every frame, and in a full video memory the driver can't move them out from
+/// under a frame, which showed as skewed shapes.
+fn vertex_usage(device: &wgpu::Device) -> wgpu::BufferUsages {
+    let usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST;
+    let host = wgpu::Features::MAPPABLE_PRIMARY_BUFFERS;
+    if device.features().contains(host) {
+        usage | wgpu::BufferUsages::MAP_WRITE
+    } else {
+        usage
+    }
+}
 pub struct HudRenderer {
     pictures: HashMap<u64, (Arc<pictures::Picture>, wgpu::BindGroup)>,
     dynamic_groups: HashMap<u32, (u64, wgpu::BindGroup)>,
@@ -4407,6 +4439,10 @@ pub struct HudRenderer {
     additive_pipeline: Pipeline,
     alpha_add_pipeline: Pipeline,
     alpha_subtract_pipeline: Pipeline,
+    multiply_pipeline: Pipeline,
+    screen_pipeline: Pipeline,
+    darken_pipeline: Pipeline,
+    lighten_pipeline: Pipeline,
     depth_pipeline: Pipeline,
     depth_picture_pipeline: Pipeline,
     depth_overlay_pipeline: Pipeline,
@@ -4635,6 +4671,26 @@ impl HudRenderer {
                 None,
             )
         };
+        // For a crosshair: its colour with what is behind it.
+        let mixed = |label, src_factor, dst_factor, operation| {
+            create(
+                label,
+                wgpu::BlendState {
+                    color: wgpu::BlendComponent {
+                        src_factor,
+                        dst_factor,
+                        operation,
+                    },
+                    alpha: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::Zero,
+                        dst_factor: wgpu::BlendFactor::One,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                },
+                "fs_crosshair",
+                None,
+            )
+        };
         together! { side_by_side(device);
         let pipeline = create("HUD", wgpu::BlendState::ALPHA_BLENDING, "fs_main", None);
         let picture_pipeline = create(
@@ -4673,6 +4729,30 @@ impl HudRenderer {
         let alpha_subtract_pipeline = channel_delta(
             "HUD subtract channels",
             wgpu::BlendOperation::ReverseSubtract,
+        );
+        let multiply_pipeline = mixed(
+            "HUD multiply",
+            wgpu::BlendFactor::Zero,
+            wgpu::BlendFactor::Src,
+            wgpu::BlendOperation::Add,
+        );
+        let screen_pipeline = mixed(
+            "HUD screen",
+            wgpu::BlendFactor::One,
+            wgpu::BlendFactor::OneMinusSrc,
+            wgpu::BlendOperation::Add,
+        );
+        let darken_pipeline = mixed(
+            "HUD darken",
+            wgpu::BlendFactor::One,
+            wgpu::BlendFactor::One,
+            wgpu::BlendOperation::Min,
+        );
+        let lighten_pipeline = mixed(
+            "HUD lighten",
+            wgpu::BlendFactor::One,
+            wgpu::BlendFactor::One,
+            wgpu::BlendOperation::Max,
         );
         // RenderPipelines.GLINT tests depth EQUAL and writes none; the faces are
         // the model's own, so LEQUAL passes the same pixels.
@@ -4715,7 +4795,7 @@ impl HudRenderer {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("HUD vertices"),
             size: capacity * std::mem::size_of::<HudVertex>() as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            usage: vertex_usage(device),
             mapped_at_creation: false,
         });
         Ok(Self {
@@ -4732,6 +4812,10 @@ impl HudRenderer {
             additive_pipeline,
             alpha_add_pipeline,
             alpha_subtract_pipeline,
+            multiply_pipeline,
+            screen_pipeline,
+            darken_pipeline,
+            lighten_pipeline,
             depth_pipeline,
             depth_picture_pipeline,
             depth_overlay_pipeline,
@@ -4925,7 +5009,7 @@ impl HudRenderer {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("HUD vertices"),
                 size: count.next_power_of_two() * stride,
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                usage: vertex_usage(device),
                 mapped_at_creation: false,
             })
         }) else {
@@ -5126,6 +5210,10 @@ impl HudRenderer {
                     Blend::Additive => &self.additive_pipeline,
                     Blend::AlphaAdd => &self.alpha_add_pipeline,
                     Blend::AlphaSubtract => &self.alpha_subtract_pipeline,
+                    Blend::Multiply => &self.multiply_pipeline,
+                    Blend::Screen => &self.screen_pipeline,
+                    Blend::Darken => &self.darken_pipeline,
+                    Blend::Lighten => &self.lighten_pipeline,
                     Blend::Depth(_) | Blend::DepthScene { overlay: None, .. } => {
                         &self.depth_pipeline
                     }
@@ -8882,6 +8970,7 @@ texture=wide",
                 scale: 3.0,
                 width: width as f32,
                 height: height as f32,
+                flat_text: false,
                 patches: Vec::new(),
                 blends: Vec::new(),
                 next_scene_pass: 0,
@@ -8930,6 +9019,7 @@ texture=wide",
             scale: 1.0,
             width: 320.0,
             height: 240.0,
+            flat_text: false,
             patches: Vec::new(),
             blends: Vec::new(),
             next_scene_pass: 0,

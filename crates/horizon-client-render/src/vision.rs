@@ -1,0 +1,888 @@
+//! Vision's look for every menu: the palette, the shapes the widgets are drawn with, the launcher's
+//! font and the recoloured inventory panels. `ui::nine_slice`, `ui::blit_sprite` and
+//! `HudBatch::sprite_scaled` ask [`widget`] first, so whatever draws a button, slider, field, tab, scrollbar or tooltip by its
+//! vanilla sprite name gets Vision's, drawn at the window's own pixels.
+use crate::hud::{HudAtlas, HudBatch, rgba};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+pub mod icons;
+
+/// A colour as the batch packs it.
+const fn hex(rgb: u32, alpha: u32) -> u32 {
+    (rgb >> 16 & 0xFF) | (rgb & 0xFF00) | (rgb & 0xFF) << 16 | alpha << 24
+}
+const fn argb(rgb: u32) -> [u8; 4] {
+    [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255]
+}
+
+pub const PAGE: u32 = 0x11171C;
+pub const ELEVATED: u32 = 0x171F26;
+pub const COMPONENT: u32 = 0x202A33;
+pub const COMPONENT_HOVER: u32 = 0x2B3844;
+pub const TEXT: u32 = 0xE3E7FF;
+pub const MUTED: u32 = 0x9398A8;
+pub const ACCENT: u32 = 0x2B4BFF;
+pub const ACCENT_HOVER: u32 = 0x4A66FF;
+/// The ice blue the opening animation glows in, and the main menu after it.
+pub const GLOW: u32 = 0x5AB4FF;
+
+/// Labels on inventory panels, which vanilla writes in dark grey on light grey.
+pub const PANEL_LABEL: u32 = hex(0xB9C0D6, 255);
+
+/// Corner radii in GUI pixels.
+pub const RADIUS: f32 = 4.0;
+pub const RADIUS_CARD: f32 = 7.0;
+
+/// `color` seen through `tint`: a caller's fade or grey still applies to a drawn widget.
+fn tinted(color: u32, tint: u32) -> u32 {
+    if tint == u32::MAX {
+        return color;
+    }
+    let part = |shift: u32| (((color >> shift) & 0xFF) * ((tint >> shift) & 0xFF) / 255) << shift;
+    part(0) | part(8) | part(16) | part(24)
+}
+fn clear(color: u32) -> u32 {
+    color & 0x00FF_FFFF
+}
+
+/// The rectangle on whole window pixels, and its radius kept inside it.
+fn fitted(batch: &HudBatch, [x, y, w, h]: [f32; 4], radius: f32) -> ([f32; 4], f32) {
+    let s = batch.scale.max(1.0);
+    let snap = |v: f32| (v * s).round() / s;
+    let (x0, y0, x1, y1) = (snap(x), snap(y), snap(x + w), snap(y + h));
+    let rect = [x0, y0, x1 - x0, y1 - y0];
+    (rect, radius.min(rect[2] / 2.0).min(rect[3] / 2.0).max(0.0))
+}
+
+/// A filled rounded rectangle with smooth edges.
+pub fn rounded(batch: &mut HudBatch, _: &HudAtlas, rect: [f32; 4], radius: f32, color: u32) {
+    let (rect, radius) = fitted(batch, rect, radius);
+    batch.rounded_shape(rect, radius, 0.0, color);
+}
+
+/// A rounded border inside `rect`, one window pixel wide up to GUI scale 3 and two above it.
+pub fn border(batch: &mut HudBatch, _: &HudAtlas, rect: [f32; 4], radius: f32, color: u32) {
+    let (rect, radius) = fitted(batch, rect, radius);
+    let line = (batch.scale / 2.0).floor().max(1.0) / batch.scale.max(1.0);
+    batch.rounded_shape(rect, radius, line, color);
+}
+
+/// A border `line` GUI pixels wide inside `rect`.
+pub fn outline(batch: &mut HudBatch, rect: [f32; 4], radius: f32, line: f32, color: u32) {
+    let (rect, radius) = fitted(batch, rect, radius);
+    batch.rounded_shape(rect, radius, line, color);
+}
+
+/// Four corners in order round a shape, each its own colour.
+pub fn shaded(batch: &mut HudBatch, atlas: &HudAtlas, corners: [[f32; 2]; 4], colors: [u32; 4]) {
+    batch.fill_quad_shaded(atlas, corners, colors);
+}
+
+/// A raised card: dialogs, tooltips, toasts and the panel behind a menu's buttons.
+pub fn card(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32) {
+    rounded(
+        batch,
+        atlas,
+        rect,
+        RADIUS_CARD,
+        tinted(hex(ELEVATED, 240), tint),
+    );
+    border(
+        batch,
+        atlas,
+        rect,
+        RADIUS_CARD,
+        tinted(hex(0xFFFFFF, 28), tint),
+    );
+}
+
+/// The chosen row of a list.
+pub fn selection(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], focused: bool) {
+    rounded(batch, atlas, rect, RADIUS, hex(COMPONENT, 235));
+    let edge = if focused {
+        hex(ACCENT_HOVER, 255)
+    } else {
+        hex(0xFFFFFF, 60)
+    };
+    border(batch, atlas, rect, RADIUS, edge);
+}
+
+/// The main action of a screen, drawn over its button: the accent colour.
+pub fn primary(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], hover: bool) {
+    let face = if hover { ACCENT_HOVER } else { ACCENT };
+    rounded(batch, atlas, rect, RADIUS, hex(face, 255));
+    border(batch, atlas, rect, RADIUS, hex(0xFFFFFF, 40));
+}
+
+/// Light around `rect`, `strength` from 0 to 1.
+pub fn halo(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], strength: f32) {
+    for (grow, alpha) in [(4.0, 16.0), (2.5, 26.0), (1.0, 48.0)] {
+        let around = [x - grow, y - grow, w + 2.0 * grow, h + 2.0 * grow];
+        let alpha = (alpha * strength.clamp(0.0, 1.0)) as u32;
+        rounded(batch, atlas, around, RADIUS + grow, hex(GLOW, alpha));
+    }
+}
+
+/// A button of the main menu: black glass with an edge of the opening's light, or for the
+/// `main` one that light itself. The colour of its label.
+pub fn menu_button(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    rect: [f32; 4],
+    main: bool,
+    (lit, live): (bool, bool),
+) -> u32 {
+    let (fill, edge, label) = match (main, lit, live) {
+        (_, _, false) => (hex(0x000000, 110), hex(0xFFFFFF, 18), hex(0x9BA1A6, 130)),
+        (true, false, _) => (hex(GLOW, 255), hex(0xFFFFFF, 70), hex(0x03101C, 255)),
+        (true, true, _) => (hex(0x9AD2FF, 255), hex(0xFFFFFF, 160), hex(0x03101C, 255)),
+        (false, false, _) => (hex(0x000000, 150), hex(GLOW, 70), hex(0xE9F4FF, 255)),
+        (false, true, _) => (hex(0x0B2A44, 235), hex(GLOW, 255), hex(0xFFFFFF, 255)),
+    };
+    rounded(batch, atlas, rect, RADIUS, fill);
+    border(batch, atlas, rect, RADIUS, edge);
+    label
+}
+
+/// The main menu's small pictures, by the sprite they stand for, with their middle at `(x, y)`:
+/// one colour, as sharp as the window. False for any other sprite.
+pub fn menu_icon(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    sprite: &str,
+    (x, y): (f32, f32),
+    c: u32,
+) -> bool {
+    match sprite {
+        "icon/language" => {
+            batch.rounded_shape([x - 5.5, y - 5.5, 11.0, 11.0], 5.5, 1.0, c);
+            batch.rounded_shape([x - 2.5, y - 5.5, 5.0, 11.0], 2.5, 1.0, c);
+            stroke(batch, atlas, [x - 5.0, y], [x + 5.0, y], 1.0, c);
+        }
+        "friends/friends" => {
+            batch.rounded_shape([x - 4.4, y - 5.0, 4.8, 4.8], 2.4, 0.0, c);
+            batch.rounded_shape([x - 6.0, y + 0.8, 8.0, 4.4], 2.2, 0.0, c);
+            batch.rounded_shape([x + 1.8, y - 3.8, 3.6, 3.6], 1.8, 0.0, c);
+            batch.rounded_shape([x + 3.0, y + 1.0, 3.4, 3.4], 1.7, 0.0, c);
+        }
+        "icon/accessibility" => {
+            batch.rounded_shape([x - 1.4, y - 6.0, 2.8, 2.8], 1.4, 0.0, c);
+            stroke(batch, atlas, [x - 4.6, y - 2.0], [x + 4.6, y - 2.0], 1.2, c);
+            stroke(batch, atlas, [x, y - 2.0], [x, y + 1.6], 1.8, c);
+            stroke(batch, atlas, [x - 0.3, y + 1.2], [x - 2.4, y + 5.6], 1.2, c);
+            stroke(batch, atlas, [x + 0.3, y + 1.2], [x + 2.4, y + 5.6], 1.2, c);
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// A slider's track left of its handle.
+pub fn slider_fill(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], active: bool) {
+    let alpha = if active { 64 } else { 24 };
+    rounded(batch, atlas, [x, y, w, h], RADIUS, hex(ACCENT, alpha));
+}
+
+/// Behind a whole menu: over the blurred world, or over the title's panorama.
+pub fn page(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], in_world: bool) {
+    batch.fill(
+        atlas,
+        x,
+        y,
+        w,
+        h,
+        hex(PAGE, if in_world { 165 } else { 215 }),
+    );
+}
+
+/// A one-pixel rule across the screen.
+pub fn rule(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32, w: f32) {
+    let px = 1.0 / batch.scale.max(1.0);
+    batch.fill(atlas, x, y, w, px, hex(0xFFFFFF, 26));
+}
+
+pub fn list(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
+    batch.fill(atlas, x, y, w, h, hex(0x000000, 60));
+}
+
+fn face(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32, fill: u32, edge: u32) {
+    rounded(batch, atlas, rect, RADIUS, tinted(fill, tint));
+    border(batch, atlas, rect, RADIUS, tinted(edge, tint));
+}
+
+/// A line `width` GUI pixels thick.
+fn stroke(batch: &mut HudBatch, atlas: &HudAtlas, a: [f32; 2], b: [f32; 2], width: f32, c: u32) {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+    let (nx, ny) = (-dy / len, dx / len);
+    let half = 0.5 / batch.scale.max(1.0);
+    let at = |p: [f32; 2], d: f32| [p[0] + nx * d, p[1] + ny * d];
+    let (i, o) = (width / 2.0 - half, width / 2.0 + half);
+    for (d0, c0, d1, c1) in [(-o, clear(c), -i, c), (-i, c, i, c), (i, c, o, clear(c))] {
+        batch.fill_quad_shaded(
+            atlas,
+            [at(a, d0), at(b, d0), at(b, d1), at(a, d1)],
+            [c0, c0, c1, c1],
+        );
+    }
+}
+
+/// A chevron 3 wide and 6 high with its middle at `(x, y)`, pointing left or right.
+pub fn chevron(batch: &mut HudBatch, atlas: &HudAtlas, (x, y): (f32, f32), left: bool, c: u32) {
+    let (back, tip) = if left { (x + 1.5, x - 1.5) } else { (x - 1.5, x + 1.5) };
+    stroke(batch, atlas, [back, y - 3.0], [tip, y], 1.0, c);
+    stroke(batch, atlas, [tip, y], [back, y + 3.0], 1.0, c);
+}
+
+/// A switch filling `rect`: a pill in the accent while on, its knob at the end it is at.
+pub fn switch(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    [x, y, w, h]: [f32; 4],
+    on: bool,
+    (lit, live): (bool, bool),
+) {
+    let track = match (on, live) {
+        (true, true) => hex(if lit { ACCENT_HOVER } else { ACCENT }, 255),
+        (true, false) => hex(ACCENT, 90),
+        (false, _) => hex(if lit && live { 0x445262 } else { 0x35414E }, 255),
+    };
+    rounded(batch, atlas, [x, y, w, h], h / 2.0, track);
+    let knob = h - 4.0;
+    let at = if on { x + w - knob - 2.0 } else { x + 2.0 };
+    let color = match (on, live) {
+        (_, false) => hex(MUTED, 160),
+        (true, true) => hex(0xFFFFFF, 255),
+        (false, true) => hex(0xB9C0D6, 255),
+    };
+    rounded(batch, atlas, [at, y + 2.0, knob, knob], knob / 2.0, color);
+}
+
+/// A slider's line from `x` to `x + w` with its middle at `y`, and its knob at `at`.
+pub fn track(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    [x, y, w]: [f32; 3],
+    at: f32,
+    knob: f32,
+    (lit, live): (bool, bool),
+) {
+    rounded(batch, atlas, [x, y - 1.0, w, 2.0], 1.0, hex(0x3A4754, 255));
+    let fill = if live { hex(ACCENT_HOVER, 255) } else { hex(MUTED, 120) };
+    rounded(batch, atlas, [x, y - 1.0, at - x, 2.0], 1.0, fill);
+    if lit && live {
+        let r = knob / 2.0 + 2.0;
+        rounded(batch, atlas, [at - r, y - r, r * 2.0, r * 2.0], r, hex(ACCENT_HOVER, 80));
+    }
+    let r = knob / 2.0;
+    let face = if live { 0xFFFFFF } else { 0x6B7482 };
+    rounded(batch, atlas, [at - r, y - r, knob, knob], r, hex(face, 255));
+}
+
+/// A setting's card, and one that is pointed at or focused.
+pub fn setting(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], lit: bool) {
+    let face = if lit { COMPONENT_HOVER } else { COMPONENT };
+    rounded(batch, atlas, rect, 5.0, hex(face, if lit { 255 } else { 190 }));
+    border(batch, atlas, rect, 5.0, hex(0xFFFFFF, if lit { 34 } else { 12 }));
+}
+
+/// The settings' window: the page, the side with the list of pages `side` wide, and from `foot`
+/// down the strip that describes what is pointed at (none where it is the window's end).
+pub fn window(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], side: f32, foot: f32) {
+    let [x, y, w, h] = rect;
+    for (grow, alpha) in [(6.0, 18), (4.0, 26), (2.0, 36)] {
+        let shade = [x - grow, y - grow + 2.0, w + 2.0 * grow, h + 2.0 * grow];
+        rounded(batch, atlas, shade, 10.0 + grow, hex(0x000000, alpha));
+    }
+    let px = 1.0 / batch.scale.max(1.0);
+    rounded(batch, atlas, rect, 10.0, hex(PAGE, 255));
+    rounded(batch, atlas, [x, y, side, h], 10.0, hex(ELEVATED, 255));
+    batch.fill(atlas, x + side - 10.0, y, 10.0, h, hex(ELEVATED, 255));
+    batch.fill(atlas, x + side, y, px, h, hex(0xFFFFFF, 18));
+    if foot < y + h {
+        batch.fill(atlas, x + side, foot, w - side, px, hex(0xFFFFFF, 18));
+    }
+    border(batch, atlas, rect, 10.0, hex(0xFFFFFF, 30));
+}
+
+/// The open page in the settings' list of pages.
+pub fn open_page(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    rounded(batch, atlas, rect, 5.0, hex(ACCENT, 90));
+    border(batch, atlas, rect, 5.0, hex(ACCENT_HOVER, 150));
+}
+
+/// The tick of a checkbox filling `rect`.
+pub fn tick(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32) {
+    let at = |u: f32, v: f32| [x + w * u, y + h * v];
+    stroke(
+        batch,
+        atlas,
+        at(0.26, 0.52),
+        at(0.44, 0.69),
+        w * 0.11,
+        color,
+    );
+    stroke(
+        batch,
+        atlas,
+        at(0.42, 0.69),
+        at(0.75, 0.33),
+        w * 0.11,
+        color,
+    );
+}
+
+/// The hotbar's plate, and the off hand's beside it.
+fn plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32) {
+    rounded(batch, atlas, rect, 5.0, tinted(hex(PAGE, 175), tint));
+    border(batch, atlas, rect, 5.0, tinted(hex(0xFFFFFF, 34), tint));
+}
+
+/// Draws `sprite`'s widget over `[x, y, w, h]` in Vision's look; false when it isn't a widget of
+/// Vision's, and its texture should be drawn.
+pub fn widget(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    sprite: &str,
+    rect: [f32; 4],
+    tint: u32,
+) -> bool {
+    let Some(name) = sprite.strip_prefix("gui/sprites/") else {
+        return false;
+    };
+    let [x, y, w, h] = rect;
+    let white = |alpha| hex(0xFFFFFF, alpha);
+    match name {
+        "widget/button" => face(batch, atlas, rect, tint, hex(COMPONENT, 240), white(26)),
+        "widget/button_highlighted" => {
+            face(
+                batch,
+                atlas,
+                rect,
+                tint,
+                hex(COMPONENT_HOVER, 250),
+                hex(ACCENT_HOVER, 255),
+            );
+        }
+        "widget/button_disabled" => face(batch, atlas, rect, tint, hex(ELEVATED, 150), white(13)),
+        "widget/slider" => face(batch, atlas, rect, tint, hex(COMPONENT, 240), white(26)),
+        "widget/slider_highlighted" => {
+            face(
+                batch,
+                atlas,
+                rect,
+                tint,
+                hex(COMPONENT, 240),
+                hex(ACCENT_HOVER, 255),
+            );
+        }
+        "widget/slider_handle" | "widget/slider_handle_highlighted" => {
+            let face = if name.ends_with("highlighted") {
+                0xFFFFFF
+            } else {
+                0xC9D0F5
+            };
+            let bar = [x + 2.0, y + 3.0, (w - 4.0).max(2.0), (h - 6.0).max(2.0)];
+            rounded(batch, atlas, bar, 2.0, tinted(hex(face, 255), tint));
+        }
+        "widget/text_field" => face(batch, atlas, rect, tint, hex(PAGE, 235), white(38)),
+        "widget/text_field_highlighted" => {
+            face(
+                batch,
+                atlas,
+                rect,
+                tint,
+                hex(PAGE, 245),
+                hex(ACCENT_HOVER, 255),
+            );
+        }
+        "widget/checkbox" => face(batch, atlas, rect, tint, hex(PAGE, 235), white(50)),
+        "widget/checkbox_highlighted" => {
+            face(
+                batch,
+                atlas,
+                rect,
+                tint,
+                hex(COMPONENT, 245),
+                hex(ACCENT_HOVER, 255),
+            );
+        }
+        "widget/checkbox_selected" | "widget/checkbox_selected_highlighted" => {
+            let hover = name.ends_with("highlighted");
+            let fill = hex(if hover { ACCENT_HOVER } else { ACCENT }, 255);
+            face(
+                batch,
+                atlas,
+                rect,
+                tint,
+                fill,
+                white(if hover { 130 } else { 40 }),
+            );
+            tick(batch, atlas, rect, tinted(white(255), tint));
+        }
+        "widget/tab" | "widget/tab_highlighted" => {
+            let alpha = if name.ends_with("highlighted") {
+                28
+            } else {
+                12
+            };
+            let pill = [x + 1.0, y + 3.0, w - 2.0, h - 5.0];
+            rounded(batch, atlas, pill, RADIUS, tinted(white(alpha), tint));
+        }
+        "widget/tab_selected" | "widget/tab_selected_highlighted" => {
+            let pill = [x + 1.0, y + 2.0, w - 2.0, h - 4.0];
+            face(batch, atlas, pill, tint, hex(COMPONENT, 250), white(30));
+            let mark = [x + w / 2.0 - 10.0, y + h - 4.0, 20.0, 1.5];
+            rounded(
+                batch,
+                atlas,
+                mark,
+                1.0,
+                tinted(hex(ACCENT_HOVER, 255), tint),
+            );
+        }
+        "widget/scroller_background" => {
+            let bar = [x + 1.5, y, (w - 3.0).max(1.0), h];
+            rounded(batch, atlas, bar, 2.0, tinted(white(16), tint));
+        }
+        "widget/scroller" => {
+            let bar = [x + 1.5, y, (w - 3.0).max(1.0), h];
+            rounded(batch, atlas, bar, 2.0, tinted(hex(MUTED, 220), tint));
+        }
+        // The sprites reach 12 pixels past the contents, most of it empty.
+        "tooltip/background" => {
+            card(batch, atlas, [x + 7.0, y + 7.0, w - 14.0, h - 14.0], tint);
+        }
+        "tooltip/frame" => {}
+        "popup/background" => card(batch, atlas, rect, tint),
+        "toast/system" => {
+            card(batch, atlas, [x + 2.0, y + 2.0, w - 4.0, h - 3.0], tint);
+            let bar = [x + 9.0, y + 9.0, 2.0, h - 17.0];
+            rounded(batch, atlas, bar, 1.0, tinted(hex(ACCENT_HOVER, 255), tint));
+        }
+        "toast/recipe" | "toast/advancement" | "toast/tutorial" | "toast/now_playing" => {
+            card(batch, atlas, [x + 2.0, y + 2.0, w - 4.0, h - 3.0], tint);
+        }
+        "hud/hotbar" => plate(batch, atlas, rect, tint),
+        "hud/hotbar_selection" => {
+            let slot = [x + 1.0, y + 1.0, 22.0, 22.0];
+            rounded(batch, atlas, slot, 5.0, tinted(white(30), tint));
+            border(
+                batch,
+                atlas,
+                slot,
+                5.0,
+                tinted(hex(ACCENT_HOVER, 255), tint),
+            );
+        }
+        // The slot is the outer 22 pixels of the 29.
+        "hud/hotbar_offhand_left" => plate(batch, atlas, [x, y + 1.0, 22.0, 22.0], tint),
+        "hud/hotbar_offhand_right" => plate(batch, atlas, [x + 7.0, y + 1.0, 22.0, 22.0], tint),
+        _ => return false,
+    }
+    true
+}
+
+/// The launcher's font, and the id its provider is read under.
+pub const FONT_FILE: &str = "vision:poppins";
+pub const FONT: &[u8] = include_bytes!("vision/Poppins-Medium.ttf");
+pub const REGULAR: &[u8] = include_bytes!("vision/Poppins-Regular.ttf");
+pub const SEMIBOLD: &[u8] = include_bytes!("vision/Poppins-SemiBold.ttf");
+
+pub const ICON_FONT: &[u8] = include_bytes!("vision/icons.ttf");
+
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+/// Window pixels to a GUI pixel, which the font is rasterized for.
+static FONT_SCALE: AtomicU32 = AtomicU32::new(2);
+/// The oversampling the font is drawn at: glyphs land on window pixels one to one.
+pub(crate) fn font_scale() -> f32 {
+    FONT_SCALE.load(Ordering::Relaxed) as f32
+}
+/// The window's GUI scale; whether it changed the font's.
+pub(crate) fn set_font_scale(scale: f32) -> bool {
+    let scale = scale.clamp(1.0, 8.0) as u32;
+    FONT_SCALE.swap(scale, Ordering::Relaxed) != scale
+}
+/// Puts Vision's font in front of the game's: once at startup, before the first atlas is built.
+pub fn install_font() {
+    INSTALLED.store(true, Ordering::Relaxed);
+}
+/// Fonts drawn at a size in window pixels whatever the GUI scale: `vision:px/<weight>/<size>`.
+pub(crate) const SIZED: &str = "vision:px/";
+
+/// A cut of Vision's font, or its icons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+    Regular,
+    Medium,
+    SemiBold,
+    /// The logo's letters, which stay as they are with the game's font chosen.
+    Logo,
+    Icons,
+    /// The game's own font, whichever is chosen.
+    Pixel,
+    /// Vision's font, whichever is chosen: a regular, a medium and a semibold cut.
+    Own(u8),
+}
+
+/// The font id of `weight` at `px` window pixels to the em, for `Style::font`.
+pub fn sized_font(weight: Weight, px: u32) -> String {
+    let name = match weight {
+        Weight::Regular => "regular",
+        Weight::Medium => "medium",
+        Weight::SemiBold => "semibold",
+        Weight::Logo => "logo",
+        Weight::Icons => "icons",
+        Weight::Pixel => "pixel",
+        Weight::Own(0) => "own-regular",
+        Weight::Own(1) => "own-medium",
+        Weight::Own(_) => "logo",
+    };
+    format!("{SIZED}{name}/{px}")
+}
+
+/// The em in window pixels of a sized font that is read from the game's own: every one that
+/// follows the player's choice while that is `minecraft`, and the one that always is.
+pub(crate) fn text_size(id: &str, minecraft: bool) -> Option<f32> {
+    let (name, px) = id.strip_prefix(SIZED)?.split_once('/')?;
+    let follows = matches!(name, "regular" | "medium" | "semibold");
+    if name == "pixel" || (minecraft && follows) {
+        let px = px.parse::<u16>().ok()?;
+        return Some(f32::from(px.clamp(4, 512)));
+    }
+    None
+}
+
+/// Vision's own font files, by the name its providers give them.
+pub(crate) fn font_file(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        FONT_FILE | "vision:medium" | "vision:own-medium" => FONT,
+        "vision:regular" | "vision:own-regular" => REGULAR,
+        "vision:semibold" | "vision:logo" => SEMIBOLD,
+        "vision:icons" => ICON_FONT,
+        _ => return None,
+    })
+}
+
+/// Vision's provider for the default font. The game's own follow it, for what Poppins lacks.
+pub(crate) fn font_provider(id: &str) -> Option<serde_json::Value> {
+    if let Some((name, px)) = id.strip_prefix(SIZED).and_then(|rest| rest.split_once('/')) {
+        let px = px.parse::<u16>().ok()?.clamp(4, 512);
+        let os = font_scale();
+        return Some(serde_json::json!({
+            "type": "ttf", "file": format!("vision:{name}"), "size": f32::from(px) / os,
+            "oversample": os, "window_size": true
+        }));
+    }
+    (id == crate::font::DEFAULT && INSTALLED.load(Ordering::Relaxed)).then(|| {
+        serde_json::json!({
+            "type": "ttf", "file": FONT_FILE, "size": 9.0, "oversample": font_scale(),
+            "filter": { "uniform": false, "vision": true }
+        })
+    })
+}
+
+/// A picture at another size, each new pixel the average of the area it covers.
+pub(crate) fn resized((sw, sh, rgba): &(u32, u32, Vec<u8>), (w, h): (u32, u32)) -> Vec<u8> {
+    let cover = |i: u32, to: u32, from: u32| {
+        let step = from as f32 / to as f32;
+        let (a, b) = (i as f32 * step, (i + 1) as f32 * step);
+        (a as u32..(b.ceil() as u32).min(from))
+            .map(move |p| (p, b.min(p as f32 + 1.0) - a.max(p as f32)))
+    };
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sum, mut total) = ([0.0f32; 4], 0.0);
+            for (py, wy) in cover(y, h, *sh) {
+                for (px, wx) in cover(x, w, *sw) {
+                    let at = ((py * sw + px) * 4) as usize;
+                    let alpha = f32::from(rgba[at + 3]) * wx * wy;
+                    for c in 0..3 {
+                        sum[c] += f32::from(rgba[at + c]) * alpha;
+                    }
+                    sum[3] += alpha;
+                    total += wx * wy;
+                }
+            }
+            for c in 0..3 {
+                out.push((sum[c] / sum[3].max(f32::EPSILON)).round() as u8);
+            }
+            out.push((sum[3] / total).round() as u8);
+        }
+    }
+    out
+}
+
+/// The glyphs of the logo's mark and how strongly each shows: the eye with the sun over it, and
+/// the sun's reflection.
+pub const MARK: [(&str, f32); 2] = [("logo", 1.0), ("logo-low", 0.55)];
+/// The mark's box to the em of the letters after it. Its picture leaves [`MARK_EDGE`] of that
+/// box free on either side.
+pub const MARK_EM: f32 = 1.35;
+pub const MARK_EDGE: f32 = 0.05;
+/// The room between the mark and the letters, in their em.
+pub const MARK_GAP: f32 = 0.24;
+/// The letters after the mark.
+pub const NAME: &str = "VISION";
+/// The logo's size in GUI pixels, with the line under it.
+pub const LOGO: [f32; 2] = [98.0, 34.0];
+
+/// The character of an icon of [`icons`].
+pub fn icon(name: &str) -> Option<char> {
+    let i = icons::ICONS.binary_search_by_key(&name, |icon| icon.0).ok()?;
+    Some(icons::ICONS[i].1)
+}
+
+/// Vision's logo, the mark and the name in one colour: its left edge and the middle of its
+/// capitals at `(x, y)`, its letters `size` GUI pixels to the em. Its width.
+pub fn logo_at(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    (x, y): (f32, f32),
+    size: f32,
+    color: u32,
+) -> f32 {
+    let scale = batch.scale.max(1.0);
+    let em = (size * scale).round().max(4.0);
+    let mark = (em * MARK_EM).round();
+    let snap = |v: f32| (v * scale).round() / scale;
+    let mut line = |text: &str, weight, px: f32, x: f32, baseline: f32, color| {
+        let font = sized_font(weight, px as u32);
+        let text = crate::text::Text::literal(text)
+            .map_styles(|style| style.font = Some(font.as_str().into()));
+        // A line's baseline is seven pixels under its top.
+        batch.text_styled(atlas, &text, snap(x), snap(baseline) - 7.0, color, false);
+        text.chars().map(|(c, style)| atlas.font.advance(c, style)).sum::<f32>()
+    };
+    let (em, mark) = (em / scale, mark / scale);
+    for (name, shows) in MARK {
+        let glyph = icon(name).expect("the mark is one of the icons").to_string();
+        let ink = tinted(color, hex(0xFF_FFFF, (shows * 255.0) as u32));
+        line(&glyph, Weight::Icons, mark * scale, x - MARK_EDGE * mark, y + mark / 2.0, ink);
+    }
+    let name = (1.0 - 2.0 * MARK_EDGE) * mark + MARK_GAP * em;
+    // Poppins' capitals are 0.7 em high.
+    name + line(NAME, Weight::Logo, em * scale, x + name, y + 0.35 * em, color)
+}
+
+/// Vision's logo with its top left at `x, y`, and the line under it.
+pub fn logo(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32) {
+    logo_at(batch, atlas, (x, y + 10.0), 18.0, u32::MAX);
+    batch.text(atlas, "see the future", x, y + 26.0, muted(), false);
+}
+
+/// The buttons in the accent colour: the main action of the title and of the pause menu.
+pub fn is_primary(id: Option<&str>) -> bool {
+    matches!(id, Some("singleplayer" | "back-to-game"))
+}
+
+/// Whether `name` is one of the light grey inventory panels, or a piece drawn on them.
+fn is_panel(name: &str) -> bool {
+    [
+        "gui/container/",
+        "gui/recipe_book",
+        "gui/advancements/window",
+        "gui/sprites/container/",
+        "gui/sprites/recipe_book/",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
+}
+/// The colour of a menu background some screens draw by its texture.
+fn flat_background(name: &str) -> Option<[u8; 4]> {
+    let [r, g, b, _] = argb(PAGE);
+    Some(match name {
+        "gui/menu_background" => [r, g, b, 215],
+        "gui/inworld_menu_background" => [r, g, b, 165],
+        "gui/menu_list_background" | "gui/inworld_menu_list_background" => [0, 0, 0, 60],
+        "gui/tab_header_background" => [0, 0, 0, 70],
+        "gui/header_separator"
+        | "gui/footer_separator"
+        | "gui/inworld_header_separator"
+        | "gui/inworld_footer_separator" => [255, 255, 255, 26],
+        _ => return None,
+    })
+}
+/// Turns the game's light grey panels dark. Only the exact greys they are painted with change, so
+/// icons and coloured parts stay.
+pub fn restyle(name: &str, rgba: &mut [u8]) {
+    if let Some(flat) = flat_background(name) {
+        let rows = rgba.len() / 2;
+        for (i, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            // A separator is two pixels high: only the one against the list is drawn.
+            let drawn = match name {
+                n if n.ends_with("header_separator") => i * 4 >= rows,
+                n if n.ends_with("footer_separator") => i * 4 < rows,
+                _ => true,
+            };
+            *pixel = if drawn { flat } else { [0; 4] };
+        }
+        return;
+    }
+    if !is_panel(name) {
+        return;
+    }
+    // Drawn once under the item and once over it.
+    if name.contains("container/slot_highlight_") {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            pixel[3] = pixel[3].min(30);
+        }
+        return;
+    }
+    const EDGE: [u8; 4] = argb(0x2C3843);
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        *pixel = match *pixel {
+            [0xC6, 0xC6, 0xC6, 0xFF] => argb(ELEVATED),
+            [0x8B, 0x8B, 0x8B, 0xFF] => argb(0x0E1317),
+            [0xFF, 0xFF, 0xFF, 0xFF] | [0x55, 0x55, 0x55, 0xFF] | [0x37, 0x37, 0x37, 0xFF] => EDGE,
+            [0xCC, 0xCC, 0xCC, 0xFF] => EDGE,
+            [0x00, 0x00, 0x00, 0xFF] => argb(0x0A0E12),
+            // The tan rows of the anvil, enchanting table, loom and stonecutter: at rest,
+            // chosen or disabled, and pointed at.
+            [0xA0, 0x91, 0x72, 0xFF] => argb(COMPONENT),
+            [0xE0, 0xCA, 0x9F, 0xFF] => argb(0x3A4957),
+            [0x54, 0x4C, 0x3B, 0xFF] => argb(PAGE),
+            [0x51, 0x49, 0x3A, 0xFF] | [0x4E, 0x47, 0x37, 0xFF] => argb(0x131A20),
+            [0x6D, 0x63, 0x4D, 0xFF] | [0x6B, 0x61, 0x4C, 0xFF] | [0x33, 0x2E, 0x24, 0xFF] => EDGE,
+            [0x29, 0x25, 0x1C, 0xFF] | [0x21, 0x1D, 0x17, 0xFF] => argb(0x0E1317),
+            [0xB6, 0x88, 0xAE, 0xFF] => argb(0x2B44B8),
+            [0xFA, 0xB9, 0xEF, 0xFF] => argb(ACCENT_HOVER),
+            [0x65, 0x4C, 0x61, 0xFF] => argb(0x1C2F80),
+            other => other,
+        };
+    }
+}
+
+/// Black over the title's panorama, from 0 to 1 at the top, near the middle and at the bottom.
+pub fn title_shade(batch: &mut HudBatch, atlas: &HudAtlas, [top, middle, bottom]: [f32; 3]) {
+    let (w, h, mid) = (batch.width, batch.height, batch.height * 0.45);
+    let black = |shade: f32| hex(0x000000, (shade.clamp(0.0, 1.0) * 255.0).round() as u32);
+    for (y0, y1, a, b) in [(0.0, mid, top, middle), (mid, h, middle, bottom)] {
+        let (a, b) = (black(a), black(b));
+        batch.fill_quad_shaded(
+            atlas,
+            [[0.0, y0], [w, y0], [w, y1], [0.0, y1]],
+            [a, a, b, b],
+        );
+    }
+}
+
+/// Text in the palette's muted colour.
+pub fn muted() -> u32 {
+    hex(MUTED, 255)
+}
+/// Text in the palette's own white.
+pub fn text() -> u32 {
+    let [r, g, b, a] = argb(TEXT);
+    rgba(r, g, b, a)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hud::test_atlas;
+
+    #[test]
+    fn a_shape_is_one_quad_that_a_clip_keeps_whole() {
+        let atlas = test_atlas();
+        let mut batch = HudBatch::scratch([854, 480]);
+        rounded(&mut batch, &atlas, [10.0, 10.0, 40.0, 20.0], 6.0, u32::MAX);
+        border(&mut batch, &atlas, [10.0, 10.0, 40.0, 20.0], 6.0, u32::MAX);
+        assert_eq!(batch.vertices.len(), 12);
+        assert!(
+            batch
+                .vertices
+                .iter()
+                .all(|v| v.cit_tint != u32::MAX && v.glint_uv == [20.0, 10.0])
+        );
+        // The cut edge keeps its distance from the centre, so the corners stay where they were.
+        batch.clip_since(0, 20.0, 0.0, 400.0, 400.0);
+        assert_eq!(batch.vertices.len(), 12);
+        assert!(
+            batch
+                .vertices
+                .iter()
+                .all(|v| v.uv[0] == v.pos[0] - 30.0 && v.cit_tint != u32::MAX)
+        );
+    }
+
+    #[test]
+    fn nothing_is_drawn_without_area_or_colour() {
+        let atlas = test_atlas();
+        let mut batch = HudBatch::scratch([854, 480]);
+        rounded(&mut batch, &atlas, [10.0, 10.0, 0.0, 20.0], 6.0, u32::MAX);
+        rounded(
+            &mut batch,
+            &atlas,
+            [10.0, 10.0, 9.0, 20.0],
+            6.0,
+            0x00FF_FFFF,
+        );
+        assert!(batch.vertices.is_empty());
+    }
+
+    #[test]
+    fn only_widgets_of_visions_replace_their_sprite() {
+        let atlas = test_atlas();
+        let mut batch = HudBatch::scratch([854, 480]);
+        let rect = [0.0, 0.0, 100.0, 20.0];
+        for name in [
+            "button",
+            "slider_handle",
+            "tab_selected",
+            "checkbox_selected",
+        ]
+        .map(|name| format!("widget/{name}"))
+        .into_iter()
+        .chain(["toast/system", "hud/hotbar"].map(String::from))
+        {
+            let start = batch.vertices.len();
+            let sprite = format!("gui/sprites/{name}");
+            assert!(
+                widget(&mut batch, &atlas, &sprite, rect, u32::MAX),
+                "{name}"
+            );
+            assert!(batch.vertices.len() > start, "{name}");
+        }
+        assert!(!widget(
+            &mut batch,
+            &atlas,
+            "gui/sprites/hud/crosshair",
+            rect,
+            u32::MAX
+        ));
+        assert!(!widget(
+            &mut batch,
+            &atlas,
+            "example:gui/sprites/widget/button",
+            rect,
+            u32::MAX
+        ));
+    }
+
+    #[test]
+    fn a_tint_fades_what_a_widget_draws() {
+        let atlas = test_atlas();
+        let mut batch = HudBatch::scratch([854, 480]);
+        let half = rgba(255, 255, 255, 128);
+        widget(
+            &mut batch,
+            &atlas,
+            "gui/sprites/popup/background",
+            [0.0, 0.0, 50.0, 50.0],
+            half,
+        );
+        assert!(batch.vertices.iter().all(|v| v.color >> 24 <= 128));
+    }
+
+    #[test]
+    fn panels_turn_dark_and_other_pictures_stay() {
+        let light = [0xC6, 0xC6, 0xC6, 0xFF, 0x1F, 0x82, 0xA7, 0xFF];
+        let (mut panel, mut other) = (light, light);
+        restyle("gui/container/inventory", &mut panel);
+        restyle("block/stone", &mut other);
+        assert_eq!(panel, [0x17, 0x1F, 0x26, 0xFF, 0x1F, 0x82, 0xA7, 0xFF]);
+        assert_eq!(other, light);
+    }
+}

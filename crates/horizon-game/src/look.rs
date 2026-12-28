@@ -1,9 +1,10 @@
 //! The platform's look, given to the engine's extension point at startup (docs/layers.md): the colours,
-//! sizes and fonts of the menus vanilla doesn't have (`docs/design-system.md`). The window icon is
-//! branding, so the official executable gives it ([`crate::set_icon_png`]).
+//! sizes and fonts of the menus vanilla doesn't have (`docs/design-system.md`), and Vision's window
+//! icon ([`crate::set_icon_png`]).
 use horizon_client::menu_style::{
     Fonts, MenuStyle, Motion, OverlayColours, SettingsColours, Sizes, Surfaces,
 };
+use horizon_client::vision;
 use horizon_theme as theme;
 
 /// The switch for the menus' look: `vanilla` gives them none, so the settings pages, the HUD
@@ -16,32 +17,33 @@ pub(crate) fn give_menus() {
     if std::env::var(STYLE_VAR).is_ok_and(|v| v.eq_ignore_ascii_case("vanilla")) {
         return;
     }
-    let (blocks, dark) = (theme::BLOCKS_DARK, theme::DARK);
+    let blocks = theme::BLOCKS_DARK;
+    vision::install_font();
+    crate::set_icon_png(include_bytes!("../../../packaging/icons/vision.png"));
     horizon_client::menu_style::install(MenuStyle {
         settings: SettingsColours {
-            page: blocks.page,
-            ink: blocks.ink,
-            ink_soft: blocks.ink_soft,
-            muted: blocks.muted,
-            outline: blocks.outline,
-            accent: blocks.accent,
-            face: blocks.face,
-            // The face's hover, lighter than `face`: the settings screen's own shade.
-            face_hover: 0x6a50e6,
+            page: vision::PAGE,
+            ink: vision::TEXT,
+            ink_soft: 0xc5c9de,
+            muted: vision::MUTED,
+            outline: 0x0a0e12,
+            accent: vision::ACCENT_HOVER,
+            face: vision::ACCENT,
+            face_hover: vision::ACCENT_HOVER,
             success: blocks.success,
             warn: blocks.warn,
             danger: blocks.danger,
         },
         overlay: OverlayColours {
-            page: dark.page,
-            backdrop_muted: theme::BACKDROP_MUTED,
-            ink: dark.ink,
-            ink_soft: dark.ink_soft,
-            rule: dark.rule,
-            accent: dark.accent,
-            on_accent: dark.on_accent,
-            lit: theme::night::NIGHT.accent,
-            lit_edge: theme::night::NIGHT.accent_hi,
+            page: vision::PAGE,
+            backdrop_muted: vision::MUTED,
+            ink: vision::TEXT,
+            ink_soft: 0xc5c9de,
+            rule: vision::COMPONENT,
+            accent: vision::ACCENT_HOVER,
+            on_accent: 0xffffff,
+            lit: vision::ACCENT,
+            lit_edge: vision::ACCENT_HOVER,
         },
         sizes: Sizes {
             caption: theme::CAPTION.px,
@@ -56,10 +58,10 @@ pub(crate) fn give_menus() {
             control_large: theme::CONTROL_LARGE,
         },
         fonts: Some(Fonts {
-            regular: theme::fonts::GEIST_REGULAR,
-            medium: theme::fonts::GEIST_MEDIUM,
-            semibold: theme::fonts::GEIST_SEMIBOLD,
-            mono: theme::fonts::GEIST_MONO,
+            regular: vision::REGULAR,
+            medium: vision::FONT,
+            semibold: vision::SEMIBOLD,
+            mono: vision::REGULAR,
         }),
         surfaces: Surfaces::Flat,
         motion: Motion {

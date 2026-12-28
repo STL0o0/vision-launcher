@@ -10,6 +10,8 @@ pub const FILE: &str = "horizon-graphics.txt";
 /// the next start, it means HDR output took the game down there: HDR output is held back on
 /// that driver ([`Graphics::hdr_failed_start`]), and the mode stays as the player chose it.
 pub const HDR_MARKER: &str = "horizon-hdr-pending";
+/// Beside the settings file once [`Graphics::take_vision_defaults`] has been through it.
+const VISION_DEFAULTS_MARKER: &str = ".vision-defaults";
 /// The marker's text for a window whose HDR output starts on `driver`
 /// (`gfx::output::window_driver`).
 pub fn hdr_marker_text(driver: &str) -> String {
@@ -141,9 +143,9 @@ impl Preset {
 /// camera, bounds and occluder evidence still match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum EntityCullingMode {
-    #[default]
     Off,
     Synchronous,
+    #[default]
     Asynchronous,
 }
 impl EntityCullingMode {
@@ -180,9 +182,9 @@ impl EntityCullingMode {
 /// Particle visibility strategy, independent of Entity Culling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ParticleCullingMode {
-    #[default]
     Off,
     Synchronous,
+    #[default]
     Asynchronous,
 }
 impl ParticleCullingMode {
@@ -700,8 +702,8 @@ pub fn translucent_batching_offered() -> bool {
 /// makes it faster; a quiet world stays on one thread and starts no helper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ParallelTickMode {
-    #[default]
     Off = 0,
+    #[default]
     Auto = 1,
     On = 2,
 }
@@ -1177,10 +1179,13 @@ impl Default for Graphics {
             far_detail: FarDetail::Full,
             lod_disk_cache_mib: LOD_DISK_CACHE_DEFAULT_MIB,
             cave_culling: true,
+            // Vision: what leaves the picture as it is is on. The shared tick measures whether it
+            // helps. GPU culling stays off: Auto keeps it on some starts where the GPU is the
+            // limit, and costs a fifth of the frames there (GTX 1060, 24 chunks).
             gpu_culling: GpuCullingMode::Off,
-            entity_culling: EntityCullingMode::Off,
+            entity_culling: EntityCullingMode::Asynchronous,
             entity_culling_precheck: 64,
-            particle_culling: ParticleCullingMode::Off,
+            particle_culling: ParticleCullingMode::Asynchronous,
             leaf_culling: LeafCullingMode::Off,
             opaque_ice: false,
             greedy_meshing: false,
@@ -1207,7 +1212,7 @@ impl Default for Graphics {
             present_mode: PresentMode::Auto,
             pacing: Pacing::Efficient,
             workers: 0,
-            parallel_tick: ParallelTickMode::Off,
+            parallel_tick: ParallelTickMode::Auto,
             overlay: Overlay::Off,
             resolution_scale: 100,
             dynamic_resolution: false,
@@ -1249,6 +1254,7 @@ impl Graphics {
         let mut g: Self = fs::read_to_string(dir.join(FILE))
             .map(|t| Self::parse(&t))
             .unwrap_or_default();
+        g.take_vision_defaults(dir);
         let marker = dir.join(HDR_MARKER);
         if let Ok(text) = fs::read_to_string(&marker)
             && fs::remove_file(&marker).is_ok()
@@ -1262,6 +1268,32 @@ impl Graphics {
         }
         crate::lod::bake::set_client_limit(lod_disk_cache_limit_bytes(g.lod_disk_cache_mib));
         g
+    }
+    /// Once for a settings file from before Vision's defaults: the options that make frames faster
+    /// and change nothing in them come on. One turned off after that stays off.
+    fn take_vision_defaults(&mut self, dir: &Path) {
+        let done = dir.join(VISION_DEFAULTS_MARKER);
+        if done.exists() {
+            return;
+        }
+        if !dir.join(FILE).exists() {
+            // A new game folder starts with them: what the player turns off there is a choice.
+            let _ = fs::write(&done, "");
+            return;
+        }
+        let ours = Self::default();
+        if self.entity_culling == EntityCullingMode::Off {
+            self.entity_culling = ours.entity_culling;
+        }
+        if self.particle_culling == ParticleCullingMode::Off {
+            self.particle_culling = ours.particle_culling;
+        }
+        if self.parallel_tick == ParallelTickMode::Off {
+            self.parallel_tick = ours.parallel_tick;
+        }
+        if fs::write(&done, "").is_ok() {
+            self.save(dir);
+        }
     }
     /// Whether HDR output is held back on a window whose graphics driver is `driver`
     /// (`gfx::output::window_driver`): the last start on it ended before HDR output
@@ -1648,6 +1680,32 @@ mod tests {
 
     /// UI Brightness is saved in nits, 0 for Auto. An older file's share of Paper White reads
     /// as Auto at 100% or with Paper White on Auto, else as that share of it to the nearest step.
+    /// Vision's faster options come on once in an older settings file, and never again.
+    #[test]
+    fn vision_defaults_are_taken_once() {
+        let dir = std::env::temp_dir().join(format!("vision-defaults-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let off = "entityCulling:off\nparallelTick:off\n";
+        fs::write(dir.join(FILE), off).unwrap();
+        let load = || {
+            let mut graphics = Graphics::parse(&fs::read_to_string(dir.join(FILE)).unwrap());
+            graphics.take_vision_defaults(&dir);
+            graphics
+        };
+        assert_eq!(load().entity_culling, EntityCullingMode::Asynchronous);
+        assert_eq!(load().entity_culling, EntityCullingMode::Asynchronous, "it was saved");
+        fs::write(dir.join(FILE), off).unwrap();
+        assert_eq!(load().entity_culling, EntityCullingMode::Off, "the player's choice now");
+
+        // A new game folder: turned off before the second start, it stays off.
+        fs::remove_file(dir.join(FILE)).unwrap();
+        fs::remove_file(dir.join(VISION_DEFAULTS_MARKER)).unwrap();
+        Graphics::default().take_vision_defaults(&dir);
+        fs::write(dir.join(FILE), off).unwrap();
+        assert_eq!(load().entity_culling, EntityCullingMode::Off);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn ui_brightness_round_trips_in_nits_and_reads_older_shares() {
         for (file, nits) in [

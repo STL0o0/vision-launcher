@@ -41,7 +41,7 @@ fn refusal_text(why: Refusal) -> String {
 fn not_horizon_text() -> String {
     horizon_client::lang::get_or(
         "horizon.perf.not_horizon",
-        "this server isn't running Horizon",
+        "this server isn't running Vision",
     )
 }
 
@@ -448,7 +448,7 @@ impl Game<'_> {
             let error = if lost {
                 "the connection to the server ended".to_owned()
             } else {
-                "the server did not answer; it may not run a Horizon with server profiles"
+                "the server did not answer; it may not run a Vision with server profiles"
                     .to_owned()
             };
             let _ = waiting.send(reply_text(&Failed { error }));

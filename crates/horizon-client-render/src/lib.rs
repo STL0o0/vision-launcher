@@ -173,6 +173,7 @@ pub mod title_edition;
 pub mod touch;
 pub mod trims;
 pub mod ui;
+pub mod vision;
 pub mod vault;
 pub mod weather;
 pub mod widgets;

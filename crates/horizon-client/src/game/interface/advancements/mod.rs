@@ -675,7 +675,10 @@ pub(super) fn item_view(
     defaults: &std::collections::HashMap<String, horizon_core::nbt::Compound>,
 ) -> ItemView {
     let prototype = defaults.get(&*s.item);
-    ItemView::of(s, prototype.map(|c| horizon_core::nbt::Tag::Compound(c.clone())))
+    ItemView::of(
+        s,
+        prototype.map(|c| horizon_core::nbt::Tag::Compound(c.clone())),
+    )
 }
 /// An item in a numbered slot, with the stack's custom data so
 /// `ItemPredicate`'s `custom_data` tests as it does on mob equipment.
@@ -749,7 +752,10 @@ fn worn_views(
 ) -> [Option<ItemView>; 7] {
     let mut views: [Option<ItemView>; 7] = Default::default();
     let worn = armor.iter().map(Option::as_ref);
-    for (view, stack) in views.iter_mut().zip([held, offhand].into_iter().chain(worn)) {
+    for (view, stack) in views
+        .iter_mut()
+        .zip([held, offhand].into_iter().chain(worn))
+    {
         let stack = stack.map_or_else(empty_item_view, |s| item_view(s, defaults));
         *view = Some(stack);
     }
@@ -3397,8 +3403,7 @@ impl Game<'_> {
                 tool: None,
                 block_pos: None,
             };
-            adv::conditions(&c["player"], &pctx, w)
-                && adv::recipe_crafted(c, &recipe, &used, w)
+            adv::conditions(&c["player"], &pctx, w) && adv::recipe_crafted(c, &recipe, &used, w)
         });
     }
     /// `LootTableTrigger`: a container's loot table unpacked for this player
@@ -3545,12 +3550,35 @@ impl Game<'_> {
             .is_recipe()
             .then(|| &t.recipes[t.displayed_recipe(fully_for, multiplier)]);
         if let Some((station, item)) = recipe {
-            // RecipeToast: black description under a purple title, the
+            // RecipeToast: a muted description under the title, the
             // station at 0.6 scale in the corner over the cycling result.
             let atlas = &self.gui.atlas;
-            batch.sprite(atlas, "gui/sprites/toast/recipe", x, y);
-            batch.text_styled(atlas, title, x + 30.0, y + 7.0, 0xFF50_0050, false);
-            batch.text_styled(atlas, description, x + 30.0, y + 18.0, 0xFF00_0000, false);
+            horizon_client::ui::blit_sprite(
+                batch,
+                atlas,
+                "gui/sprites/toast/recipe",
+                x,
+                y,
+                160.0,
+                32.0,
+                u32::MAX,
+            );
+            batch.text_styled(
+                atlas,
+                title,
+                x + 30.0,
+                y + 7.0,
+                horizon_client::vision::text(),
+                false,
+            );
+            batch.text_styled(
+                atlas,
+                description,
+                x + 30.0,
+                y + 18.0,
+                horizon_client::vision::muted(),
+                false,
+            );
             let start = batch.vertices.len();
             self.draw_item_model(batch, &ItemStack::new(station, 1), x + 3.0, y + 3.0);
             batch.scale_since(start, x, y, 0.6, 0.6);
@@ -3558,7 +3586,16 @@ impl Game<'_> {
             return;
         }
         let atlas = &self.gui.atlas;
-        batch.sprite(atlas, "gui/sprites/toast/advancement", x, y);
+        horizon_client::ui::blit_sprite(
+            batch,
+            atlas,
+            "gui/sprites/toast/advancement",
+            x,
+            y,
+            160.0,
+            32.0,
+            u32::MAX,
+        );
         let (_, color) = toast_label(frame);
         // AdvancementToast.extractRenderState: a title of one line sits under
         // the frame's label; a longer one is wrapped at 125, the label fading
@@ -4323,7 +4360,8 @@ mod tests {
         use super::super::minecarts::{CartKind, Minecart};
         super::super::native_entity_refs::tests::with_game(|game| {
             let at = Vec3::new(0.5, 64.0, 5.5);
-            game.carts.push(Minecart::new(32440, CartKind::Rideable, at));
+            game.carts
+                .push(Minecart::new(32440, CartKind::Rideable, at));
             game.player = Some(horizon_client::motion::PlayerMotion::new(game.motion, at).unwrap());
             let rides = |game: &Game<'_>, kind: &str| {
                 let player = game.player_entity_looking(true, true);

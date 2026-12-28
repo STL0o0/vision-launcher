@@ -243,7 +243,7 @@ impl Game<'_> {
                                 ox + bx + 1.0,
                                 oy + by + 1.0,
                             );
-                            let c = ((-9937334i32) & 16711422) >> 1;
+                            let c = (0x0093_98A8 & 16711422) >> 1;
                             let msg_color = argb(c | 0xFF00_0000u32 as i32);
                             self.galactic_deferred(
                                 batch,
@@ -276,7 +276,7 @@ impl Game<'_> {
                                 ox + bx + 1.0,
                                 oy + by + 1.0,
                             );
-                            let msg_color = if hover { -128 } else { -9937334 };
+                            let msg_color = if hover { -128 } else { 0xFF93_98A8_u32 as i32 };
                             self.galactic_deferred(
                                 batch,
                                 &message,

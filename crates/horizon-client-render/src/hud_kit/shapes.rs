@@ -114,6 +114,54 @@ impl HudBatch {
         }
     }
 
+    /// A four-cornered piece (GUI px corners in order round it), each corner its own colour.
+    pub(crate) fn fill_quad_shaded(
+        &mut self,
+        atlas: &HudAtlas,
+        corners: [[f32; 2]; 4],
+        colors: [u32; 4],
+    ) {
+        self.quad_shaded(white(atlas), corners, colors);
+    }
+
+    /// A rounded rectangle as one quad, its edge worked out by `hud.wgsl`'s `shape`: filled when
+    /// `line` is 0, else a border `line` GUI px wide inside it. `uv` is the offset from the centre
+    /// and `glint_uv` the half size, so a pose or a clip keeps the corners; `cit_tint`, which only
+    /// CIT glints use otherwise, carries the radius and the line in 1/256 GUI px.
+    pub(crate) fn rounded_shape(
+        &mut self,
+        [x, y, w, h]: [f32; 4],
+        radius: f32,
+        line: f32,
+        color: u32,
+    ) {
+        if color >> 24 == 0 || !(w > 0.0 && h > 0.0) {
+            return;
+        }
+        let half = [w / 2.0, h / 2.0];
+        let fixed = |v: f32| (v * 256.0).round().clamp(0.0, 65534.0) as u32;
+        let packed = fixed(radius) | fixed(line) << 16;
+        for [sx, sy] in [
+            [-1.0, -1.0],
+            [1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
+        ] {
+            let offset = [sx * half[0], sy * half[1]];
+            self.vertices.push(HudVertex {
+                pos: [x + half[0] + offset[0], y + half[1] + offset[1]],
+                uv: offset,
+                color,
+                depth: 0.0,
+                glint_uv: half,
+                cit_tint: packed,
+                text: 0,
+            });
+        }
+    }
+
     /// A triangle with a colour per corner (GUI px corners, packed RGBA colours, any winding).
     pub fn fill_triangle_shaded(
         &mut self,

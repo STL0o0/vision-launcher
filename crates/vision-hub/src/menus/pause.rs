@@ -1,0 +1,274 @@
+//! The pause screen: the player, where they are, and what the game's own pause menu offers.
+use super::{
+    Ask, Facts, Kind, Menus, Row,
+    kit::{GAP, LOGO, MARGIN, NAV, PANEL, Turn},
+    lasted,
+};
+use crate::{
+    canvas::{Align, LABEL, Rect, SMALL},
+    prefs::{PauseStyle, Prefs},
+    ui::{Request, Ui, id},
+};
+
+const COLUMN: f32 = 400.0;
+const ROW: f32 = 44.0;
+/// The compact menu's buttons.
+const GRID: f32 = 408.0;
+const BLOCK: f32 = 40.0;
+const APART: f32 = 8.0;
+
+#[derive(Default)]
+pub(crate) struct Pause {
+    turn: Turn,
+}
+
+impl Menus {
+    pub(super) fn draw_pause(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs, shown: f32) {
+        if ui.take_key("key.keyboard.escape", 0) {
+            ui.mem.requests.push(Request::Menu(Ask::Row(0)));
+        }
+        let all @ [_, _, w, h] = ui.bounds;
+        let compact = prefs.pause_style == PauseStyle::Compact;
+        if prefs.pause_style == PauseStyle::Spotlight {
+            // The world is the picture: only the side with the menu is dark.
+            let ink = 0xFF0B_0F13;
+            let dark = crate::theme::fade(ink, 0.85 * shown);
+            ui.c.sweep(
+                [w * 0.45, 0.0, w * 0.55, h],
+                crate::theme::fade(ink, 0.0),
+                dark,
+            );
+        } else {
+            ui.c.blur(all, 0.0, 14.0 * shown);
+            ui.c.rect(all, 0.0, crate::theme::fade(0xFF0B_0F13, 0.45 * shown));
+        }
+        ui.faded(shown, |ui| {
+            self.pause_nav(ui, facts);
+            let side = 340.0f32.min(w * 0.3);
+            if compact {
+                self.compact(ui, facts);
+            } else {
+                if prefs.pause_style == PauseStyle::Full {
+                    let block = h * 0.27;
+                    let feet = (w * 0.38, h * 0.82);
+                    let body = [
+                        feet.0 - block * 0.45,
+                        feet.1 - block * 1.9,
+                        block * 0.9,
+                        block * 1.95,
+                    ];
+                    let lift = self.pause.turn.drag(ui, body);
+                    ui.player(feet, block, &self.pause.turn, lift);
+                }
+                // It slides in from the side it is on.
+                self.column(ui, facts, (1.0 - shown) * 28.0);
+            }
+            // Beside the compact menu only where that leaves room for them.
+            if !compact || (w - GRID) / 2.0 - side > 2.0 * MARGIN + PANEL {
+                let room = [MARGIN, NAV + GAP, side, h - NAV - GAP - MARGIN];
+                self.draw_cards(ui, facts, prefs, room, false, false);
+            }
+        });
+    }
+
+    fn pause_nav(&mut self, ui: &mut Ui, _facts: &Facts) {
+        ui.c.logo((MARGIN, NAV / 2.0), LOGO, 0xFFFF_FFFF);
+        match ui.nav(&[("Game", ""), ("Mods", ""), ("Edit HUD", "")], 0) {
+            Some(1) => ui.mem.requests.push(Request::OpenMenu),
+            Some(2) => ui.mem.requests.push(Request::EditHud),
+            _ => {}
+        }
+        let mut right = ui.bounds[2] - MARGIN + 6.0;
+        ui.who(&mut right, 180.0);
+        if ui.nav_icon(&mut right, "refresh", "Take the tour") {
+            self.guide.start("pause");
+        }
+    }
+
+    /// Where the player is: what kind of place, its name, and for how long.
+    fn place(ui: &mut Ui, facts: &Facts, (x, y): (f32, f32), room: f32) {
+        let place = facts.place;
+        ui.eyebrow(&place.kind, (x, y));
+        ui.hero_name(&place.name, (x, y + 24.0), room);
+        let mut words = place.detail.clone();
+        if place.since >= 60 {
+            if !words.is_empty() {
+                words.push_str("  ·  ");
+            }
+            words += &format!("Playing for {}", lasted(place.since));
+        }
+        ui.text_in(&words, (x, y + 47.0), room, SMALL, 0xFFC6_CCDA);
+    }
+
+    fn column(&mut self, ui: &mut Ui, facts: &Facts, slide: f32) {
+        let [_, _, w, h] = ui.bounds;
+        let column = COLUMN.min(w - 2.0 * MARGIN);
+        let (quit, rows): (Vec<&Row>, Vec<&Row>) =
+            facts.rows.iter().partition(|r| r.kind == Kind::Quit);
+        let foot = if quit.is_empty() {
+            14.0
+        } else {
+            26.0 + quit.len() as f32 * ROW
+        };
+        let list = rows.len() as f32 * ROW;
+        let most = h - NAV - GAP - MARGIN;
+        let high = (100.0 + list + foot).min(most);
+        let top = NAV + GAP + (most - high) / 2.0;
+        let panel = [w - MARGIN - column + slide, top, column, high];
+        ui.glass(panel, PANEL);
+        ui.mark("rows", panel);
+        let x = panel[0];
+        Self::place(ui, facts, (x + 24.0, top + 26.0), column - 48.0);
+        let at = [x + 12.0, top + 92.0, column - 24.0, high - 92.0 - foot];
+        ui.scroll(id("pause rows"), at, |ui, y| {
+            for (i, row) in rows.iter().enumerate() {
+                let rect = [at[0], y + i as f32 * ROW, at[2], ROW - 2.0];
+                Self::press(ui, row, rect, false);
+            }
+            y + list
+        });
+        if quit.is_empty() {
+            return;
+        }
+        let line = top + high - foot + 6.0;
+        ui.c.rect([x + 24.0, line, column - 48.0, 1.0], 0.0, 0x14FF_FFFF);
+        for (i, row) in quit.iter().enumerate() {
+            let rect = [at[0], line + 8.0 + i as f32 * ROW, at[2], ROW - 2.0];
+            Self::press(ui, row, rect, true);
+        }
+    }
+
+    fn press(ui: &mut Ui, row: &Row, rect: Rect, danger: bool) {
+        if !ui.seen(rect) {
+            return;
+        }
+        if ui.row(
+            id(("pause", row.id)),
+            rect,
+            row.icon,
+            &row.label,
+            danger,
+            row.on,
+        ) {
+            ui.mem.requests.push(Request::Menu(Ask::Row(row.id)));
+        }
+        if !row.tip.is_empty() {
+            ui.tip(rect, &row.tip);
+        }
+    }
+
+    fn compact(&mut self, ui: &mut Ui, facts: &Facts) {
+        let [_, _, w, h] = ui.bounds;
+        let places = grid(facts.rows);
+        let lines = places.iter().map(|p| p.1).max().map_or(0, |l| l + 1);
+        let list = lines as f32 * (BLOCK + APART) - APART;
+        let most = h - NAV - GAP - MARGIN;
+        let high = (100.0 + list + 20.0).min(most);
+        let panel = [
+            (w - GRID) / 2.0 - 20.0,
+            NAV + GAP + (most - high) / 2.0,
+            GRID + 40.0,
+            high,
+        ];
+        ui.glass(panel, PANEL);
+        ui.mark("rows", panel);
+        let (x, top) = (panel[0] + 20.0, panel[1]);
+        Self::place(ui, facts, (x, top + 24.0), GRID);
+        let at = [x, top + 92.0, GRID, high - 92.0 - 12.0];
+        let half = (GRID - APART) / 2.0;
+        ui.scroll(id("pause grid"), at, |ui, y| {
+            for (row, line, cell) in &places {
+                let row = &facts.rows[*row];
+                let (left, wide) = match cell {
+                    None => (x, GRID),
+                    Some(right) => (x + f32::from(u8::from(*right)) * (half + APART), half),
+                };
+                let rect = [left, y + *line as f32 * (BLOCK + APART), wide, BLOCK];
+                if !ui.seen(rect) {
+                    continue;
+                }
+                let danger = row.kind == Kind::Quit;
+                if ui.block(id(("block", row.id)), rect, &row.label, danger, row.on) {
+                    ui.mem.requests.push(Request::Menu(Ask::Row(row.id)));
+                }
+                if !row.tip.is_empty() {
+                    ui.tip(rect, &row.tip);
+                }
+            }
+            y + list
+        });
+        let hint = (w / 2.0, panel[1] + high + 20.0);
+        if hint.1 < h - 16.0 {
+            ui.text(
+                "Escape to go back to the game",
+                hint,
+                LABEL,
+                Align::Centre,
+                0x99FF_FFFF,
+            );
+        }
+    }
+}
+
+/// Each row's line in the compact menu, and which half of it: `None` is the whole line.
+fn grid(rows: &[Row]) -> Vec<(usize, usize, Option<bool>)> {
+    let mut out = Vec::new();
+    let (mut line, mut half) = (0, false);
+    let small = rows
+        .iter()
+        .filter(|r| matches!(r.kind, Kind::Plain | Kind::More))
+        .count();
+    let mut seen = 0;
+    for (i, row) in rows.iter().enumerate() {
+        if matches!(row.kind, Kind::Plain | Kind::More) {
+            seen += 1;
+            // The last of an odd number has the line for itself.
+            if seen == small && !half {
+                out.push((i, line, None));
+                line += 1;
+                continue;
+            }
+            out.push((i, line, Some(half)));
+            line += usize::from(half);
+            half = !half;
+        } else {
+            line += usize::from(std::mem::take(&mut half));
+            out.push((i, line, None));
+            line += 1;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(kinds: &[Kind]) -> Vec<Row> {
+        let row = |(i, kind): (usize, &Kind)| Row {
+            id: i as u8,
+            label: format!("Row {i}"),
+            icon: "cog",
+            on: true,
+            tip: String::new(),
+            kind: *kind,
+        };
+        kinds.iter().enumerate().map(row).collect()
+    }
+
+    #[test]
+    fn the_grid_has_no_holes() {
+        use Kind::{Plain, Quit, Resume};
+        let places = grid(&rows(&[Resume, Plain, Plain, Plain, Quit]));
+        let want = [
+            (0, 0, None),
+            (1, 1, Some(false)),
+            (2, 1, Some(true)),
+            (3, 2, None),
+            (4, 3, None),
+        ];
+        assert_eq!(places, want);
+        let places = grid(&rows(&[Resume, Plain, Plain, Quit]));
+        assert_eq!(places.last(), Some(&(3, 2, None)));
+    }
+}

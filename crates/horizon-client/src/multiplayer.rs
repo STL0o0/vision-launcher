@@ -400,6 +400,36 @@ fn favicon_bytes(json: &serde_json::Value) -> Option<Vec<u8>> {
         .replace('\n', "");
     crate::skins::base64_decode(&base64)
 }
+/// The first few saved servers, for a menu that isn't their list.
+pub struct Saved {
+    pub servers: Vec<ServerEntry>,
+    pings: Pings,
+    icons: Icons,
+}
+
+impl Saved {
+    /// Reads them and asks each how it is.
+    pub fn ask(saves: &Path, most: usize) -> Self {
+        let file = servers_file(saves);
+        let mut servers = servers::load(&file);
+        servers.truncate(most);
+        let (pings, icons) = (Pings::default(), Icons::default());
+        ping_all(&servers, &pings, &icons, &file);
+        Self {
+            servers,
+            pings,
+            icons,
+        }
+    }
+
+    /// How the server at `address` is, and its 64 by 64 icon.
+    pub fn about(&self, address: &str) -> (Ping, Option<Arc<Vec<u8>>>) {
+        let ping = self.pings.lock().unwrap().get(address).cloned();
+        let icon = self.icons.lock().unwrap().get(address).cloned();
+        (ping.unwrap_or(Ping::Pinging), icon)
+    }
+}
+
 fn ping_all(servers: &[ServerEntry], pings: &Pings, icons: &Icons, file: &Path) {
     for s in servers {
         let address = s.ip.clone();
@@ -1448,15 +1478,7 @@ impl Screen {
                     // extractSelection: a white outline round black (the list
                     // has focus once a row is clicked).
                     if index.is_some() && *selected == index {
-                        batch.fill(atlas, left, y, ROW_WIDTH, ROW_HEIGHT, u32::MAX);
-                        batch.fill(
-                            atlas,
-                            left + 1.0,
-                            y + 1.0,
-                            ROW_WIDTH - 2.0,
-                            ROW_HEIGHT - 2.0,
-                            rgba(0, 0, 0, 255),
-                        );
+                        crate::vision::selection(batch, atlas, [left, y, ROW_WIDTH, ROW_HEIGHT], true);
                     }
                     // Entry content: 2 pixels in from the row.
                     let (cx, cy) = (left + 2.0, y + 2.0);

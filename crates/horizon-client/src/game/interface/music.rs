@@ -47,6 +47,10 @@ impl Game<'_> {
             self.native_music_layers(&mut layers);
             self.music_layers.tick(&layers, &mut self.audio);
         }
+        if self.title.is_some() && self.win.is_none() && !super::vision_menus::title_music() {
+            music = None;
+            self.music.stop_playing(None, &mut self.audio);
+        }
         // Options.musicFrequency's listener: MusicManager.setMinutesBetweenSongs.
         let frequency = MusicFrequency::parse(&self.settings.file.name("musicFrequency"));
         if frequency != self.music.frequency {

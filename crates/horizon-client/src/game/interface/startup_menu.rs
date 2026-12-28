@@ -12,19 +12,19 @@ use winit::{event::KeyEvent, keyboard::ModifiersState};
 
 #[derive(Default)]
 pub(super) struct StartupMenu {
-    title: Option<Title>,
-    options: OptionsUi,
-    options_open: bool,
+    pub(super) title: Option<Title>,
+    pub(super) options: OptionsUi,
+    pub(super) options_open: bool,
     /// The credits from Credits & Attribution, and their last frame.
-    win: Option<(horizon_client::win_screen::WinScreen, Instant)>,
+    pub(super) win: Option<(horizon_client::win_screen::WinScreen, Instant)>,
     root: PathBuf,
     /// The merged pack source once the loader publishes it: the language list
     /// and load read it (as the in-game screen reads its pack), falling back
     /// to the prepared root alone before it arrives.
     source: Option<horizon_assets::resource_source::ResourceSource>,
-    cursor: GuiPointer,
+    pub(super) cursor: GuiPointer,
     pointer: (f64, f64),
-    modifiers: ModifiersState,
+    pub(super) modifiers: ModifiersState,
     physical_keys: HashSet<KeyCode>,
     dragging: bool,
     clipboard: SystemClipboard,
@@ -76,6 +76,18 @@ fn quick_play_server(saves: &std::path::Path, address: &str, name: String) -> Pe
 }
 
 impl StartupMenu {
+    /// Whether only the title is up and no field has the keyboard, so that a key may open
+    /// Vision's menu over it.
+    pub(super) fn is_idle_title(&mut self) -> bool {
+        !self.options_open
+            && self.win.is_none()
+            && self.pending.is_none()
+            && self
+                .title
+                .as_mut()
+                .is_some_and(|t| !t.has_caret_field() && t.focused_field().is_none())
+    }
+
     /// Forgets the keys held down, for a window that takes over from another.
     pub fn release_keys(&mut self) {
         self.physical_keys.clear();
@@ -282,6 +294,11 @@ impl StartupMenu {
         self.key_origin = None;
         self.key_nudge = None;
         self.key_slider_edit = false;
+    }
+
+    /// Whether the title has finished opening out of the boot screen (true while there is no title yet).
+    pub(in crate::game) fn title_settled(&self) -> bool {
+        self.title.as_ref().is_none_or(Title::settled)
     }
 
     /// The tab bar gets its shortcuts before generic focus navigation.
@@ -606,6 +623,8 @@ impl Loading {
         if let Some(gui) = &mut self.gui {
             gui.atlas.font.uniform = self.settings.force_unicode;
             gui.atlas.font.japanese = self.settings.japanese_glyphs;
+            let minecraft = self.settings.extras.minecraft_font;
+            gui.atlas.font.set_minecraft(minecraft);
         }
         if let Some(window) = self.window.clone() {
             let monitor = window
@@ -940,7 +959,7 @@ impl Loading {
         }
     }
 
-    fn menu_action(&mut self, event_loop: &dyn EventLoopCtl, action: Action) {
+    pub(super) fn menu_action(&mut self, event_loop: &dyn EventLoopCtl, action: Action) {
         match action {
             Action::Quit => event_loop.exit(),
             Action::Options => self.open_menu_options(Page::Main),
@@ -1218,6 +1237,9 @@ impl Loading {
         event_loop: &dyn EventLoopCtl,
         event: WindowEvent,
     ) -> Result<()> {
+        if self.vision_event(&event) {
+            return Ok(());
+        }
         if let WindowEvent::KeyboardInput { event, .. } = &event
             && let PhysicalKey::Code(key) = event.physical_key
         {
@@ -1309,6 +1331,10 @@ impl Loading {
                 }
             }
             _ if self.gui.is_none() || self.menu.pending.is_some() => {}
+            WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::KeyboardInput { .. }
+                if self.boot_holds() => {}
             WindowEvent::KeyboardInput { event, .. } if self.menu.win.is_some() => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     let pressed = event.state == ElementState::Pressed;
@@ -1476,12 +1502,19 @@ impl Loading {
         Ok(())
     }
 
+    /// The menu is ready, but the letters of the wordmark it opens out of aren't yet.
+    fn boot_holds(&self) -> bool {
+        self.booted && self.menu.pending.is_none() && horizon_client::ui_theme::boot_holds()
+    }
+
     pub(super) fn draw_menu(&mut self, batch: &mut HudBatch) {
-        let Some(gui) = &self.gui else {
+        let Some(gui) = self.gui.as_ref().filter(|_| !self.boot_holds()) else {
             // The pack's screens do not exist yet: the boot screen's animated
             // wordmark holds the window while they load.
+            self.booted = true;
+            let atlas = self.gui.as_ref().map_or(&self.boot, |gui| &gui.atlas);
             horizon_client::ui_theme::draw_boot(
-                &self.boot,
+                atlas,
                 batch,
                 self.boot_volume(),
                 &self.vanilla_root,
@@ -1489,13 +1522,15 @@ impl Loading {
             );
             if cfg!(feature = "horizon-extras") {
                 horizon_client::ui_theme::draw_boot_log(
-                    &self.boot,
+                    atlas,
                     batch,
                     &horizon_client::logging::recent_lines(),
+                    1.0,
                 );
             }
             return;
         };
+        let booted = std::mem::take(&mut self.booted);
         // Players can also take over after a mouse tab switch, before another key.
         if !self.menu.options_open
             && self.menu.win.is_none()
@@ -1574,6 +1609,9 @@ impl Loading {
                 .options
                 .draw_overlays(batch, &gui.atlas, self.menu.cursor.pixel());
         } else if let Some(title) = &mut self.menu.title {
+            if booted && matches!(title.mode, horizon_client::title::Mode::Main) {
+                title.opening = Some(Instant::now());
+            }
             title.mods = self.settings.mods.installed.len();
             title.poll_backup();
             if std::mem::take(&mut title.onboarding_finished) {
@@ -1591,7 +1629,7 @@ impl Loading {
                 Some(Ok(loaded)) => Some(&*loaded.pack.item_renderer),
                 _ => None,
             };
-            title.set_title_banner_mode(self.settings.extras.title_banner_mode);
+            gui.atlas.font.begin_frame(batch.scale);
             title.draw_with_items(
                 &gui.atlas,
                 items,
@@ -1602,6 +1640,16 @@ impl Loading {
                 &mut |_, _| {},
                 None, // A ClientHost is not available until the game takes over.
             );
+            if cfg!(feature = "horizon-extras")
+                && let Some(opening) = title.opening
+            {
+                horizon_client::ui_theme::draw_boot_log(
+                    &gui.atlas,
+                    batch,
+                    &horizon_client::logging::recent_lines(),
+                    horizon_client::ui_theme::menu::Morph::new(Some(opening)).console(),
+                );
+            }
         }
         if let Some(focus) = self.menu.key_focus
             && self.menu.pending.is_none()
@@ -2000,6 +2048,7 @@ mod tests {
             shown: false,
             ui_at: None,
             title_drawn: false,
+            booted: false,
             menu: StartupMenu::default(),
             device_recoveries: 0,
             error: None,

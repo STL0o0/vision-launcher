@@ -133,6 +133,9 @@ impl Game<'_> {
         })? {
             return Ok(());
         }
+        if !lan && !realm {
+            super::super::vision_menus::went_to_server(address);
+        }
         self.join_world_rest()?;
         self.client_logging_out();
         if let Err(error) = self.join_server(address, name, None, cookies, lan, realm, server_name)

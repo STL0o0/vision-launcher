@@ -38,6 +38,13 @@ pub(crate) struct Columns {
     pub(crate) bottom: f32,
     /// The lines the strip has for a description (`with_note_lines`).
     note_lines: usize,
+    /// The whole window, and how wide its side is with the page list; vanilla's surfaces have none.
+    pub(crate) window: Option<([f32; 4], f32)>,
+    /// The page list's width, and what its foot keeps clear under it.
+    pub(crate) side_w: f32,
+    foot: f32,
+    /// Vision's logo stands over the search field, with this much more room over it.
+    logo: f32,
 }
 /// Between rows side by side on one line.
 const SLOT_GAP: f32 = 4.0;
@@ -60,8 +67,47 @@ const MIN_LIST_H: f32 = 60.0;
 const PAGE_STEP: f32 = 18.0;
 /// Between the foot's buttons, over and beside one another, and over them.
 const FOOT_GAP: f32 = 4.0;
+/// The page list and the settings of a screen this large, as x, y, width and height, for the
+/// tour that points at them.
+pub fn tour_marks(w: f32, h: f32) -> [[f32; 4]; 2] {
+    let c = Columns::of(w, h);
+    let [_, y, _, height] = c.plate;
+    [[c.side_x, y, c.side_w, height], c.plate]
+}
 impl Columns {
     pub(crate) fn of(w: f32, h: f32) -> Self {
+        if style::vanilla_surfaces() {
+            return Self::bare(w, h);
+        }
+        // One window for the pages, the open one and the strip, centred.
+        let wide = w >= 540.0;
+        let (margin, pad) = if wide { (14.0, 10.0) } else { (4.0, 6.0) };
+        let ww = (w - 2.0 * margin).min(700.0).floor();
+        let wh = (h - 2.0 * margin).min(440.0).floor();
+        let [wx, wy] = [((w - ww) / 2.0).floor(), ((h - wh) / 2.0).floor()];
+        let side_w = if wide { 126.0 } else { 104.0 };
+        let band = side_w + 2.0 * pad;
+        let (px, pw) = (wx + band, ww - band);
+        let dock = [px, wy + wh - style::DOCK_H, pw, style::DOCK_H];
+        let logo = if wide && wh >= 280.0 { 18.0 } else { 0.0 };
+        Self {
+            side_x: wx + pad,
+            side_y: wy + pad,
+            plate: [px, wy, pw, wh - style::DOCK_H],
+            dock,
+            list_x: px + pad,
+            list_w: pw - 2.0 * pad - style::SCROLLER_W - 2.0,
+            top: wy + 34.0,
+            bottom: dock[1] - 4.0,
+            note_lines: NOTE_LINES,
+            window: Some(([wx, wy, ww, wh], band)),
+            side_w,
+            foot: pad,
+            logo,
+        }
+    }
+    /// The parts apart, on vanilla's surfaces.
+    fn bare(w: f32, h: f32) -> Self {
         let side_w = style::CONTROL_W;
         let gap = if w >= 560.0 { 16.0 } else { 8.0 };
         let pw = (w - 16.0 - side_w - gap).min(432.0).floor();
@@ -82,6 +128,10 @@ impl Columns {
             top: side_y + 30.0,
             bottom: plate[1] + plate[3] - 6.0,
             note_lines: NOTE_LINES,
+            window: None,
+            side_w,
+            foot: 0.0,
+            logo: 0.0,
         }
     }
     /// The strip grown up over the plate for `wanted` lines of description, as far as the list
@@ -101,8 +151,8 @@ impl Columns {
     pub(crate) fn search(&self) -> [f32; 4] {
         [
             self.side_x,
-            self.side_y + 26.0,
-            style::CONTROL_W,
+            self.side_y + 26.0 + self.logo,
+            self.side_w,
             style::SEARCH_H,
         ]
     }
@@ -116,15 +166,15 @@ impl Columns {
         self.bottom - self.top >= 40.0
     }
     pub(crate) fn bar_x(&self) -> f32 {
-        self.plate[0] + self.plate[2] - 8.0 - style::SCROLLER_W
+        self.plate[0] + self.plate[2] - 8.0 - style::SCROLLER_W + if self.window.is_some() { 2.0 } else { 0.0 }
     }
     /// The `i`th place in the page list, under the search field: a page, or a line naming the
     /// pages under it.
     pub(crate) fn page(&self, i: usize) -> [f32; 4] {
         [
             self.side_x,
-            self.side_y + 56.0 + i as f32 * PAGE_STEP,
-            style::CONTROL_W,
+            self.side_y + if self.window.is_some() { 50.0 } else { 56.0 } + self.logo + i as f32 * PAGE_STEP,
+            self.side_w,
             16.0,
         ]
     }
@@ -136,13 +186,13 @@ impl Columns {
     }
     /// Done (`0`), and Undo over it (`1`): under the page list, level with the strip.
     pub(crate) fn button(&self, i: usize) -> [f32; 4] {
-        let foot = self.dock[1] + self.dock[3] - style::BUTTON_H;
+        let foot = self.dock[1] + self.dock[3] - self.foot - style::BUTTON_H;
         let y = if i == 0 {
             foot
         } else {
             foot - FOOT_GAP - style::BUTTON_H
         };
-        [self.side_x, y, style::CONTROL_W, style::BUTTON_H]
+        [self.side_x, y, self.side_w, style::BUTTON_H]
     }
     /// A row's control column: its button, tick box or slider.
     pub(crate) fn track(&self) -> (f32, f32) {
@@ -155,7 +205,7 @@ impl Columns {
         if style::vanilla_surfaces() {
             return self.track();
         }
-        let width = (self.list_w * 0.2).floor().clamp(48.0, 84.0);
+        let width = (self.list_w * 0.32).floor().clamp(48.0, 150.0);
         let (x, w) = self.track();
         let value = style::SLIDER_VALUE_W + style::SLIDER_VALUE_GAP;
         (x + w - value - width, width)
@@ -279,12 +329,29 @@ pub(crate) fn backdrop(batch: &mut HudBatch, atlas: &HudAtlas, in_world: bool) {
     style::veil_over(batch, atlas, [0.0, 0.0, w, h], in_world);
 }
 
-/// The mark and the screen's name over the search field.
+/// The settings' window over the veiled backdrop, for a screen laid out in one (`Columns::window`).
+pub(crate) fn window(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns) {
+    if let Some((rect, side)) = cols.window {
+        crate::vision::window(batch, atlas, rect, side, cols.dock[1]);
+        batch.flat_text = true;
+    }
+}
+
+/// Vision's logo or name over the search field, and the screen's name: at the right of the
+/// plate's heading under the logo.
 pub(crate) fn mark(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, title: &str) {
     let (x, y) = (cols.side_x, cols.side_y);
+    if cols.logo > 0.0 {
+        crate::vision::logo(batch, atlas, x + 1.0, y + 2.0);
+        let [px, py, pw, _] = cols.plate;
+        let shown = style::fit(atlas, title, pw / 2.0);
+        let at = px + pw - 12.0 - atlas.font.width(&shown);
+        batch.text_styled(atlas, &Text::literal(shown), at, py + 13.0, style::muted(), true);
+        return;
+    }
     style::fill(batch, atlas, [x, y + 2.0, 6.0, 6.0], style::accent());
-    let horizon = Text::literal("Horizon");
-    batch.text_styled(atlas, &horizon, x + 10.0, y, style::WHITE, true);
+    let vision = Text::literal("Vision");
+    batch.text_styled(atlas, &vision, x + 10.0, y, style::WHITE, true);
     let title = Text::literal(title);
     batch.text_styled(atlas, &title, x, y + 10.0, style::muted(), true);
 }
@@ -398,8 +465,11 @@ pub(crate) fn search_field(
 pub(crate) fn plate(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, heading: &str) {
     let [px, py, pw, _] = cols.plate;
     let heading = Text::literal(style::fit(atlas, heading, pw - 24.0));
-    batch.text_styled(atlas, &heading, px + 12.0, py + 10.0, style::WHITE, true);
-    style::heading_rule(batch, atlas, [px + 8.0, py + 24.0, pw - 16.0, 1.0]);
+    let y = if cols.window.is_some() { 13.0 } else { 10.0 };
+    batch.text_styled(atlas, &heading, px + 12.0, py + y, style::WHITE, true);
+    if cols.window.is_none() {
+        style::heading_rule(batch, atlas, [px + 8.0, py + 24.0, pw - 16.0, 1.0]);
+    }
 }
 
 /// The list, clipped to its view: each group's panel, then its names and rows on it. `row`
@@ -419,18 +489,6 @@ pub(crate) fn list<P: Copy, S: Copy>(
     let shows = |y: f32, h: f32| y + h > cols.top && y < cols.bottom;
     for line in lines {
         let y = row_y(line);
-        if let Some((_, panel)) = line.group
-            && shows(y + style::GROUP_ROW, panel)
-        {
-            let rect = [cols.list_x, y + style::GROUP_ROW, cols.list_w, panel];
-            style::group(batch, atlas, rect);
-        }
-    }
-    // A group's first row, which has no rule over it.
-    let mut first = false;
-    for line in lines {
-        let y = row_y(line);
-        let after_name = std::mem::replace(&mut first, line.group.is_some());
         if !shows(y, line.h()) {
             continue;
         }
@@ -443,9 +501,8 @@ pub(crate) fn list<P: Copy, S: Copy>(
             batch.text_styled(atlas, &name, cols.list_x + 2.0, y + dy, color, true);
             continue;
         };
-        if !after_name && !line.beside {
-            let rule = [cols.list_x + 8.0, y, cols.list_w - 16.0, 1.0];
-            style::rule(batch, atlas, rule);
+        if !line.beside {
+            style::card(batch, atlas, cols.row(y));
         }
         row(batch, setting, y);
     }
@@ -606,7 +663,11 @@ pub(crate) fn row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32
     let lit = live && (hover || held);
     let left = rect[0] + style::INSET;
     // An action (Calibrate...) is a button across the row, as vanilla's lists have them.
-    if switch.is_none() && slider.is_none() && value.is_none() {
+    if switch.is_none() && slider.is_none() && value.is_none() && !style::vanilla_surfaces() {
+        let shown = Text::literal(style::fit(atlas, name, right - left - 12.0));
+        batch.text_styled(atlas, &shown, left, ty, color, true);
+        style::action_mark(batch, atlas, right, y + style::ROW / 2.0, lit || focused);
+    } else if switch.is_none() && slider.is_none() && value.is_none() {
         let wide = [left, control[1], right - left, style::CONTROL_H];
         style::button(batch, atlas, wide, &Text::literal(name), (lit, live, false));
     } else {
@@ -616,7 +677,7 @@ pub(crate) fn row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32
         let tag_w = tag.map_or(0.0, |tag| atlas.font.width(tag) + 6.0);
         // Where the control starts, and the value's text for a slider at rest.
         let start = match (switch, slider) {
-            (Some(_), _) => right - style::CONTROL_H,
+            (Some(_), _) => right - style::switch_w(),
             (None, Some(_)) => sx,
             (None, None) => match segments {
                 Some((_, rects)) => rects.first().map_or(right, |r| r[0]),
@@ -2695,7 +2756,7 @@ impl<S: Screen> Shell<S> {
                 let line = style::fit(atlas, &line, w - COST_LINE_SLACK - default_w);
                 let line = Text::literal(line).with_color(cost.rgb());
                 let square = [left, y + COST_SQUARE_Y, COST_SQUARE, COST_SQUARE];
-                style::fill(batch, atlas, square, style::cost_color(cost));
+                crate::vision::rounded(batch, atlas, square, 2.0, style::cost_color(cost));
                 let after = left + COST_NAME_X;
                 batch.text_styled(atlas, &line, after, top, style::WHITE, true);
             }
@@ -2761,8 +2822,12 @@ impl<S: Screen + Default> Hosted for Shell<S> {
         }
         let cols = view.cols;
         backdrop(batch, atlas, in_world);
-        style::sheet(batch, atlas, cols.plate);
-        style::sheet(batch, atlas, cols.dock);
+        if cols.window.is_some() {
+            window(batch, atlas, &cols);
+        } else {
+            style::sheet(batch, atlas, cols.plate);
+            style::sheet(batch, atlas, cols.dock);
+        }
         self.frame_draw = Some(view);
     }
     fn draw_contents(&mut self, batch: &mut HudBatch, atlas: &HudAtlas, cursor: (f32, f32)) {

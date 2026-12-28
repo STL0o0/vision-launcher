@@ -105,13 +105,7 @@ pub fn equirect(
     width: u32,
     height: u32,
 ) -> Vec<u8> {
-    let bases = FACES.map(Face::basis);
-    let n = size as i32;
-    let texel = |face: usize, x: i32, y: i32| -> [f32; 4] {
-        let (x, y) = (x.clamp(0, n - 1) as usize, y.clamp(0, n - 1) as usize);
-        let at = (y * size as usize + x) * 4;
-        std::array::from_fn(|c| f32::from(faces[face][at + c]))
-    };
+    let sides = Sides::new(faces, size);
     let mut out = Vec::with_capacity(width as usize * height as usize * 4);
     for row in 0..height {
         let lat = (0.5 - (row as f32 + 0.5) / height as f32) * std::f32::consts::PI;
@@ -119,36 +113,107 @@ pub fn equirect(
             let lon = ((column as f32 + 0.5) / width as f32 - 0.5) * std::f32::consts::TAU;
             let yaw = center_yaw.to_radians() + lon;
             let direction = Vec3::new(-yaw.sin() * lat.cos(), lat.sin(), yaw.cos() * lat.cos());
-            // The face the direction is most along sees it inside its 90 degrees.
-            let (face, ahead) = bases
-                .iter()
-                .map(|(forward, ..)| direction.dot(*forward))
-                .enumerate()
-                .fold(
-                    (0, f32::MIN),
-                    |best, (k, d)| if d > best.1 { (k, d) } else { best },
-                );
-            let (_, right, up) = bases[face];
-            let u = direction.dot(right) / ahead;
-            let v = direction.dot(up) / ahead;
-            let x = (u + 1.0) / 2.0 * size as f32 - 0.5;
-            let y = (1.0 - v) / 2.0 * size as f32 - 0.5;
-            let (x0, y0) = (x.floor(), y.floor());
-            let (fx, fy) = (x - x0, y - y0);
-            let (x0, y0) = (x0 as i32, y0 as i32);
-            let corners = [
-                (texel(face, x0, y0), (1.0 - fx) * (1.0 - fy)),
-                (texel(face, x0 + 1, y0), fx * (1.0 - fy)),
-                (texel(face, x0, y0 + 1), (1.0 - fx) * fy),
-                (texel(face, x0 + 1, y0 + 1), fx * fy),
-            ];
-            for c in 0..4 {
-                let sum: f32 = corners.iter().map(|(t, w)| t[c] * w).sum();
-                out.push(sum.round().clamp(0.0, 255.0) as u8);
-            }
+            out.extend(sides.towards(direction));
         }
     }
     out
+}
+
+/// The six faces as one picture of everything round the eye.
+struct Sides<'a> {
+    faces: &'a [Vec<u8>; 6],
+    size: u32,
+    bases: [(Vec3, Vec3, Vec3); 6],
+}
+
+impl<'a> Sides<'a> {
+    fn new(faces: &'a [Vec<u8>; 6], size: u32) -> Self {
+        Self {
+            faces,
+            size,
+            bases: FACES.map(Face::basis),
+        }
+    }
+
+    /// The face that `direction` is most along, which sees it inside its 90 degrees, and how far.
+    fn face(&self, direction: Vec3) -> (usize, f32) {
+        self.bases
+            .iter()
+            .map(|(forward, ..)| direction.dot(*forward))
+            .enumerate()
+            .fold(
+                (0, f32::MIN),
+                |best, (k, d)| if d > best.1 { (k, d) } else { best },
+            )
+    }
+
+    fn texel(&self, face: usize, x: i32, y: i32) -> [f32; 4] {
+        let last = self.size as i32 - 1;
+        let (x, y) = (x.clamp(0, last) as usize, y.clamp(0, last) as usize);
+        let at = (y * self.size as usize + x) * 4;
+        std::array::from_fn(|c| f32::from(self.faces[face][at + c]))
+    }
+
+    /// What is seen in `direction`, between the pixels round it.
+    fn towards(&self, direction: Vec3) -> [u8; 4] {
+        let (face, ahead) = self.face(direction);
+        let (_, right, up) = self.bases[face];
+        let u = direction.dot(right) / ahead;
+        let v = direction.dot(up) / ahead;
+        let x = (u + 1.0) / 2.0 * self.size as f32 - 0.5;
+        let y = (1.0 - v) / 2.0 * self.size as f32 - 0.5;
+        let (x0, y0) = (x.floor(), y.floor());
+        let (fx, fy) = (x - x0, y - y0);
+        let (x0, y0) = (x0 as i32, y0 as i32);
+        let corners = [
+            (self.texel(face, x0, y0), (1.0 - fx) * (1.0 - fy)),
+            (self.texel(face, x0 + 1, y0), fx * (1.0 - fy)),
+            (self.texel(face, x0, y0 + 1), (1.0 - fx) * fy),
+            (self.texel(face, x0 + 1, y0 + 1), fx * fy),
+        ];
+        std::array::from_fn(|c| {
+            let sum: f32 = corners.iter().map(|(t, w)| t[c] * w).sum();
+            sum.round().clamp(0.0, 255.0) as u8
+        })
+    }
+}
+
+/// A picture of `width` by `height` RGBA8 pixels as a camera at the capture's eye takes it, looking
+/// at `yaw` and `pitch`, `fov` degrees high. Also which of the faces it shows.
+pub fn look(
+    capture: &CubeCapture,
+    (yaw, pitch): (f32, f32),
+    fov: f32,
+    [width, height]: [u32; 2],
+) -> (Vec<u8>, [bool; 6]) {
+    let sides = Sides::new(&capture.faces, capture.size);
+    let camera = Face {
+        name: "",
+        yaw,
+        pitch,
+    };
+    let (forward, right, up) = camera.basis();
+    let half = (fov / 2.0).to_radians().tan();
+    let wide = half * width as f32 / height.max(1) as f32;
+    let mut seen = [false; 6];
+    let mut out = Vec::with_capacity(width as usize * height as usize * 4);
+    for row in 0..height {
+        let y = (1.0 - 2.0 * (row as f32 + 0.5) / height as f32) * half;
+        for column in 0..width {
+            let x = (2.0 * (column as f32 + 0.5) / width as f32 - 1.0) * wide;
+            let direction = (forward + right * x + up * y).normalize();
+            seen[sides.face(direction).0] = true;
+            out.extend(sides.towards(direction));
+        }
+    }
+    (out, seen)
+}
+
+/// RGBA8 pixels as a PNG.
+pub fn png(size: [u32; 2], rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    encode_png(&mut out, size, rgba).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// How a capture is written.
@@ -192,15 +257,23 @@ pub fn equirect_size(size: u32) -> [u32; 2] {
 
 fn write_png(path: &std::path::Path, [w, h]: [u32; 2], rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+    encode_png(std::io::BufWriter::new(file), [w, h], rgba)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn encode_png(
+    out: impl std::io::Write,
+    [w, h]: [u32; 2],
+    rgba: &[u8],
+) -> Result<(), png::EncodingError> {
+    let mut encoder = png::Encoder::new(out, w, h);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    let error = |e: png::EncodingError| format!("{}: {e}", path.display());
-    let mut writer = encoder.write_header().map_err(error)?;
-    writer.write_image_data(rgba).map_err(error)?;
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(rgba)?;
     // Dropping the writer would end the file and flush it but swallow either's error, and the
     // capture would be reported done with a file that isn't whole (as the screenshot writer's).
-    writer.finish().map_err(error)
+    writer.finish()
 }
 
 /// Writes `capture` as `format` to `path` and returns the files, for a worker thread. `root` is a
@@ -352,6 +425,11 @@ impl Renderer {
     /// Whether a capture is under way.
     pub fn cube_capture_busy(&self) -> bool {
         self.cube.busy()
+    }
+
+    /// Shows `faces` behind the title from now on, `fov` degrees of them from top to bottom.
+    pub fn show_panorama(&mut self, faces: &std::sync::Arc<super::panorama::Faces>, fov: f32) {
+        self.panorama.show(faces, fov);
     }
 
     /// Starts a capture of faces `size` pixels a side, the middle of an equirectangular picture
