@@ -1,0 +1,22 @@
+[package]
+name = "vision_common"
+description = "Shared vocabulary for Vision: paths, constants, platform and content types"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Minecraft/modded metadata vocabulary (Os, loader format versions)
+interfrost.workspace = true
+
+directories.workspace = true
+serde.workspace = true
+strum.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+
+url.workspace = true

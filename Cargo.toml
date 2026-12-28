@@ -1,0 +1,95 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+authors = ["Vision Contributors", "Polyfrost", "Polyfrost Contributors"]
+edition = "2024"
+license = "GPL-3.0-only"
+rust-version = "1.97"
+version = "0.1.0"
+
+[workspace.dependencies]
+vision_auth = {path = "crates/vision_auth"}
+vision_common = {path = "crates/vision_common"}
+vision_engine = {path = "crates/vision_engine"}
+vision_events = {path = "crates/vision_events"}
+vision_java = {path = "crates/vision_java"}
+vision_mc = {path = "crates/vision_mc"}
+vision_net = {path = "crates/vision_net"}
+polyio = {path = "crates/polyio"}
+# core
+
+# core (extra)
+interfrost = {version = "=1.5.0"}
+
+# logging
+tracing = {version = "=0.1.44"}
+tracing-subscriber = {version = "=0.3.23", features = ["env-filter", "fmt", "ansi", "json", "parking_lot", "registry"]}
+
+# database
+
+# async
+astral-tokio-tar = {version = "=0.7.0"}
+async-compression = {version = "=0.4.48", features = ["tokio", "gzip"]}
+async-tempfile = {version = "=0.8.0", features = ["uuid"]}
+async-trait = {version = "=0.1.92"}
+async_zip = {version = "=0.0.19", features = ["tracing", "chrono", "tokio", "tokio-fs", "deflate", "deflate64"]}
+futures-lite = {version = "=2.6.1"}
+futures-util = {version = "=0.3.34", features = ["tokio-io"]}
+reqwest = {version = "=0.13.5", default-features = false, features = [
+  "json",
+  "stream",
+  "multipart",
+  "blocking",
+  "rustls",
+  "charset",
+  "http2",
+  "deflate",
+  "gzip",
+  "brotli",
+  "form",
+  "system-proxy",
+]}
+tokio = {version = "=1.53.1", features = ["full"]}
+tokio-util = {version = "=0.7.19", features = ["full"]}
+
+# crypto (content hashing)
+digest = {version = "=0.11.3"}
+md-5 = {version = "=0.11.0", default-features = false}
+sha1 = {version = "=0.11.0", default-features = false}
+sha2 = {version = "=0.11.0", default-features = false}
+
+# util
+arc-swap = {version = "=1.9.2"}
+base64 = {version = "=0.23.1"}
+bytes = {version = "=1.12.1"}
+chrono = {version = "=0.4.45", features = ["serde", "unstable-locales"]}
+directories = {version = "=6.0.0"}
+dunce = {version = "=1.0.5"}
+junction = {version = "=2.1.0"}
+libc = {version = "=0.2.189"}
+open = {version = "=5.4.4", features = ["shellexecute-on-windows"]}
+rand = {version = "=0.10.3"}
+ring = {version = "=0.17.14"}
+rfd = {version = "=0.17.2"}
+sanitize-filename = {version = "=0.6.0"}
+serde = {version = "=1.0.229"}
+serde_json = {version = "=1.0.151"}
+sysinfo = {version = "=0.39.6"}
+url = {version = "=2.5.8", features = ["serde"]}
+uuid = {version = "=1.26.1", features = ["serde", "v4"]}
+windows-sys = {version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"]}
+
+# util (codegen/macro)
+strum = {version = "=0.28.0", features = ["derive"]}
+thiserror = {version = "=2.0.21"}
+
+
+# ui
+iced = {version = "=0.14.0", features = ["tokio", "svg"]}
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

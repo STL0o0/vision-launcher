@@ -1,0 +1,16 @@
+[package]
+name = "vision_events"
+description = "The OneClient event bus: notifications, progress, prompts and signals"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+thiserror.workspace = true
+tokio = { workspace = true }
+tracing.workspace = true
+uuid.workspace = true

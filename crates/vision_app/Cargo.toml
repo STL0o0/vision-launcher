@@ -1,0 +1,30 @@
+[package]
+name = "vision_app"
+description = "Vision, a Minecraft launcher for the Horizon engine"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "vision"
+path = "src/main.rs"
+
+[dependencies]
+vision_auth.workspace = true
+vision_common.workspace = true
+vision_engine.workspace = true
+vision_events.workspace = true
+vision_java.workspace = true
+
+iced.workspace = true
+open.workspace = true
+rfd.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+iced_test = "=0.14.0"
