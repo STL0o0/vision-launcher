@@ -196,14 +196,15 @@ impl Game<'_> {
     }
     /// The field of view in degrees, divided by an instant zoom.
     pub(super) fn zoomed_fov_degrees(&self, fov: f32) -> f32 {
-        match self.zoom_now() {
+        let fov = match self.zoom_now() {
             (factor, false, _) => fov / factor,
             _ => fov,
-        }
+        };
+        fov / vision_client::mods::zoom::divisor()
     }
     /// Mouse turning while zoomed.
     pub(super) fn zoom_turn_scale(&self) -> f64 {
-        self.zoom_now().2
+        self.zoom_now().2 * vision_client::mods::zoom::turn_scale()
     }
     /// The minimap and mods' corner panels, in the HUD layer (hidden with F1
     /// by the caller). The top left corner gives way to the debug screen.

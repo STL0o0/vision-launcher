@@ -135,6 +135,8 @@ pub fn mth_clamp(value: f32, min: f32, max: f32) -> f32 {
 pub struct LookOptions {
     pub sensitivity: f64,
     pub smooth_camera: bool,
+    /// How smooth it is: 1.0 is vanilla's, less follows the mouse sooner.
+    pub smoothness: f64,
     /// First-person camera and the player is scoping (spyglass).
     pub scoping: bool,
     pub invert_x: bool,
@@ -245,11 +247,12 @@ impl MouseLook {
     fn turn_player(&mut self, mousea: f64, look: LookOptions) -> (f64, f64) {
         let (sensitivity_mod, sens) = sensitivity_scales(look.sensitivity);
         let (xo, yo) = if look.smooth_camera {
+            let passed = mousea * sens / look.smoothness;
             (
                 self.smooth_turn_x
-                    .get_new_delta_value(self.accumulated_dx * sens, mousea * sens),
+                    .get_new_delta_value(self.accumulated_dx * sens, passed),
                 self.smooth_turn_y
-                    .get_new_delta_value(self.accumulated_dy * sens, mousea * sens),
+                    .get_new_delta_value(self.accumulated_dy * sens, passed),
             )
         } else if look.scoping {
             self.smooth_turn_x.reset();
@@ -383,6 +386,7 @@ mod tests {
     const PLAIN: LookOptions = LookOptions {
         sensitivity: 0.5,
         smooth_camera: false,
+        smoothness: 1.0,
         scoping: false,
         invert_x: false,
         invert_y: false,
@@ -463,6 +467,7 @@ mod tests {
                     sensitivity,
                     scoping: true,
                     yaw_scale: 1.0,
+                    smoothness: 1.0,
                     ..PLAIN
                 };
                 let mut look = MouseLook::default();
@@ -557,6 +562,7 @@ mod tests {
                     invert_x: false,
                     invert_y: false,
                     yaw_scale: 1.0,
+                    smoothness: 1.0,
                 },
             )
             .unwrap();

@@ -9315,6 +9315,7 @@ impl Game<'_> {
         // player's own model stay smooth while the level is frozen.
         let camera_alpha = self.clock.camera_fraction();
         self.apply_requested_camera_type();
+        self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();
         let view = vanilla.map(|view| {
@@ -11146,6 +11147,9 @@ impl Game<'_> {
                                 .on_scroll(raw_x, raw_y, discrete, wheel_sensitivity);
                         let (horizontal_steps, vertical_steps) =
                             scroll.map_or((0, 0), |(_, steps)| steps);
+                        if self.vision_zoom_scrolls([horizontal_steps, vertical_steps]) {
+                            return Ok(());
+                        }
                         if self.hotbar_scroll_canceled(
                             [scaled(raw_x), scaled(raw_y)],
                             [horizontal_steps, vertical_steps],

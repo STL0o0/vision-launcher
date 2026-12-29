@@ -154,6 +154,7 @@ impl Game<'_> {
     /// `Camera.tick`: the eye height and the field-of-view modifier ease
     /// halfway toward the player's each tick.
     pub(super) fn tick_fov(&mut self) {
+        vision_client::mods::zoom::tick();
         let first_person = self.camera_type.is_first_person();
         let effect = self.fov_effect_scale();
         let target = self.fov_player().map_or(1.0, |player| {
@@ -319,7 +320,7 @@ impl Game<'_> {
             self.fov_effect_scale(),
             self.death_time(),
             self.camera_fluid(camera),
-        );
+        ) / vision_client::mods::zoom::hand_divisor();
         if self.player.is_none() {
             return vanilla;
         }
@@ -369,7 +370,7 @@ impl Game<'_> {
             living: (!canceled).then_some(hurt),
             player: Some((
                 self.avatar.backwards_interpolated_walk_distance(partial),
-                self.avatar.interpolated_bob(partial),
+                self.avatar.interpolated_bob(partial) * vision_client::mods::zoom::bob_scale(),
             )),
         };
         glam::Mat4::from_cols_array(&bob_matrix(&state, strength, self.settings.view_bobbing).m)

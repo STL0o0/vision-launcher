@@ -1484,6 +1484,7 @@ mod tests {
         let look = |pitch: f32, on: bool| LookOptions {
             sensitivity: 0.5,
             smooth_camera: false,
+            smoothness: 1.0,
             scoping: true,
             invert_x: false,
             invert_y: false,

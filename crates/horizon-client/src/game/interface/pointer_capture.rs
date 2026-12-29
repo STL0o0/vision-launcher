@@ -7,9 +7,11 @@ use winit::platform::wayland::WindowExtWayland;
 impl Game<'_> {
     /// The options `MouseHandler.turnPlayer` reads.
     pub(super) fn look_options(&self) -> LookOptions {
+        let cinematic = vision_client::mods::zoom::cinematic();
         LookOptions {
             sensitivity: f64::from(self.settings.sensitivity),
-            smooth_camera: self.smooth_camera,
+            smooth_camera: self.smooth_camera || cinematic.is_some(),
+            smoothness: cinematic.unwrap_or(1.0),
             scoping: self.camera_type.is_first_person() && self.scoping(),
             invert_x: self.settings.invert_x,
             invert_y: self.settings.invert_y,

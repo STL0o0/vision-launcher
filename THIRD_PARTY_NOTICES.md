@@ -117,6 +117,8 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Weather Changer: the weather only the player sees.
 - [PolyFullBright](https://github.com/Polyfrost/PolyFullBright) (`2ef39961cca2d5e7cd53a2fd1c82389c07426389`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Full Bright: light in the dark.
+- [PolyZoom](https://github.com/Polyfrost/PolyZoom) (`1cb8b74603c5de40735f699de94441518eeb776b`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Zoom, with its settings and easing, which are Zoomify's by isXander.
 
 ## Catnip / Ponder
 

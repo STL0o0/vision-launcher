@@ -16,6 +16,7 @@ pub mod nametags;
 pub mod team_colors;
 pub mod time_changer;
 pub mod weather_changer;
+pub mod zoom;
 
 pub use mix::Mix;
 
@@ -35,6 +36,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &time_changer::TIME_CHANGER,
         &weather_changer::WEATHER_CHANGER,
         &fullbright::FULL_BRIGHT,
+        &zoom::ZOOM,
     ]
 }
 
@@ -53,6 +55,7 @@ pub fn frame() {
 
 /// A key went down in the game: whether a mod took it for its own.
 pub fn pressed(press: &vision_config::keybind::Press<'_>) -> bool {
+    zoom::pressed(press);
     hitboxes::pressed(press)
 }
 
@@ -62,6 +65,7 @@ pub fn press(module: &str, key: &str) -> bool {
     match (module, Which::of(key)) {
         ("glint", _) => glint::press(key),
         ("time_changer", _) => time_changer::press(key),
+        ("zoom", _) => zoom::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
             true

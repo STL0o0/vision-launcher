@@ -234,7 +234,9 @@ impl Game<'_> {
 
     /// Whether the HUD makes room for the menu.
     pub(super) fn vision_hides_hud(&self) -> bool {
-        self.vision_spotlights() || self.screen == Screen::Vision && vision_client::hides_hud()
+        self.vision_spotlights()
+            || vision_client::mods::zoom::hides_hud()
+            || self.screen == Screen::Vision && vision_client::hides_hud()
     }
 }
 
