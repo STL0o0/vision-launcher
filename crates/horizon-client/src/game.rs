@@ -1547,6 +1547,7 @@ struct Game<'a> {
     vision_names: remote::VisionNames,
     /// The tabs, buttons and search of Vision's Better Chat.
     vision_chat: vision_chat::VisionChat,
+    vision_chat_tweaks: vision_chat_tweaks::VisionChatTweaks,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -9344,6 +9345,7 @@ impl Game<'_> {
         self.vision_sounds_frame();
         self.vision_names_frame();
         self.vision_chat_frame();
+        self.vision_chat_tweaks_frame();
         self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();
@@ -12589,6 +12591,7 @@ impl<'a> Game<'a> {
             sound_preview: None,
             vision_names: Default::default(),
             vision_chat: Default::default(),
+            vision_chat_tweaks: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),
             hud_layers_drawn: Default::default(),

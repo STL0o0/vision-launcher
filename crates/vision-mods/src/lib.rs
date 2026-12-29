@@ -7,6 +7,7 @@ pub mod black_bar;
 pub mod block_overlay;
 pub mod capes;
 pub mod chat;
+pub mod chat_tweaks;
 pub mod color_saturation;
 pub mod crash;
 pub mod crosshair;
@@ -67,6 +68,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &snow::SNOW,
         &sounds::SOUNDS,
         &chat::BETTER_CHAT,
+        &chat_tweaks::CHAT_TWEAKS,
         &nick_hider::NICK_HIDER,
         &BETTER_SCREENS,
         &HOTBAR_SCROLLING,
@@ -87,6 +89,7 @@ pub fn frame() {
     tweaks::render_tweaks::frame();
     tweaks::overlays::frame();
     tweaks::entity_limits::frame();
+    chat_tweaks::frame();
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);
         glint::dress(look);
@@ -115,6 +118,7 @@ pub fn press(module: &str, key: &str) -> bool {
         ("zoom", _) => zoom::press(key),
         ("nick_hider", _) => nick_hider::press(key),
         ("better_chat", _) => chat::press(key),
+        ("chat_tweaks", _) => chat_tweaks::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
             true

@@ -54,7 +54,8 @@ impl ChatSubmitHost for Game<'_> {
     }
 
     fn in_bed_chat_active(&self) -> bool {
-        self.ui.in_bed_chat && self.sleeping.is_some()
+        // (Vision's Chat Tweaks: Shift + Enter does as a bed does.)
+        self.vision_chat_tweaks.stay || self.ui.in_bed_chat && self.sleeping.is_some()
     }
 
     fn chat_screen_open(&self) -> bool {

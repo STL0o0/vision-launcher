@@ -1489,7 +1489,9 @@ impl Game<'_> {
     pub(super) fn clear_chat_for_new_session(&mut self, clear_sent: bool) {
         if !self.clear_chat_unless_kept(clear_sent) {
             self.ui.chat.retire_server_clicks();
+            return;
         }
+        self.vision_chat_moves();
     }
     /// A player's chat line on the window's own chat: a guest's message on
     /// the server's own chat (`HostEvent::Chat`). `ChatListener`
@@ -1594,7 +1596,9 @@ impl Game<'_> {
                 self.close_chat(ChatExit::Intentional);
             }
             ChatAction::Submit(message) => {
+                self.vision_chat_sends(shift);
                 self.submit_chat_line(screen, &message);
+                self.vision_chat_sends(false);
             }
             ChatAction::None => {
                 // charTyped: the text the key typed.
@@ -2199,7 +2203,10 @@ impl Game<'_> {
                     .chat
                     .queue_style_at(&self.gui.atlas.font, height, cx, cy)
             });
+        let mut click = None;
         if let Some(style) = style {
+            let style = self.vision_chat_tip(style, (cx, cy), height);
+            click.clone_from(&style.click);
             // ActiveTextCollector.ClickableStyleFinder: a click event, or an
             // insertion while Shift is held (ChatScreen.includeInsertions).
             if style.click.is_some() || (style.insertion.is_some() && self.has_shift_down()) {
@@ -2214,6 +2221,7 @@ impl Game<'_> {
             self.draw_tooltip_lines(batch, &lines, cursor.0, cursor.1);
         }
         self.vision_chat_over(batch);
+        self.vision_chat_preview(batch, click.as_ref());
     }
     /// `GuiGraphicsExtractor.componentHoverEffect`: the hover of the text component under the
     /// cursor at `at`, as the chat, a book and a dialog draw it. `component_hover` is asked

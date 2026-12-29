@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 use std::{
     io::Read,
+    net::{IpAddr, SocketAddr, ToSocketAddrs},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -19,6 +20,53 @@ fn agent() -> ureq::Agent {
 
 pub fn get(url: &str) -> Option<Vec<u8>> {
     body(url, agent().get(url).call())
+}
+
+/// What is at an address that somebody else wrote. Nothing in the player's own network is asked,
+/// also when the address leads there by a detour.
+pub fn public(url: &str) -> Option<Vec<u8>> {
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(10))
+        .user_agent("Vision")
+        .resolver(|host: &str| {
+            let found = host.to_socket_addrs()?;
+            let all: Vec<SocketAddr> = found.filter(|a| is_public(a.ip())).collect();
+            if all.is_empty() {
+                return Err(std::io::Error::other("not a public address"));
+            }
+            Ok(all)
+        })
+        .build();
+    if !web {
+        return None;
+    }
+    body(url, agent.get(url).call())
+}
+
+/// Whether `ip` is one of the internet's.
+fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            // Those of networks at home, of providers' own (100.64/10), for tests (198.18/15) and
+            // the ones kept back (240/4).
+            let inner = a == 0 || a == 100 && b & 0xC0 == 64 || a == 198 && b & 0xFE == 18;
+            !(inner
+                || a >= 224
+                || ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_documentation())
+        }
+        IpAddr::V6(ip) => {
+            // An old one written as a new one is what it stands for.
+            let old = ip.to_ipv4_mapped().map(IpAddr::V4);
+            // The internet's are 2000::/3; 2002::/16 and 64:ff9b::/96 hold old ones.
+            let first = ip.segments()[0];
+            old.map_or(first & 0xE000 == 0x2000 && first != 0x2002, is_public)
+        }
+    }
 }
 
 /// Sends a form, for something the player asked to send.
@@ -150,6 +198,34 @@ impl<T: Clone + Send + 'static> Wire<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_at_home_is_asked() {
+        for inner in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.1.1",
+            "172.20.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "::1",
+            "fe80::1",
+            "fd00::1",
+            "::ffff:192.168.1.1",
+            "2002:c0a8:101::1",
+        ] {
+            assert!(!is_public(inner.parse().unwrap()), "{inner}");
+        }
+        for outer in ["1.1.1.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"] {
+            assert!(is_public(outer.parse().unwrap()), "{outer}");
+        }
+        assert_eq!(public("http://127.0.0.1:9/a.png"), None);
+        assert_eq!(public("http://localhost:9/a.png"), None);
+        assert_eq!(public("file:///etc/passwd"), None);
+    }
+
     #[test]
     fn it_asks_once_and_keeps_the_answer() {
         let wire = Wire::<u32>::default();

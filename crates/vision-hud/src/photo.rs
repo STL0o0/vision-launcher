@@ -1,5 +1,5 @@
 //! Pictures that are in no resource pack: an album cover, a pack's icon, a file of the player's.
-use horizon_client_render::hud::{decode_image_bytes, pictures::Picture};
+use horizon_client_render::hud::{HudBatch, decode_image_bytes, pictures::Picture};
 use std::{fmt, sync::Arc};
 
 /// A picture ready to be drawn. Two are the same when they were loaded together.
@@ -60,6 +60,11 @@ impl Photo {
             width,
             height,
         })
+    }
+
+    /// Draws all of it in `[x, y, width, height]` of the interface, tinted and faded by `argb`.
+    pub fn draw(&self, batch: &mut HudBatch, rect: [f32; 4], argb: u32) {
+        batch.own_picture(&self.picture, rect, [0.0, 0.0, 1.0, 1.0], argb);
     }
 
     /// The mean colour of what is not see-through, RGB.

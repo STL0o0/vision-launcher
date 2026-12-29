@@ -60,7 +60,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 24 | OverflowParticles | GPL | Particles | done |
 | 25 | SoundTweaks | GPL | Sound Volumes | done |
 | 26 | Chatting | GPL | Better Chat | done |
-| 27 | ChatTweaks | CC-NC: from the README | Chat | todo |
+| 27 | ChatTweaks | CC-NC: from the README | Chat Tweaks | done |
 | 28 | AutoText | AGPL | Auto Text | done |
 | 29 | REDACTION | GPL | Black Bar, Inventory Snow, Hand View | done |
 | 30 | BlockOverlay | GPL | Block Overlay | done |

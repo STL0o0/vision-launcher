@@ -7786,6 +7786,7 @@ dependencies = [
  "vision-media",
  "vision-mods",
  "vision-mods-agpl",
+ "vision-net",
  "winit",
 ]
 

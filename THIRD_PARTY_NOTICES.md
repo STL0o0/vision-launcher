@@ -182,6 +182,9 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Capes that wave as cloth
 - [CrashPatch](https://github.com/Polyfrost/CrashPatch) (`deb6fe63f466e874c45255bf8a6e0cbde7b4292c`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. What went wrong and what helps, after a crash or a lost connection.
+- [ChatTweaks](https://github.com/Polyfrost/ChatTweaks) (`974a65e1f8032c32448b7720dcd79769ee91f749`), Copyright (C)
+  Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Chat Tweaks (vision-mods/src/chat_tweaks), written from its
+  README's description; no code was read.
 
 ## Catnip / Ponder
 

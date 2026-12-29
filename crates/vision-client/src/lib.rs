@@ -44,6 +44,7 @@ pub use vision_hud;
 pub use vision_media::Now;
 pub use vision_mods::{self as mods, crosshair};
 pub use vision_mods_agpl::{self as agpl, sprint};
+pub use vision_net;
 
 /// What plays on this computer.
 pub fn song() -> Option<Now> {

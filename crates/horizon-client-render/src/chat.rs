@@ -14,6 +14,7 @@ use crate::{
 use std::collections::VecDeque;
 
 pub mod picture;
+pub mod tweaks;
 pub mod vision;
 
 #[cfg(test)]
@@ -250,6 +251,8 @@ struct Message {
     added: u64,
     /// Local hour and minute it came in (PvP & HUD's chat timestamps).
     time: (u8, u8),
+    /// The same in seconds since 1970, for Vision's Chat Tweaks.
+    at: i64,
     /// How many times in a row it came (PvP & HUD's compact chat), 1 for once.
     repeats: u32,
     /// The lines it wrapped to the last time it was laid out (0 while hidden).
@@ -273,6 +276,8 @@ struct Line {
     /// The whole message's text, for PvP & HUD's copy on click.
     message: std::sync::Arc<str>,
     mark: vision::Mark,
+    /// `Message::at`.
+    at: i64,
 }
 
 /// PvP & HUD's chat options (`pvp::ChatQol`): each changes the lines, so a change rewraps them.
@@ -351,6 +356,9 @@ impl Tag {
 /// `ChatComponent.AlphaCalculator.timeBased`: opaque for 180 ticks, then
 /// fading out quadratically over 20.
 fn time_alpha(ticks: f32, added: u64) -> f32 {
+    if added == tweaks::OLD {
+        return 0.0;
+    }
     let mut t = 1.0 - (ticks - added as f32) / 200.0;
     t = (t * 10.0).clamp(0.0, 1.0);
     t * t
@@ -398,6 +406,8 @@ pub struct Chat {
     next_key: Option<(String, String)>,
     /// Vision's Better Chat, while it is on.
     pub vision: Option<Box<vision::State>>,
+    /// Vision's Chat Tweaks, while they are on.
+    tweaks: Option<Box<tweaks::State>>,
     /// The tests' clock in place of the local time.
     #[cfg(test)]
     clock: Option<(u8, u8)>,
@@ -480,7 +490,8 @@ impl Chat {
     }
 
     fn history_capacity(&self) -> usize {
-        self.history_capacity
+        self.most_kept()
+            .or(self.history_capacity)
             .unwrap_or(DEFAULT_HISTORY_CAPACITY as usize)
     }
 
@@ -545,6 +556,7 @@ impl Chat {
             Message {
                 added: ticks,
                 time: (0, 0),
+                at: 0,
                 repeats: 1,
                 wrapped: 0,
                 content,
@@ -571,6 +583,7 @@ impl Chat {
             Message {
                 added: ticks,
                 time: (0, 0),
+                at: 0,
                 repeats: 1,
                 wrapped: 0,
                 content,
@@ -711,7 +724,7 @@ impl Chat {
     #[horizon_mod_api_macros::replaceable]
     fn push_message(&mut self, font: &crate::font::Font, mut message: Message, focused: bool) {
         let next_key = self.next_key.take();
-        if !self.abilities.shows(message.source) {
+        if !self.abilities.shows(message.source) || self.leaves_out(&message.content) {
             return;
         }
         if message.key.is_none() {
@@ -719,6 +732,13 @@ impl Chat {
         }
         self.record_receipt(message.content.plain());
         message.time = self.now();
+        message.at = tweaks::unix_now();
+        self.note(&message);
+        if self.stack(&mut message) {
+            message.wrapped = self.add_lines(font, &message, focused);
+            self.messages.push_front(message);
+            return;
+        }
         if self.qol.compact
             && let Some(last) = self.messages.front()
             && repeats(last, &message)
@@ -747,7 +767,7 @@ impl Chat {
         if message.wrapped > 0 {
             self.arrived(message.mark.id);
         }
-        if self.messages.len() == self.history_capacity() {
+        if self.messages.len() >= self.history_capacity() {
             self.messages.pop_back();
         }
         self.messages.push_front(message);
@@ -781,7 +801,8 @@ impl Chat {
             0
         };
         let width = self.max_width() - icon - self.head_room(&message.mark);
-        let content = self.dressed(&message.mark, self.message_text(message));
+        let stamp = self.stamp(message.at);
+        let content = self.dressed(&message.mark, self.message_text(message, stamp));
         let capacity = self.history_capacity();
         let previous_lines = self.lines.len();
         font.for_each_wrapped_component(&content, width, |line| {
@@ -792,7 +813,7 @@ impl Chat {
                 self.scroll_by_len(1, previous_lines + count, focused);
             }
             count += 1;
-            if self.lines.len() == capacity {
+            if self.lines.len() >= capacity {
                 self.lines.pop_back();
             }
             self.lines.push_front(Line {
@@ -801,6 +822,7 @@ impl Chat {
                 tag: message.tag.clone(),
                 message: whole.clone(),
                 mark: Self::line_mark(&message.mark, count - 1),
+                at: message.at,
             });
         });
         count
@@ -817,13 +839,16 @@ impl Chat {
     }
     /// A message's lines before wrapping: [`Chat::displayed`], with PvP & HUD's time before it
     /// and count after it, in grey.
-    fn message_text(&self, message: &Message) -> Text {
+    /// `stamp` is the time as Vision's Chat Tweaks write it.
+    fn message_text(&self, message: &Message, stamp: Option<Text>) -> Text {
         let content = self.displayed(&message.content);
-        if !self.qol.timestamps && message.repeats <= 1 {
+        if !self.qol.timestamps && stamp.is_none() && message.repeats <= 1 {
             return content;
         }
         let mut out = Text::empty();
-        if self.qol.timestamps {
+        if let Some(stamp) = stamp {
+            out = out.append(stamp);
+        } else if self.qol.timestamps {
             let (h, m) = message.time;
             let time = Text::literal(format!("{h:02}:{m:02}"));
             out = out.append(
@@ -833,11 +858,11 @@ impl Chat {
         }
         out = out.append(content);
         if message.repeats > 1 {
-            let count = Text::literal(message.repeats.to_string());
-            out = out.append(
+            out = out.append(self.counted(message.repeats).unwrap_or_else(|| {
+                let count = Text::literal(message.repeats.to_string());
                 Text::translate_with_fallback("horizon.chat.repeats", " (x%s)", &[count])
-                    .with_color(text::GRAY),
-            );
+                    .with_color(text::GRAY)
+            }));
         }
         out
     }
@@ -892,6 +917,7 @@ impl Chat {
     /// `rescale` resets the scroll itself, as `rescaleChat` does.
     fn rewrap(&mut self, font: &crate::font::Font) {
         self.lines.clear();
+        self.stamp_anew();
         let mut messages = std::mem::take(&mut self.messages);
         for m in messages.iter_mut().rev() {
             if self.vision.is_some() {
@@ -994,13 +1020,14 @@ impl Chat {
             .messages
             .iter_mut()
             .find(|m| m.signature.as_deref() == Some(signature))?;
-        let deletable = message.added + DELETION_DELAY;
+        let deletable = message.added.saturating_add(DELETION_DELAY);
         if ticks < deletable {
             return Some(deletable);
         }
         *message = Message {
             added: message.added,
             time: message.time,
+            at: message.at,
             repeats: 1,
             wrapped: 0,
             content: Self::deleted_marker(),
@@ -1826,7 +1853,16 @@ pub fn normalize_chat_message(message: &str) -> String {
     // String.trim: the code points up to U+0020, which is not `str::trim`'s
     // Unicode whitespace (U+00A0 is not Java whitespace and stays).
     let trimmed = message.trim_matches(|c: char| c <= ' ');
-    truncate_utf16(&normalize_space(trimmed), 256)
+    truncate_utf16(&normalize_space(trimmed), longest(trimmed))
+}
+/// How many UTF-16 units of `text` can be sent.
+fn longest(text: &str) -> usize {
+    let long = tweaks::LONG_COMMANDS.load(std::sync::atomic::Ordering::Relaxed);
+    if long && text.starts_with('/') {
+        tweaks::LONG
+    } else {
+        256
+    }
 }
 /// `StringUtils.normalizeSpace`: one space for every run of
 /// `Character.isWhitespace`, and none at either end.
@@ -1862,6 +1898,24 @@ fn truncate_utf16(s: &str, max_units: usize) -> String {
     }
     s.to_owned()
 }
+/// What the last word of `command` may have meant, for Vision's Chat Tweaks: everything that can be
+/// there, by how near it is.
+fn near(
+    c: &Commands,
+    command: &str,
+    start: usize,
+) -> Option<(crate::command::Range, Vec<Suggestion>)> {
+    let on = tweaks::FUZZY.load(std::sync::atomic::Ordering::Relaxed);
+    let word = last_word_index(command).max(start);
+    let typed = command.get(word..).filter(|typed| on && typed.len() > 1)?;
+    let before = &command[..word];
+    let parse = c.dispatcher.parse_at(before, start, c.registries);
+    let (_, all, _) = c
+        .dispatcher
+        .client_suggestions_asking(&parse, word, c.registries);
+    let range = (word, command.len());
+    Some((range, tweaks::nearest(typed, range, all)))
+}
 impl ChatScreen {
     /// `ChatScreen.init`: the input at the bottom, focused, holding `initial`,
     /// which is a draft when `is_draft` (`ChatComponent.createScreen`).
@@ -1876,7 +1930,7 @@ impl ChatScreen {
         abilities: ChatAbilities,
     ) -> Self {
         let mut input = TextField::new(4, height - 12, width - 4, 12);
-        input.max_length = 256;
+        input.max_length = longest("/");
         input.bordered = false;
         input.focused = true;
         input.set_value(m, initial);
@@ -1992,6 +2046,14 @@ impl ChatScreen {
     }
     /// `ChatScreen.onEdited`.
     fn edited(&mut self, m: &Measure, c: &Commands) {
+        // The box takes long commands: anything else is as short as it always is.
+        if self.input.max_length == tweaks::LONG && self.layout == SuggestLayout::CHAT {
+            let most = longest(&self.input.value);
+            if self.input.value.encode_utf16().count() > most {
+                let short = truncate_utf16(&self.input.value, most);
+                self.input.set_value(m, &short);
+            }
+        }
         self.allow_suggestions = true;
         self.update_command_info(m, c);
         self.is_draft = false;
@@ -2053,9 +2115,13 @@ impl ChatScreen {
             };
             if cursor >= from && (self.suggestions.is_none() || !self.keep_suggestions) {
                 let parse = self.parse.as_ref().expect("parsed above");
-                let (range, list, ask) =
+                let (mut range, mut list, ask) =
                     c.dispatcher
                         .client_suggestions_asking(parse, cursor_b, c.registries);
+                if list.is_empty() && !ask {
+                    (range, list) =
+                        near(c, &command[..cursor_b], start).unwrap_or((range, list));
+                }
                 if ask {
                     // ClientSuggestionProvider.customSuggestion: the
                     // suggestions are done when the server answers. Until
@@ -2764,7 +2830,7 @@ impl ChatScreen {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        collapsed.chars().take(256).collect()
+        collapsed.chars().take(longest(&collapsed)).collect()
     }
     pub fn suggestions_visible(&self) -> bool {
         self.suggestions.is_some()
