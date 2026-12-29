@@ -7,6 +7,7 @@ fn main() {
     let mut about = winresource::WindowsResource::new();
     about
         .set_icon("assets/vision.ico")
+        .set("CompanyName", "Vision")
         .set("ProductName", "Vision")
         .set("FileDescription", "Vision Launcher")
         .set("OriginalFilename", "vision.exe")
