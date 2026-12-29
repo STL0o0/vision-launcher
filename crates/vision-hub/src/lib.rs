@@ -18,6 +18,7 @@ pub mod prefs;
 mod profiles;
 mod search;
 mod shell;
+mod sounds;
 #[cfg(test)]
 mod tests;
 pub mod theme;

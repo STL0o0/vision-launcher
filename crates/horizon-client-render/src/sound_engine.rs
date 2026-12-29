@@ -23,6 +23,14 @@ pub mod hooks;
 
 /// `SoundSource` indices (vanilla order).
 pub const MASTER: usize = 0;
+/// The player's own volumes (`vision_mods::sounds`, a port of Polyfrost's SoundTweaks, GPL-3.0).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OwnVolumes {
+    /// By a sound event's id: what its volume is multiplied by.
+    pub each: HashMap<String, f32>,
+    /// Sounds may get louder than the game lets them.
+    pub uncapped: bool,
+}
 pub const MUSIC: usize = 1;
 pub const RECORDS: usize = 2;
 pub const WEATHER: usize = 3;
@@ -695,6 +703,11 @@ impl SoundInstance {
         };
         volume * sample
     }
+    /// [`Self::volume_with`], at the player's own volume for this sound.
+    fn own_volume_with(&mut self, volume: f32, own: Option<&OwnVolumes>) -> f32 {
+        let own = own.and_then(|own| own.each.get(&self.identifier));
+        self.volume_with(volume) * own.copied().unwrap_or(1.0)
+    }
     /// `AbstractSoundInstance.getPitch`.
     pub fn get_pitch(&mut self) -> f32 {
         self.pitch_with(self.pitch)
@@ -1158,6 +1171,8 @@ pub struct SoundEngine {
     pub limits: [usize; 2],
     /// `Options.getSoundSourceVolume` per source (index 0 is master).
     pub source_volumes: [f32; 11],
+    /// Vision's volumes for single sounds.
+    pub own_volumes: Option<Arc<OwnVolumes>>,
     /// A `SoundEventListener` is registered.
     pub listening: bool,
     /// Static channels positional sounds leave free for the ones played to the
@@ -1208,6 +1223,7 @@ impl SoundEngine {
             used: [0, 0],
             limits: [STATIC_CHANNELS, STREAMING_CHANNELS],
             source_volumes: [1.0; 11],
+            own_volumes: None,
             listening: false,
             listener_reserve: 0,
             notifications: Vec::new(),
@@ -1322,7 +1338,11 @@ impl SoundEngine {
     }
     /// `calculateVolume(volume, source)`.
     pub fn calculate_volume(&self, volume: f32, source: usize) -> f32 {
-        volume.clamp(0.0, 1.0)
+        let cap = match &self.own_volumes {
+            Some(own) if own.uncapped => f32::INFINITY,
+            _ => 1.0,
+        };
+        volume.clamp(0.0, cap)
             * self.final_source_volume(source).clamp(0.0, 1.0)
             * self.gain_by_source[source]
             * self.source_scale(source)
@@ -1351,7 +1371,8 @@ impl SoundEngine {
                     continue;
                 };
                 let instance = self.instances.get_mut(&id).expect("present");
-                let (v, s) = (instance.volume_with(base_volume), instance.source);
+                let own = self.own_volumes.as_deref();
+                let (v, s) = (instance.own_volume_with(base_volume, own), instance.source);
                 let pitch_edited = base_pitch.to_bits() != original_pitch.to_bits();
                 // Restore a prior edit, but an always-no-op hook samples exactly as before.
                 let restore_pitch = self.handles.get(&handle).is_some_and(|h| h.pitch_edited);
@@ -1600,7 +1621,8 @@ impl SoundEngine {
             return PlayResult::NotStarted;
         };
         let instance = self.instances.get_mut(&id).expect("present");
-        let instance_volume = instance.volume_with(base_volume);
+        let instance_volume =
+            instance.own_volume_with(base_volume, self.own_volumes.as_deref());
         let attenuation_distance = sound.attenuation_distance(instance_volume);
         if self.listening {
             let subtitle = instance.event.clone().flatten();
@@ -1823,7 +1845,8 @@ impl SoundEngine {
                 };
                 let instance = self.instances.get_mut(&id).expect("present");
                 let pitch_edited = base_pitch.to_bits() != instance.pitch.to_bits();
-                let (v, source) = (instance.volume_with(base_volume), instance.source);
+                let own = self.own_volumes.as_deref();
+                let (v, source) = (instance.own_volume_with(base_volume, own), instance.source);
                 let pitch = Self::calculate_pitch(instance.pitch_with(base_pitch));
                 let position = instance.position;
                 let volume = self.calculate_volume(v, source);
@@ -1844,7 +1867,8 @@ impl SoundEngine {
                     && instance.sound.is_some()
                     && instance.event.is_some()
                 {
-                    let vol = instance.volume_with(base_volume);
+                    let vol =
+                        instance.own_volume_with(base_volume, self.own_volumes.as_deref());
                     let distance = instance
                         .sound
                         .as_ref()

@@ -53,6 +53,13 @@ pub enum Kind {
     Drawing(&'static str),
 }
 
+impl Kind {
+    /// Whether it is the list of every sound, which grows with the game's.
+    pub fn is_sounds(&self) -> bool {
+        matches!(self, Kind::Drawing("sounds"))
+    }
+}
+
 /// The file name and the label of each choice.
 pub type Choices = &'static [(&'static str, &'static str)];
 

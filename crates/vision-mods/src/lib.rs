@@ -16,6 +16,7 @@ pub mod motion_blur;
 pub mod nametags;
 pub mod particles;
 pub mod team_colors;
+pub mod sounds;
 pub mod time_changer;
 pub mod views;
 pub mod weather_changer;
@@ -45,6 +46,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &fov::FOV_CHANGER,
     ]
 }
+        &sounds::SOUNDS,
 
 /// A frame begins: what the mods change of how the game draws, for the engine to read.
 pub fn frame() {

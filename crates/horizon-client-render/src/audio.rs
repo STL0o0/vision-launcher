@@ -4078,6 +4078,42 @@ impl Audio {
         v.sort();
         v
     }
+    /// Every sound event, and the key of what its subtitle says.
+    pub fn events_said(&self) -> Vec<(String, Option<String>)> {
+        let registry = &self.engine.registry;
+        let of = |id: &String| registry.get(id).and_then(|e| e.subtitle.clone());
+        registry.names().map(|id| (id.clone(), of(id))).collect()
+    }
+    /// Sets the player's own volumes for single sounds, on those that play too.
+    pub fn set_own_volumes(&mut self, own: Option<Arc<crate::sound_engine::OwnVolumes>>) {
+        let same = match (&self.engine.own_volumes, &own) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if !same {
+            self.engine.own_volumes = own;
+            let master = crate::sound_engine::MASTER;
+            self.engine
+                .refresh_category_volume(master, &mut self.backend);
+        }
+    }
+    /// Plays `event` to hear it, heard alike everywhere and as loud as the game's master volume.
+    pub fn play_preview(&mut self, event: &str) -> InstanceId {
+        let instance = SoundInstance::new(
+            event,
+            crate::sound_engine::MASTER,
+            1.0,
+            1.0,
+            crate::random_source::create(),
+            false,
+            0,
+            crate::sound_engine::Attenuation::None,
+            [0.0; 3],
+            true,
+        );
+        self.play_instance(instance, true).0
+    }
     /// `ClientboundStopSoundPacket`: stop the playing sounds of an event
     /// and/or a source.
     pub fn stop_sounds(&mut self, event: Option<&str>, source: Option<usize>) {

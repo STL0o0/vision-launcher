@@ -127,6 +127,9 @@ its interface.
 - [OverflowParticles](https://github.com/Polyfrost/OverflowParticles) (`6a60cf1537368d935967e954e0a7488e74e3903f`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Colours, sizes, amounts, fading and blend modes for each kind of
   particle, the particle shield and the extra hit particles.
+- [SoundTweaks](https://github.com/Polyfrost/SoundTweaks) (`5e1c7b812041db5cce40206459467c666fff3ccb`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. A volume for every sound of the game, with a preview, and no upper limit
+  if you like.
 
 ## Catnip / Ponder
 

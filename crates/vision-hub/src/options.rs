@@ -186,7 +186,7 @@ impl Hub {
             .iter()
             .filter(|o| module.shown(o) != Shown::Hidden && keep(o))
             .filter(|o| category.is_none_or(|c| o.category == c))
-            .filter(|o| filter.is_empty() || found(o, &filter))
+            .filter(|o| filter.is_empty() || found(o, &filter) || o.kind.is_sounds())
             .collect();
         if options.is_empty() {
             let text = if filter.is_empty() {
@@ -228,6 +228,9 @@ impl Hub {
         name_tab: bool,
     ) -> f32 {
         let (x, w) = (area[0] + self.gutter, area[2] - 2.0 * self.gutter);
+        if options.iter().any(|o| o.kind.is_sounds()) {
+            self.sounds.find(ui, w, &self.filter);
+        }
         let mut y = area[1];
         let mut at = 0;
         while at < options.len() {
@@ -403,6 +406,9 @@ impl Hub {
     }
 
     fn height(&self, ui: &Ui, module: &dyn Module, option: &Opt, w: f32) -> f32 {
+        if option.kind.is_sounds() {
+            return self.sounds.height();
+        }
         if let Kind::Drawing(name) = option.kind {
             return crate::drawing::height(module, name, option.key, w);
         }
@@ -445,6 +451,12 @@ impl Hub {
     fn row(&mut self, ui: &mut Ui, module: &'static dyn Module, option: &'static Opt, rect: Rect) {
         let target = Target::new(module, option.key);
         let enabled = module.shown(option) == Shown::Yes;
+        if option.kind.is_sounds() {
+            ui.faded(if enabled { 1.0 } else { 0.5 }, |ui| {
+                self.sound_page(ui, rect, enabled);
+            });
+            return;
+        }
         if let Kind::Drawing(name) = option.kind {
             ui.faded(if enabled { 1.0 } else { 0.5 }, |ui| {
                 self.drawn(ui, target, name, rect, enabled);
@@ -953,7 +965,7 @@ impl Hub {
 }
 
 /// `text` as a number, without the unit it may still have.
-fn read_number(text: &str, range: &vision_config::option::Range) -> Option<f64> {
+pub(crate) fn read_number(text: &str, range: &vision_config::option::Range) -> Option<f64> {
     let text = text.trim();
     // A value written as 80% of 0..1 is typed the same way.
     let percent = text.ends_with('%') && range.unit != "%";

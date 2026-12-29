@@ -1541,6 +1541,8 @@ struct Game<'a> {
     vision_shapes: horizon_client::gfx::vision_shapes::Shapes,
     /// The last tick of the particle Vision's menu shows in the world.
     previewed: Option<u64>,
+    /// The sound Vision's menu plays to hear it.
+    sound_preview: Option<horizon_client::sound_engine::InstanceId>,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -9319,6 +9321,7 @@ impl Game<'_> {
         self.apply_requested_camera_type();
         self.vision_views_frame();
         self.vision_particles_frame();
+        self.vision_sounds_frame();
         self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();
@@ -12551,6 +12554,7 @@ impl<'a> Game<'a> {
             save,
             pending_provenance_saves: Vec::new(),
             level,
+            sound_preview: None,
             player_autosaves: Default::default(),
             pending_autosave_notification: false,
             world_writes: Default::default(),
