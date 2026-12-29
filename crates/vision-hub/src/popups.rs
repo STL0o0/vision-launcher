@@ -10,7 +10,7 @@ use crate::{
     ui::{Mouse, QUICK, Request, Sound, Ui, id},
     widgets::{Field, Look},
 };
-use vision_config::{Kind, Value, share};
+use vision_config::{Kind, Value, option::Cell, share};
 
 /// What a menu entry or an answer does.
 #[derive(Clone, Debug, PartialEq)]
@@ -507,6 +507,10 @@ fn has_alpha(target: &Target) -> bool {
 fn choices_of(target: &Target) -> Option<vision_config::option::Choices> {
     match target.module.option(target.key)?.kind {
         Kind::Dropdown(c) | Kind::Radio(c) | Kind::Multi(c) => Some(c),
+        Kind::Rows(cells, _) => match cells.get(target.part?)? {
+            Cell::Pick(c) => Some(c),
+            _ => None,
+        },
         _ => None,
     }
 }

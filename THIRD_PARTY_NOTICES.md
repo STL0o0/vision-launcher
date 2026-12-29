@@ -137,6 +137,9 @@ its interface.
 - [Chatting](https://github.com/Polyfrost/Chatting) (`9d33f005ccf39fc2055b5dc8649ac7eba961be8a`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Chat tabs, heads, search, pictures, copying, own messages, shortcuts,
   smooth motion and the chat in the HUD editor.
+- [AutoText](https://github.com/Polyfrost/AutoText) (`3f4f438128a97b38e801c400f8033f2df7e774e3`), Copyright (C)
+  Polyfrost Inc. and contributors, AGPL-3.0. Auto Text, in `crates/vision-mods-agpl`: keys that send a line or write
+  it into the chat, its page of rows, and the `/autotext` command.
 
 ## Catnip / Ponder
 

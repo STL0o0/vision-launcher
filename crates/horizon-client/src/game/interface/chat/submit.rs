@@ -46,6 +46,10 @@ impl ChatSubmitHost for Game<'_> {
     }
 
     fn handle_input(&mut self, message: &str) {
+        if self.vision_says(message) {
+            self.ui.chat.add_recent(message);
+            return;
+        }
         self.handle_chat_input(&vision_client::mods::chat::sent(message));
     }
 

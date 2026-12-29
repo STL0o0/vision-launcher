@@ -9,7 +9,7 @@ use crate::{
     ui::{SLOW, Sound, Ui, id},
     widgets::Look,
 };
-use vision_config::{Keybind, Kind, Module, Value};
+use vision_config::{Keybind, Kind, Module, Value, option::Cell};
 
 /// One bind of a mod or of the game.
 #[derive(Clone)]
@@ -30,6 +30,9 @@ pub fn all(ui: &Ui) -> Vec<Bind> {
     let others = ui.modules.iter().copied().filter(|m| m.id() != own.id());
     for m in std::iter::once(own).chain(others) {
         for o in m.options() {
+            if let Kind::Rows(cells, _) = o.kind {
+                rows(&mut out, m, o.key, cells);
+            }
             if !matches!(o.kind, Kind::Keys) || o.internal {
                 continue;
             }
@@ -59,10 +62,40 @@ pub fn all(ui: &Ui) -> Vec<Bind> {
     out
 }
 
+/// The binds in the rows of an option, by the text beside them.
+fn rows(out: &mut Vec<Bind>, m: &'static dyn Module, key: &'static str, cells: &[Cell]) {
+    let list = m.value(key);
+    let list = list.as_ref().and_then(Value::as_list).unwrap_or_default();
+    let text = cells.iter().position(|c| matches!(c, Cell::Text(_)));
+    for (i, row) in list.iter().enumerate() {
+        let row = row.as_list().unwrap_or_default();
+        let named = text.and_then(|at| row.get(at)?.as_text());
+        let title: String = named.unwrap_or_default().chars().take(40).collect();
+        for (part, bind) in row.iter().enumerate() {
+            let Some(bind) = bind.as_keys() else { continue };
+            out.push(Bind {
+                of: KeysFor::Option(Target::new(m, key).at(i).part(part)),
+                title: if title.is_empty() {
+                    "Untitled".into()
+                } else {
+                    title.clone()
+                },
+                about: String::new(),
+                group: m.about().name.into(),
+                icon: crate::mods::icon(m),
+                bind: bind.clone(),
+                is_default: !bind.is_bound(),
+            });
+        }
+    }
+}
+
 /// Binds `of`, or puts back its default for `None`.
 pub fn bind(ui: &mut Ui, of: &KeysFor, to: Option<Keybind>) {
     match (of, to) {
         (KeysFor::Option(t), Some(bind)) => _ = t.set(Value::Keys(bind)),
+        // One in a list has no default of its own.
+        (KeysFor::Option(t), None) if t.part.is_some() => _ = t.set(Value::Keys(Keybind::none())),
         (KeysFor::Option(t), None) => _ = t.module.reset(t.key),
         (KeysFor::Game(name), to) => ui.host.set_game_key(name, to),
     }

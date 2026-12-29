@@ -41,6 +41,8 @@ pub enum Kind {
     TextList,
     /// Two texts in each row; what the empty boxes show.
     Pairs([&'static str; 2]),
+    /// Rows of several controls each, no more than so many; the player sorts and copies them.
+    Rows(&'static [Cell], usize),
     NumberList(Range),
     SliderList(Range),
     ColourList {
@@ -60,6 +62,16 @@ impl Kind {
     pub fn is_sounds(&self) -> bool {
         matches!(self, Kind::Drawing("sounds"))
     }
+}
+
+/// One control in a row of [`Kind::Rows`].
+#[derive(Clone, Copy, Debug)]
+pub enum Cell {
+    Switch,
+    /// With what the empty box shows.
+    Text(&'static str),
+    Pick(Choices),
+    Keys,
 }
 
 /// The file name and the label of each choice.
@@ -245,6 +257,9 @@ impl Opt {
     pub fn pairs(title: &'static str, hints: [&'static str; 2]) -> Self {
         Self::new(title, Kind::Pairs(hints))
     }
+    pub fn rows(title: &'static str, cells: &'static [Cell], most: usize) -> Self {
+        Self::new(title, Kind::Rows(cells, most))
+    }
 
     pub fn about(mut self, text: &'static str) -> Self {
         self.about = text;
@@ -396,6 +411,22 @@ impl Opt {
                 let list = value.as_list()?;
                 Some(Value::List(
                     list.iter().filter(|v| known(choices, v)).cloned().collect(),
+                ))
+            }
+            Kind::Rows(cells, most) => {
+                let fits = |(cell, v): (&Cell, &Value)| match cell {
+                    Cell::Switch => v.as_bool().is_some(),
+                    Cell::Text(_) => v.as_text().is_some(),
+                    Cell::Pick(choices) => known(choices, v),
+                    Cell::Keys => v.as_keys().is_some(),
+                };
+                let row = |v: &&Value| {
+                    v.as_list()
+                        .is_some_and(|l| l.len() == cells.len() && cells.iter().zip(l).all(fits))
+                };
+                let list = value.as_list()?;
+                Some(Value::List(
+                    list.iter().filter(row).take(*most).cloned().collect(),
                 ))
             }
             Kind::Colour { alpha: false } => {

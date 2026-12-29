@@ -12,7 +12,7 @@ use crate::{
 use std::fmt;
 use vision_config::{
     Kind, Module, Opt, Value,
-    option::{Choices, Level, Shown},
+    option::{Cell, Choices, Level, Shown},
 };
 
 /// One option of one mod, or one entry of its list.
@@ -21,11 +21,14 @@ pub struct Target {
     pub module: &'static dyn Module,
     pub key: &'static str,
     pub index: Option<usize>,
+    /// The control in a row of several.
+    pub part: Option<usize>,
 }
 
 impl PartialEq for Target {
     fn eq(&self, other: &Self) -> bool {
-        self.module.id() == other.module.id() && self.key == other.key && self.index == other.index
+        self.module.id() == other.module.id()
+            && (self.key, self.index, self.part) == (other.key, other.index, other.part)
     }
 }
 impl fmt::Debug for Target {
@@ -40,6 +43,7 @@ impl Target {
             module,
             key,
             index: None,
+            part: None,
         }
     }
     pub fn at(self, index: usize) -> Self {
@@ -48,10 +52,22 @@ impl Target {
             ..self
         }
     }
+    pub fn part(self, part: usize) -> Self {
+        Self {
+            part: Some(part),
+            ..self
+        }
+    }
     pub fn get(&self) -> Option<Value> {
         let value = self.module.value(self.key)?;
         match self.index {
-            Some(i) => value.as_list()?.get(i).cloned(),
+            Some(i) => {
+                let entry = value.as_list()?.get(i)?;
+                match self.part {
+                    Some(part) => entry.as_list()?.get(part).cloned(),
+                    None => Some(entry.clone()),
+                }
+            }
             None => Some(value),
         }
     }
@@ -65,11 +81,15 @@ impl Target {
         let Some(slot) = list.get_mut(i) else {
             return false;
         };
-        *slot = value;
+        match (self.part, slot) {
+            (None, slot) => *slot = value,
+            (Some(part), Value::List(row)) if part < row.len() => row[part] = value,
+            _ => return false,
+        }
         self.module.set(self.key, Value::List(list))
     }
     pub fn id(&self) -> Id {
-        id((self.module.id(), self.key, self.index))
+        id((self.module.id(), self.key, self.index, self.part))
     }
 }
 
@@ -83,6 +103,7 @@ fn entries(kind: &Kind, value: Option<&Value>) -> Option<usize> {
     match kind {
         Kind::TextList
         | Kind::Pairs(_)
+        | Kind::Rows(..)
         | Kind::ItemList
         | Kind::EffectList
         | Kind::NumberList(_)
@@ -867,6 +888,76 @@ impl Hub {
         }
     }
 
+    /// The controls of row `i` of `list`, up to the four buttons at its end.
+    #[allow(clippy::too_many_arguments)]
+    fn cells(
+        &mut self,
+        ui: &mut Ui,
+        entry: Target,
+        cells: &[Cell],
+        list: &[Value],
+        i: usize,
+        [mut x, y, w, h]: Rect,
+        enabled: bool,
+    ) {
+        let row = list[i].as_list().unwrap_or_default();
+        let on = |row: &[Value]| {
+            let switch = cells.iter().position(|c| matches!(c, Cell::Switch));
+            switch.and_then(|at| row.get(at)?.as_bool()) != Some(false)
+        };
+        let wide = |cell: &Cell| match cell {
+            Cell::Switch => 42.0,
+            Cell::Pick(_) => 140.0,
+            Cell::Keys => 150.0,
+            Cell::Text(_) => 0.0,
+        };
+        let texts = cells.iter().filter(|c| matches!(c, Cell::Text(_))).count();
+        let fixed: f32 = cells.iter().map(|c| wide(c) + 10.0).sum();
+        let rest = ((w - 120.0 - fixed) / texts.max(1) as f32).max(60.0);
+        for (part, (cell, value)) in cells.iter().zip(row).enumerate() {
+            let target = entry.part(part);
+            let mut size = wide(cell);
+            let live = if on(row) { 1.0 } else { 0.55 };
+            match cell {
+                Cell::Switch => {
+                    let now = value.as_bool() == Some(true);
+                    let at = (x, y + h / 2.0 - 10.5);
+                    if let Some(now) = ui.switch(target.id(), at, now, enabled) {
+                        target.set(Value::Bool(now));
+                    }
+                }
+                Cell::Text(hint) => {
+                    size = rest;
+                    let rect = [x, y, size, h];
+                    ui.faded(live, |ui| {
+                        self.text_field(ui, target, rect, hint, Field::default(), enabled)
+                    });
+                }
+                Cell::Pick(choices) => {
+                    let label = place_of(choices, value).map_or("", |c| choices[c].1);
+                    let rect = [x, y + 1.0, size, SMALL_H];
+                    ui.faded(live, |ui| self.select(ui, target, rect, label, enabled));
+                }
+                Cell::Keys => {
+                    let bind = value.as_keys().cloned().unwrap_or_default();
+                    let label = bind.label(|k| ui.host.key_name(k));
+                    let same = |other: &Value| {
+                        let other = other.as_list().unwrap_or_default();
+                        let keys = other.get(part).and_then(Value::as_keys);
+                        on(other) && keys.is_some_and(|k| k.conflicts_with(&bind))
+                    };
+                    let clash = on(row) && list.iter().filter(|o| same(o)).count() > 1;
+                    let rect = [x, y + 1.0, size, SMALL_H];
+                    let of = KeysFor::Option(target);
+                    ui.faded(live, |ui| {
+                        self.key_button(ui, of, rect, &label, bind.is_bound(), clash, enabled)
+                    });
+                }
+            }
+            x += size + 10.0;
+        }
+    }
+
     /// The entries of a list option, each with its control and a button that takes it out.
     fn list(
         &mut self,
@@ -917,8 +1008,7 @@ impl Hub {
                         let now = pair.get(side).and_then(Value::as_text).unwrap_or_default();
                         let now = now.to_owned();
                         let of = id((entry.id(), side));
-                        let (out, text) =
-                            ui.field(of, cell, &now, hint, Field::default(), enabled);
+                        let (out, text) = ui.field(of, cell, &now, hint, Field::default(), enabled);
                         if out.changed && side < pair.len() {
                             pair[side] = Value::Text(text);
                             typed = true;
@@ -928,6 +1018,9 @@ impl Hub {
                     if typed {
                         entry.set(Value::List(pair));
                     }
+                }
+                Kind::Rows(cells, _) => {
+                    self.cells(ui, entry, cells, &list, i, [x, y, w, 34.0], enabled)
                 }
                 kind => {
                     let hint = match kind {
@@ -942,8 +1035,16 @@ impl Hub {
                 let cell = [x + w - 30.0 * n, y + 3.0, 28.0, 28.0];
                 ui.icon_button(id((of, i, icon)), cell, icon, 14.0, tip, on && enabled)
             };
-            if matches!(option.kind, Kind::Order { .. }) {
-                for (n, icon, to) in [(2.0, "up", i.checked_sub(1)), (1.0, "down", Some(i + 1))] {
+            let sorts = match option.kind {
+                Kind::Order { .. } => Some(1.0),
+                Kind::Rows(..) => Some(3.0),
+                _ => None,
+            };
+            if let Some(at) = sorts {
+                for (n, icon, to) in [
+                    (at + 1.0, "up", i.checked_sub(1)),
+                    (at, "down", Some(i + 1)),
+                ] {
                     let to = to.filter(|t| *t < list.len());
                     if slot(ui, n, icon, "", to.is_some())
                         && let Some(to) = to
@@ -953,12 +1054,33 @@ impl Hub {
                         change = Some(new);
                     }
                 }
-            } else if slot(ui, 1.0, "trash", "Remove", true) {
+            }
+            if let Kind::Rows(_, most) = option.kind
+                && slot(ui, 2.0, "copy", "Make another like it", list.len() < most)
+            {
+                let mut new = list.clone();
+                new.insert(i + 1, list[i].clone());
+                change = Some(new);
+            }
+            if !matches!(option.kind, Kind::Order { .. }) && slot(ui, 1.0, "trash", "Remove", true)
+            {
                 let mut new = list.clone();
                 new.remove(i);
                 change = Some(new);
             }
             y += 40.0;
+        }
+        let mut room = true;
+        if let Kind::Rows(_, most) = option.kind {
+            room = list.len() < most;
+            let words = format!("{} of {most}", list.len());
+            ui.text(
+                &words,
+                (x + 114.0, y + 17.0),
+                SMALL,
+                Align::Left,
+                ui.t.muted,
+            );
         }
         if !matches!(option.kind, Kind::Order { .. })
             && ui.button(
@@ -967,7 +1089,7 @@ impl Hub {
                 "Add",
                 Some("plus"),
                 Look::Plain,
-                enabled,
+                enabled && room,
             )
         {
             let mut new = list.clone();

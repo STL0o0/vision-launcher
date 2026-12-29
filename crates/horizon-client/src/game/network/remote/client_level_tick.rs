@@ -99,6 +99,7 @@ impl Game<'_> {
         // GameRenderer.tick, before ClientLevel.tickEntities: Camera.tick eases the eye height and
         // field of view toward the player as its last tick left it (#16178).
         self.tick_fov();
+        self.vision_texts();
         self.tick_remote_player(running, hold)
     }
 }

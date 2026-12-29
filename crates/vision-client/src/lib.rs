@@ -260,6 +260,15 @@ impl Vision {
         }
     }
 
+    /// Opens the settings of one mod.
+    pub fn open_mod(&mut self, module: &'static str) {
+        self.open();
+        self.hub.go(vision_hub::Page::Options {
+            module,
+            tab: String::new(),
+        });
+    }
+
     /// Opens the HUD editor, over the menu when that is open.
     pub fn edit(&mut self) {
         if self.mode != Mode::Editor {
