@@ -283,6 +283,16 @@ pub struct Subject {
     pub team: Option<u32>,
 }
 
+impl Frame {
+    /// Whether any hitbox changes, or shows only, when the player aims at it.
+    pub fn by_aim(&self) -> bool {
+        Sort::ALL.iter().any(|sort| {
+            let look = self.settings.effective(*sort);
+            look.shown == Shown::Hovered || look.hover
+        })
+    }
+}
+
 /// Starts a frame, or `None` when none of the hitboxes show.
 pub fn frame(now: Now<'_>) -> Option<Frame> {
     let settings = HITBOXES.get();
