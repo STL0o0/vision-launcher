@@ -204,6 +204,9 @@ pub struct HudAtlas {
 }
 /// Atlas rows reserved for glyphs rasterized at run time.
 pub const GLYPH_ROWS: u32 = 512;
+/// hud.wgsl's offsets of a UV for a stroke of Vision's glint over an item, and for one alone.
+pub const STROKE: f32 = 6.0;
+const ALONE: f32 = 8.0;
 /// The atlas's height is a multiple of this. Whole pages of [`paged_maps`](crate::paged_maps)
 /// and few enough spare rows: at 4096 texels wide, 1024 rows are 16 MB.
 const ROW_STEP: u32 = 256;
@@ -2501,6 +2504,8 @@ pub struct HudBatch {
     pub glint_alpha: f32,
     /// PvP & HUD's glint colour (`pvp::Tweaks::glint_texel`), 0 for vanilla's.
     pub glint_colour: u32,
+    /// Vision's glint on the items drawn next, in place of vanilla's.
+    pub strokes: Option<horizon_hooks::look::Strokes>,
     /// A resource pack text shader's `GameTime`: the day's fraction
     /// (`gameTime % 24000` and the partial tick, over 24000).
     pub game_time: f32,
@@ -2793,6 +2798,7 @@ impl HudBatch {
             end_portal: EndPortalFill::default(),
             glint_alpha: 0.75,
             glint_colour: 0,
+            strokes: None,
             game_time: 0.0,
             text_blocks: Vec::new(),
             blur_at: 0,
@@ -2823,6 +2829,7 @@ impl HudBatch {
         self.end_portal = EndPortalFill::default();
         self.glint_alpha = 0.75;
         self.glint_colour = 0;
+        self.strokes = None;
         self.game_time = 0.0;
         self.text_blocks.clear();
         self.blur_at = 0;
@@ -3129,6 +3136,45 @@ impl HudBatch {
                 cit_tint: u32::MAX,
                 text: 0,
             });
+        }
+    }
+    /// [`Self::quad_3d_glint`] by a stroke of Vision's glint in `colour` (RGBA).
+    pub fn quad_3d_stroke(
+        &mut self,
+        p: [[f32; 3]; 4],
+        uv: [[f32; 2]; 4],
+        glint_uv: [[f32; 2]; 4],
+        colour: u32,
+    ) {
+        let start = self.vertices.len();
+        self.quad_3d_glint(p, uv.map(|[u, v]| [u + STROKE - 2.0, v]), glint_uv, false);
+        for v in &mut self.vertices[start..] {
+            v.color = colour;
+        }
+    }
+    /// The slot behind a shiny potion (GlintColorizer): the glint alone over `rect`, added to what
+    /// is there or `opaque`.
+    pub fn glint_slot(&mut self, atlas: &HudAtlas, rect: [f32; 4], opaque: bool) {
+        let Some(strokes) = self.strokes else {
+            return;
+        };
+        let [x, y, w, h] = rect;
+        let white = atlas.white;
+        let mid = [(white.u0 + white.u1) / 2.0, (white.v0 + white.v1) / 2.0];
+        for (n, colour) in strokes.colours.into_iter().enumerate() {
+            let alone = opaque && n == 0;
+            let start = self.vertices.len();
+            self.quad_glint(
+                [[x, y], [x, y + h], [x + w, y + h], [x + w, y]],
+                [[mid[0] + if alone { ALONE } else { STROKE }, mid[1]]; 4],
+                // The item's own UV, times GLINT_TEXTURING's scale over 1.8's atlas of 64 items.
+                [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]]
+                    .map(|at| strokes.uv(n, at.map(|c| c * 0.25))),
+                colour,
+            );
+            if !alone {
+                self.blend_since(start, Blend::Additive);
+            }
         }
     }
     /// Draw a sorted model with atlas and standalone faces sharing one depth range and pass.
@@ -9097,6 +9143,7 @@ texture=wide",
                 end_portal: EndPortalFill::default(),
                 glint_alpha: 0.75,
                 glint_colour: 0,
+                strokes: None,
                 game_time: 0.0,
                 text_blocks: Vec::new(),
                 blur_at: 0,
@@ -9146,6 +9193,7 @@ texture=wide",
             end_portal: EndPortalFill::default(),
             glint_alpha: 0.75,
             glint_colour: 0,
+            strokes: None,
             game_time: 0.0,
             text_blocks: Vec::new(),
             blur_at: 0,

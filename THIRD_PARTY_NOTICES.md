@@ -104,6 +104,9 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Team Colors for names and hitboxes, by ImToggle.
 - [DamageTint](https://github.com/Polyfrost/DamageTint) (`38ebfe799b30a1839c7e8a7d8cddeefd0626d563`), Copyright (C)
   Polyfrost Inc. and contributors, LGPL-3.0. Damage Tint: the colours of what was hurt and how they mix.
+- [GlintColorizer](https://github.com/Polyfrost/GlintColorizer) (`6472f562009abedfc8bf01f02eafac9162df8835`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. The enchantment glint's colours and movement. Its shiny potions
+  are adapted from ShinyPots by RoccoDev, LGPL-3.0.
 
 ## Catnip / Ponder
 

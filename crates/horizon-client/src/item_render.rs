@@ -96,6 +96,9 @@ pub struct Glint {
     /// `ENTITY_GLINT_TEXTURING`'s 0.5 for items in the world and
     /// `ARMOR_ENTITY_GLINT_TEXTURING`'s 0.16 for armour (entity.wgsl).
     pub scale: f32,
+    /// The kind of item (`horizon_hooks::look::Glints::world`) whose strokes entity.wgsl draws in
+    /// place of this one.
+    pub strokes: Option<u8>,
 }
 impl Glint {
     /// `Util.getMillis() * glintSpeed * 8.0` as vanilla's long.
@@ -113,6 +116,10 @@ impl Glint {
     /// the shader samples the dedicated glint texture with vanilla's
     /// repeating `GlintSampler`, so the UVs stay unwrapped.
     pub fn uv(&self, model: [f32; 2]) -> [f32; 2] {
+        if let Some(kind) = self.strokes {
+            // entity.wgsl's `item_glint_over` turns the model's own UV.
+            return [model[0] + 4.0 * f32::from(kind) + 4.0, model[1]];
+        }
         let ticks = Self::ticks(self.millis, self.speed);
         let offset0 = (ticks % 110_000) as f32 / 110_000.0;
         let offset1 = (ticks % 30_000) as f32 / 30_000.0;
@@ -147,6 +154,7 @@ impl GlintFrame {
             alpha: self.alpha,
             millis: self.millis,
             scale,
+            strokes: None,
         })
     }
     /// [`Glint::scroll_ticks`] for this frame.

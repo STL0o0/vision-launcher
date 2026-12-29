@@ -2143,6 +2143,38 @@ pub(super) fn player_preview_quads_no_cull(
 /// the transformed glint UV, and whether it is the armour's glint.
 pub(super) type PreviewGlint = ([[f32; 3]; 4], [[f32; 2]; 4], [[f32; 2]; 4], bool);
 
+/// Vision's strokes over a GUI model: the faces, their atlas UV and the model's, past 3 by the
+/// kind of item (`item_render::Glint::uv`).
+fn emit_strokes(
+    batch: &mut horizon_client::hud::HudBatch,
+    (p, uv, at): ([[f32; 3]; 4], [[f32; 2]; 4], [[f32; 2]; 4]),
+) {
+    let Some(glints) = horizon_hooks::look::engine::get().glints else {
+        return;
+    };
+    let kind = ((at[0][0] - 3.0) / 4.0).clamp(0.0, 2.0) as usize;
+    let strokes = glints.world[kind];
+    for (n, colour) in strokes.colours.into_iter().enumerate() {
+        let at = at.map(|[u, v]| {
+            let u = u - 4.0 * kind as f32 - 4.0;
+            strokes.uv(n, [u * 0.5, v * 0.5])
+        });
+        batch.quad_3d_stroke(p, uv, at, colour);
+    }
+}
+
+/// A glint face of a GUI model into `batch`.
+pub(super) fn emit_glint(
+    batch: &mut horizon_client::hud::HudBatch,
+    (p, uv, glint_uv, armor): PreviewGlint,
+) {
+    if !armor && glint_uv[0][0] >= 3.0 {
+        emit_strokes(batch, (p, uv, glint_uv));
+    } else {
+        batch.quad_3d_glint(p, uv, glint_uv, armor);
+    }
+}
+
 /// `EquipmentLayerRenderer.renderLayers`' glint on a GUI model: the faces of
 /// the layers drawn with a glint render type because their stack `hasFoil`,
 /// `armorCutoutNoCullGlint` and the trim's `trimmedArmorGlint`
@@ -2162,6 +2194,7 @@ pub(super) fn preview_glint_quads(
         alpha: frame.alpha,
         millis: frame.millis,
         scale: 0.16,
+        strokes: None,
     };
     let mut out = Vec::new();
     for (index, q) in verts.as_chunks::<4>().0.iter().enumerate() {
@@ -2212,8 +2245,8 @@ pub(super) fn emit_preview(
         has_dynamic |= handle.is_some();
     }
     let glint = batch.vertices.len();
-    for (p, uv, glint_uv, armor) in glints {
-        batch.quad_3d_glint(p, uv, glint_uv, armor);
+    for glint in glints {
+        emit_glint(batch, glint);
     }
     if has_dynamic {
         batch.depth_materials_glint_since(start, glint, clip, quads.iter().map(|q| q.4));
@@ -2559,6 +2592,7 @@ mod preview_tests {
             alpha: 0.75,
             millis: 1234.0,
             scale: 0.16,
+            strokes: None,
         };
         let (pos, uv, glint_uv, is_armor) = glints[0];
         assert!(is_armor);

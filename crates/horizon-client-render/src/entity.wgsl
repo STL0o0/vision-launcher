@@ -47,6 +47,9 @@ struct Globals {
     // The tints of what was hurt (overlay.rs `TINT`), RGBA bytes by kind of damage; [1].w how
     // they mix (`tint_over`).
     tints: array<vec4<u32>, 2>,
+    // The strokes of held, dropped and framed items' glint (horizon_hooks `Strokes`): for each
+    // its turn (cosine, sine, how far it moved), then its colour.
+    glints: array<vec4<f32>, 12>,
 }
 @group(0) @binding(0) var<uniform> globals: Globals;
 // The world warp (gfx/world_warp.rs, `Globals.world_warp`): the bend a mod gives every
@@ -358,9 +361,38 @@ fn tinted_glint(glint: vec4<f32>, packed: u32) -> vec4<f32> {
 // RenderPipelines.GLINT: the source colour is scaled by itself, so `GlintAlpha`
 // is squared along with the sample.
 fn glint_over(color: vec4<f32>, glint: vec4<f32>) -> vec4<f32> {
+    return glint_painted_over(color, glint, globals.colored_count.z);
+}
+fn glint_painted_over(color: vec4<f32>, glint: vec4<f32>, paint: u32) -> vec4<f32> {
     let alpha = globals.fog_ends.w;
-    let g = alpha * tinted_glint(glint, globals.colored_count.z);
+    let g = alpha * tinted_glint(glint, paint);
     return vec4(color.rgb + g.rgb * g.rgb, max(color.a, alpha));
+}
+// The colour of armour's glint.
+fn armor_glint_paint() -> u32 {
+    return select(globals.colored_count.w, globals.colored_count.z, globals.colored_count.w == 0u);
+}
+// An item's glint. Where Vision has its strokes the UV is still the model's, past 3 by the kind
+// of item (item_render.rs `Glint::uv`).
+fn item_glint_over(color: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {
+    if uv.x < 3.0 {
+        return glint_over(color, textureSample(glint_tex, glint_sampler, uv));
+    }
+    let kind = min(u32((uv.x - 3.0) / 4.0), 2u);
+    // ENTITY_GLINT_TEXTURING's scale.
+    let at = (uv - vec2(4.0 * f32(kind) + 4.0, 0.0)) * 0.5;
+    let first = glint_stroke(at, kind * 4u);
+    let second = glint_stroke(at, kind * 4u + 2u);
+    return vec4(color.rgb + first + second, max(color.a, globals.fog_ends.w));
+}
+// GlintColorizer's stroke (Polyfrost, GPL-3.0): the pattern's brightness in the stroke's colour,
+// scaled by itself as vanilla's. The strength is vanilla's option against its default.
+fn glint_stroke(at: vec2<f32>, i: u32) -> vec3<f32> {
+    let turn = globals.glints[i];
+    let uv = vec2(at.x * turn.x - at.y * turn.y + turn.z, at.x * turn.y + at.y * turn.x);
+    let sample = textureSample(glint_tex, glint_sampler, uv);
+    let g = globals.fog_ends.w / 0.75 * max(sample.r, max(sample.g, sample.b)) * globals.glints[i + 1u].rgb;
+    return g * g;
 }
 // CRUMBLING_UV_BEGIN
 fn crumbling_uv(uv: vec2<f32>, packed_origin: vec2<f32>, sprite_size: vec2<f32>, dimensions: vec2<u32>) -> vec2<f32> {
@@ -463,19 +495,20 @@ fn entity_color(in: Out, front: bool) -> vec4<f32> {
         // 33: a translucent item with the glint.
         // Enchantment glint: item.fsh's GLINT path, sampled from
         // enchanted_glint_item at the `GLINT_TEXTURING` UV.
-        color = glint_over(color, textureSample(glint_tex, glint_sampler, glint_uv));
+        color = item_glint_over(color, glint_uv);
     } else if overlay == 46u {
         // 46: a foil item faded by its caller (`FADED_GLINT_ITEM_OVERLAY`): the glint
         // adds its shimmer, but `glint_over`'s alpha floor (`max(color.a, GlintAlpha)`)
         // would stop the fade part-way, so the caller's alpha is kept.
         let faded_alpha = color.a;
-        color = glint_over(color, textureSample(glint_tex, glint_sampler, glint_uv));
+        color = item_glint_over(color, glint_uv);
         color.a = faded_alpha;
     } else if overlay == 36u {
         // Enchanted armour (mobs::render::ARMOR_GLINT): enchanted_glint_armor at the scrolling model UV.
-        color = glint_over(
+        color = glint_painted_over(
             color,
             textureSample(glint_armor_tex, glint_sampler, armor_glint_uv(glint_uv)),
+            armor_glint_paint(),
         );
     }
     let f = max(linear_fog(in.back_fog_x.w, globals.fog.x, globals.fog.y),
@@ -619,7 +652,7 @@ fn energy_swirl_base(in: Out) -> vec4<f32> {
         let alpha = globals.fog_ends.w;
         let g = alpha * tinted_glint(
             textureSample(glint_armor_tex, glint_sampler, armor_glint_uv(in.uv_glint.zw)),
-            globals.colored_count.z,
+            armor_glint_paint(),
         );
         return vec4(g.rgb * g.rgb, 1.0);
     }

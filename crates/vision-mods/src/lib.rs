@@ -5,6 +5,7 @@
 
 pub mod crosshair;
 pub mod damage_tint;
+pub mod glint;
 pub mod hitboxes;
 mod mix;
 pub mod nametags;
@@ -22,6 +23,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &nametags::NAMETAGS,
         &team_colors::TEAM_COLORS,
         &damage_tint::DAMAGE_TINT,
+        &glint::GLINT,
     ]
 }
 
@@ -29,6 +31,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
 pub fn frame() {
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);
+        glint::dress(look);
     });
 }
 
@@ -41,6 +44,7 @@ pub fn pressed(press: &vision_config::keybind::Press<'_>) -> bool {
 pub fn press(module: &str, key: &str) -> bool {
     use crosshair::{CROSSHAIR, Which};
     match (module, Which::of(key)) {
+        ("glint", _) => glint::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
             true

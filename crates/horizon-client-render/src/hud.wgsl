@@ -58,6 +58,17 @@ fn shape(p: vec2<f32>, extent: vec2<f32>, packed: u32, pixel: f32) -> f32 {
         if cover < 0.004 { discard; }
         return vec4(in.color.rgb, cover);
     }
+    // u >= 6: a stroke of Vision's glint in the vertex's colour over the item, masked as below;
+    // u >= 8 the same by itself.
+    if in.uv.x >= 6.0 {
+        let alone = in.uv.x >= 8.0;
+        let mask = textureSample(atlas, atlas_sampler, in.uv - vec2(select(6.0, 8.0, alone), 0.0)).a;
+        let sample = textureSample(glint_tex, glint_sampler, in.glint_uv);
+        if mask < 0.1 { discard; }
+        let g = hud.size.w / 0.75 * max(sample.r, max(sample.g, sample.b)) * in.color.rgb;
+        if alone { return vec4(g, 1.0); }
+        return vec4(g * g * in.color.a, mask * in.color.a);
+    }
     // u >= 2: the GLINT_TEXTURING sample over the item, masked by the item's
     // texture alpha (item.fsh's ALPHA_CUTOUT and GLINT path). u >= 4: the same
     // over a GUI model's armour, from enchanted_glint_armor (ARMOR_ENTITY_GLINT).

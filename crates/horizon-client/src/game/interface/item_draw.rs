@@ -668,6 +668,9 @@ impl Game<'_> {
         // draws: a panic's report (read by the crash hook at panic time)
         // names the item being rendered.
         let _crash = horizon_client::crash::DrawnItem::enter(stack, self.item_glint(stack));
+        if self.vision_shiny_potion(batch, stack, x, y) {
+            return;
+        }
         let renderer = &self.pack.item_renderer;
         if let Some(cached) = renderer.resolve_static_stack(stack, DisplayContext::Gui) {
             item_render::gui::draw(
@@ -727,8 +730,14 @@ impl Game<'_> {
         }
     }
     /// The `ENTITY_GLINT_TEXTURING` inputs of this frame.
-    pub(super) fn glint(&self) -> Option<item_render::Glint> {
+    fn glint(&self) -> Option<item_render::Glint> {
         self.glint_frame.glint(0.5)
+    }
+    /// [`Self::glint`] of an item drawn as `display`: Vision's strokes where it has some.
+    pub(super) fn glint_on(&self, display: DisplayContext) -> Option<item_render::Glint> {
+        let mut glint = self.glint()?;
+        glint.strokes = self.vision_strokes(display);
+        Some(glint)
     }
     /// Submit a resolved item under `pose` (camera-relative) at `light`
     /// (packed lightmap coordinates).
@@ -784,7 +793,7 @@ impl Game<'_> {
             out,
             light: item_hdr_light_level(hdr_light, light),
             lights: (hdr_light == 0).then_some(lights),
-            glint: self.glint(),
+            glint: self.glint_on(state.display),
             tier: hdr_tier,
             core: self.gui.atlas.core_models(),
         };
@@ -808,7 +817,7 @@ impl Game<'_> {
             out,
             light: item_hdr_light(state, light),
             lights: None,
-            glint: self.glint(),
+            glint: self.glint_on(state.display),
             tier: state.hdr_tier,
             core: self.gui.atlas.core_models(),
         };

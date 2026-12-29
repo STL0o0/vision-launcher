@@ -41,6 +41,8 @@ pub struct Look {
     pub time_of_day: Option<i64>,
     /// The rain and thunder levels this player sees (0 to 1); `None` for the world's.
     pub weather: Option<(f32, f32)>,
+    /// The enchantment glint's two strokes, in place of vanilla's one.
+    pub glints: Option<Glints>,
 }
 impl Default for Look {
     fn default() -> Self {
@@ -59,6 +61,7 @@ impl Default for Look {
             hide_effect_icons: false,
             time_of_day: None,
             weather: None,
+            glints: None,
         }
     }
 }
@@ -91,6 +94,35 @@ pub struct Frame {
     pub glint: u32,
     /// How what was just hurt is tinted, in place of `hurt_texel`.
     pub tint: Option<Tint>,
+}
+
+/// The enchantment glint of each kind of item.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glints {
+    /// Of held, dropped and framed items.
+    pub world: [Strokes; 3],
+    pub inventory: Strokes,
+    /// Of shiny potions.
+    pub potion: Strokes,
+    /// Armour's colour, as [`Frame::glint`]; black for no glint.
+    pub armour: u32,
+}
+
+/// The two patterns of a glint, which cross each other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strokes {
+    /// RGBA bytes (`unpack4x8unorm`'s order).
+    pub colours: [u32; 2],
+    /// The cosine and sine of its angle times its scale, then how far it has moved.
+    pub turns: [[f32; 3]; 2],
+}
+
+impl Strokes {
+    /// Where stroke `n` samples the glint for the model UV `[u, v]`.
+    pub fn uv(&self, n: usize, [u, v]: [f32; 2]) -> [f32; 2] {
+        let [cos, sin, moved] = self.turns[n];
+        [u * cos - v * sin + moved, u * sin + v * cos]
+    }
 }
 
 /// The colours of what was just hurt, by the kind of damage, and how they come and go.
@@ -239,6 +271,9 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     }
     if next.weather != before.weather {
         cur.weather = next.weather;
+    }
+    if next.glints != before.glints {
+        cur.glints = next.glints;
     }
 }
 

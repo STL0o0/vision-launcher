@@ -652,10 +652,8 @@ fn emit_gui_geometry(
     }
     let glint = batch.vertices.len();
     if let Some(frame) = frame {
-        for (p, uv, glint_uv, armor) in
-            super::perspective::preview_glint_quads(&scratch.verts, gui, &[], frame)
-        {
-            batch.quad_3d_glint(p, uv, glint_uv, armor);
+        for glint in super::perspective::preview_glint_quads(&scratch.verts, gui, &[], frame) {
+            super::perspective::emit_glint(batch, glint);
         }
     }
     if textured {

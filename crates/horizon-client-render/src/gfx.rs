@@ -384,6 +384,23 @@ pub fn outline_width(width: u32) -> f32 {
 }
 
 /// ScreenSize, stroke width and ProjectionType.PERSPECTIVE layering.
+/// The strokes of items' glints as entity.wgsl has them (`Globals::glints`).
+fn glint_strokes(glints: Option<horizon_hooks::look::Glints>) -> [[f32; 4]; 12] {
+    let mut out = [[0.0; 4]; 12];
+    let Some(glints) = glints else {
+        return out;
+    };
+    for (kind, strokes) in glints.world.iter().enumerate() {
+        for (n, ([cos, sin, moved], colour)) in
+            strokes.turns.into_iter().zip(strokes.colours).enumerate()
+        {
+            let at = kind * 4 + n * 2;
+            out[at] = [cos, sin, moved, 0.0];
+            out[at + 1] = colour.to_le_bytes().map(|c| f32::from(c) / 255.0);
+        }
+    }
+    out
+}
 pub fn outline_params(width: u32, height: u32) -> [f32; 4] {
     [
         width as f32,
@@ -1175,6 +1192,9 @@ struct Globals {
     world_warp: world_warp::WarpUniform,
     /// How what was hurt is tinted (`horizon_hooks::look::Tint`): seven colours, then the blend.
     tints: [[u32; 4]; 2],
+    /// The glints of held, dropped and framed items (`horizon_hooks::look::Strokes`): for both
+    /// strokes the turn, then the colour.
+    glints: [[f32; 4]; 12],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -8945,7 +8965,10 @@ impl Renderer {
                 frame.look.hurt_texel,
                 // PvP & HUD's glint colour: entity.wgsl's `tinted_glint`, 0 for vanilla's.
                 frame.look.glint,
-                0,
+                // Armour's glint colour where it has its own, 0 for the one before.
+                horizon_hooks::look::engine::get()
+                    .glints
+                    .map_or(0, |g| g.armour),
             ],
             emissive_layers: {
                 let mut layers = [[0; 4]; crate::native_emissive::MAX];
@@ -8991,6 +9014,7 @@ impl Renderer {
                 let [a, b, c, d, e, f, g] = t.colours;
                 [[a, b, c, d], [e, f, g, t.blend]]
             }),
+            glints: glint_strokes(horizon_hooks::look::engine::get().glints),
         };
         self.uploads
             .buffer(&mut encoder, &self.globals, 0, bytemuck::bytes_of(&globals));

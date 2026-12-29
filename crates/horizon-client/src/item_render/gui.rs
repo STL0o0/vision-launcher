@@ -116,7 +116,20 @@ fn emit(batch: &mut HudBatch, fan: &[Point], color: impl Fn(Vec2) -> u32, glint:
     for i in 1..fan.len().saturating_sub(1) {
         let (a, b, c) = (fan[0], fan[i], fan[i + 1]);
         let corners = [a, b, c, c];
-        if let Some(glint) = glint {
+        if let Some(glint) = glint
+            && let Some(strokes) = batch.strokes
+        {
+            let start = batch.vertices.len();
+            for (n, colour) in strokes.colours.into_iter().enumerate() {
+                batch.quad_glint(
+                    corners.map(|v| v.p.to_array()),
+                    corners.map(|v| [v.uv[0] + crate::hud::STROKE, v.uv[1]]),
+                    corners.map(|v| strokes.uv(n, v.glint_uv.map(|c| c * glint.scale))),
+                    colour,
+                );
+            }
+            batch.blend_since(start, crate::hud::Blend::Additive);
+        } else if let Some(glint) = glint {
             let start = batch.vertices.len();
             batch.quad_glint(
                 corners.map(|v| v.p.to_array()),
@@ -464,6 +477,7 @@ fn draw_now(
             alpha: glint_alpha,
             millis: time * 1000.0,
             scale: 8.0,
+            strokes: None,
         });
     batch.glint_alpha = glint_alpha;
     let cit = state.cit_glint.as_deref().zip(renderer.cit.as_ref());

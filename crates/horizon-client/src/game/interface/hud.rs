@@ -141,6 +141,7 @@ impl Game<'_> {
         }
         batch.reset(size, self.settings.gui_scale_inputs());
         batch.glint_colour = self.pvp_glint_texel();
+        self.vision_glint_batch(batch);
         batch.game_time = horizon_client::gfx::shader_game_time(
             self.world.game_time,
             self.clock.fraction() as f32,

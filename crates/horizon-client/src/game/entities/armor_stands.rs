@@ -4032,7 +4032,7 @@ impl Game<'_> {
                 lights: Some(horizon_client::block_entity_render::diffuse_lights(
                     self.nether_lighting(),
                 )),
-                glint: self.glint(),
+                glint: self.glint_on(DisplayContext::Head),
                 tier: 0,
                 core: self.gui.atlas.core_models(),
             };

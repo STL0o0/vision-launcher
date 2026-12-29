@@ -488,6 +488,7 @@ fn prepared_item_atlas_matches_pinned_vanilla() {
         speed: 0.0,
         alpha: 0.75,
         scale: 8.0,
+        strokes: None,
     };
     let uv = glint.uv([book.u0, book.v0]);
     for (got, want) in uv.into_iter().zip([2.919935, 3.101028]) {

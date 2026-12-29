@@ -804,7 +804,7 @@ impl Game<'_> {
                 } else {
                     None
                 },
-                glint: self.glint(),
+                glint: self.glint_on(horizon_assets::item_model::DisplayContext::Head),
                 tier: 0,
                 core: self.gui.atlas.core_models(),
             };
