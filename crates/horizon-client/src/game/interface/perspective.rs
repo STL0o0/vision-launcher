@@ -324,7 +324,9 @@ impl Game<'_> {
         let previous = self.camera_type;
         let mut next = previous.cycle();
         self.native_camera_type_cycle(previous, &mut next);
-        self.apply_camera_type(next);
+        if !self.vision_cycles(next) {
+            self.apply_camera_type(next);
+        }
     }
     /// `Options.setCameraType`, then `Minecraft.handleKeybinds`' check: the chain
     /// follows the first-person view.
@@ -431,7 +433,7 @@ impl Game<'_> {
             |distance| {
                 let mut distance = distance * pull;
                 self.native_camera_distance(partial, kind.is_mirrored(), &entity, &mut distance);
-                distance
+                super::vision_views::far(distance)
             },
             |from, to| {
                 let hit = clip_world(
@@ -446,6 +448,7 @@ impl Game<'_> {
                 (!hit.miss).then_some([hit.hit.location.x, hit.hit.location.y, hit.hit.location.z])
             },
         );
+        super::vision_views::settle(&mut view);
         let mut detached = None;
         self.native_camera_detached(&mut detached);
         if let Some(detached) = detached {

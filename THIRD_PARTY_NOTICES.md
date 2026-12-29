@@ -119,6 +119,11 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Full Bright: light in the dark.
 - [PolyZoom](https://github.com/Polyfrost/PolyZoom) (`1cb8b74603c5de40735f699de94441518eeb776b`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Zoom, with its settings and easing, which are Zoomify's by isXander.
+- [BehindYouV3](https://github.com/Polyfrost/BehindYouV3) (`9b5ee4c8392bf157ac3adfb57409192c8ee17c45`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Camera Views: keys for the views from behind and in front, and the glide
+  between them.
+- [FOVTweaks](https://github.com/Polyfrost/FOVTweaks) (`95355b54c2b37de61fee0d06106de753722b52ca`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. FOV Changer: what widens and narrows the view.
 
 ## Catnip / Ponder
 

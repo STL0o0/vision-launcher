@@ -6,6 +6,7 @@
 pub mod color_saturation;
 pub mod crosshair;
 pub mod damage_tint;
+pub mod fov;
 pub mod fullbright;
 pub mod glint;
 pub mod hitboxes;
@@ -15,6 +16,7 @@ pub mod motion_blur;
 pub mod nametags;
 pub mod team_colors;
 pub mod time_changer;
+pub mod views;
 pub mod weather_changer;
 pub mod zoom;
 
@@ -37,6 +39,8 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &weather_changer::WEATHER_CHANGER,
         &fullbright::FULL_BRIGHT,
         &zoom::ZOOM,
+        &views::VIEWS,
+        &fov::FOV_CHANGER,
     ]
 }
 

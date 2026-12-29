@@ -9315,6 +9315,7 @@ impl Game<'_> {
         // player's own model stay smooth while the level is frozen.
         let camera_alpha = self.clock.camera_fraction();
         self.apply_requested_camera_type();
+        self.vision_views_frame();
         self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();

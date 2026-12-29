@@ -55,7 +55,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 19 | PolyWeather | GPL | Weather Changer | done |
 | 20 | PolyFullBright | GPL | Full Bright | done |
 | 21 | PolyZoom (with PolyZoomOld) | GPL | Zoom | done |
-| 22 | BehindYouV3, FOVTweaks | GPL | Look Behind, FOV | todo |
+| 22 | BehindYouV3, FOVTweaks | GPL | Camera Views, FOV Changer | done |
 | 23 | OverflowAnimationsV2 | GPL | Old Animations | todo |
 | 24 | OverflowParticles | GPL | Particles | todo |
 | 25 | SoundTweaks | GPL | Sound Tweaks | todo |

@@ -159,6 +159,7 @@ impl Game<'_> {
         let effect = self.fov_effect_scale();
         let target = self.fov_player().map_or(1.0, |player| {
             let base = field_of_view_modifier(&player, first_person, effect);
+            let base = self.vision_fov_modifier(&player, base);
             let mut modifier = base;
             self.native_compute_fov_modifier(&player, base, &mut modifier);
             valid_fov_modifier(modifier, base)
@@ -272,9 +273,9 @@ impl Game<'_> {
             self.settings.fov as i32,
             self.fov_effect_scale(),
             self.death_time(),
-            self.camera_fluid(camera),
+            self.vision_fov_fluid(camera),
             false,
-        );
+        ) * vision_client::mods::views::fov_scale(self.settings.fov);
         let vanilla = self.zoomed_fov_degrees(fov);
         let mut degrees = vanilla;
         self.native_compute_fov(partial, camera, &mut degrees);
