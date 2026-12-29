@@ -2104,6 +2104,10 @@ struct Game<'a> {
     riding: Option<u32>,
     /// The settings the levels' numerals (`vision_mods::tweaks::numerals`) were last set by.
     numerals_seen: Option<u64>,
+    /// When the button that leaves the world was last pressed, where that asks for a second time.
+    leave_pressed: Option<Instant>,
+    /// The block entities last left out (`vision_mods::tweaks::entity_limits`).
+    block_limits_seen: (bool, bool, Option<f32>),
     /// Vehicles that gained a rider this tick whose `START_RIDING_TRIGGER` was
     /// not fired yet (`game/entities/boarding.rs`), for a guest's turn.
     started_riding: Vec<u32>,
@@ -6325,7 +6329,10 @@ impl Game<'_> {
                             |_, _, _, _| {},
                         )
                 };
-            } else if r.instances_still_skulls() {
+            } else if r.instances_still_skulls()
+                && matches!(horizon_client::vision::block_entity_limits(), (true, _, None))
+            {
+                // The still heads' own way has no limits.
                 // Still skulls and heads are kept and drawn as instances; the rest goes on.
                 let renderer = self.res.block_entity_render();
                 let section_revision = |pos| r.block_entity_section_revision(pos);
@@ -12855,6 +12862,8 @@ impl<'a> Game<'a> {
             cart_models: prepared.cart_models,
             riding: None,
             numerals_seen: None,
+            leave_pressed: None,
+            block_limits_seen: (true, true, None),
             started_riding: Vec::new(),
             rotation_forced: false,
             posed_rider: None,

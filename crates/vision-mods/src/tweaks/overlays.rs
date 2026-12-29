@@ -1,5 +1,5 @@
 //! What covers the screen while you burn or dive. A port of Easeify's overlay options (Polyfrost,
-//! LGPL-3.0).
+//! LGPL-3.0), and how see-through they are, from PolyPatcher's list of features.
 use vision_config::{Category, Opt, settings};
 
 settings! {
@@ -9,8 +9,10 @@ settings! {
         enabled: bool = false => Opt::switch("Enabled"),
         fire: f32 = 0.0 => Opt::slider("Lower the fire", 0.0, 0.5).step(0.01)
             .format(|v| format!("{:.0}%", v * 100.0)).about("How far down the flames on your screen are.").needs("enabled"),
+        fire_seen: f32 = 100.0 => Opt::slider("Fire opacity", 0.0, 100.0).step(1.0).unit("%").about("Of what Minecraft has.").needs("enabled"),
         no_fire: bool = false => Opt::switch("No fire when it can't hurt")
             .about("Leaves the flames out in Creative and with Fire Resistance.").needs("enabled"),
+        pumpkin: f32 = 100.0 => Opt::slider("Pumpkin opacity", 0.0, 100.0).step(1.0).unit("%").about("The edges you see with a carved pumpkin on.").needs("enabled"),
         no_water: bool = false => Opt::switch("No water overlay").about("Leaves out the water over your eyes.").needs("enabled"),
     }
 }
@@ -22,6 +24,26 @@ pub fn fire(harmless: bool) -> (f32, bool) {
         true => (set.fire, !(set.no_fire && harmless)),
         false => (0.0, true),
     }
+}
+
+/// How much of the pumpkin's edges is seen, 0 to 1.
+pub fn pumpkin() -> f32 {
+    let set = OVERLAYS.get();
+    if set.enabled {
+        set.pumpkin / 100.0
+    } else {
+        1.0
+    }
+}
+
+pub(crate) fn frame() {
+    let set = OVERLAYS.get();
+    let seen = if set.enabled {
+        set.fire_seen / 100.0
+    } else {
+        1.0
+    };
+    horizon_client_render::vision::fire(seen);
 }
 
 pub fn water() -> bool {

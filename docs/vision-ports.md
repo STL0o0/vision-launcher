@@ -66,7 +66,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 30 | BlockOverlay | GPL | Block Overlay | done |
 | 31 | NickHider | GPL | Nick Hider | done |
 | 32 | Small tweaks: RenderTweaks, DroppedItemTweaks, ShakeTweaks, MountOpacity, ScrollTweaks, BetterScreens, NumericalEnchantments, FPSLimiter, LegacyTweaks, Easeify, Spice | GPL, LGPL | Render Tweaks, Dropped Items, Steady View, Mount Opacity, Hotbar Scrolling, Better Screens, Numerical Enchantments, FPS Limiter, Overlays | done |
-| 33 | ConfirmDisconnect, OverlayTweaks, WindowedFullscreen, PolyPatcher's client tweaks | CC-NC: from the README | Tweaks | todo |
+| 33 | ConfirmDisconnect, OverlayTweaks, WindowedFullscreen, PolyPatcher's client tweaks | CC-NC: from the README | Entity Limits, Overlays, Render Tweaks, Ask before leaving (borderless full screen was there) | done |
 | 34 | LegacySkinLayers, LegacyWaveyCapes | GPL | 3D Skins, Capes | todo |
 | 35 | CrashPatch | GPL | crash screen | todo |
 | 36 | Hytils-Reborn | GPL | Hypixel | todo |

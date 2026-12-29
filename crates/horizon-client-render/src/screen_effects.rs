@@ -312,7 +312,7 @@ impl ScreenEffects {
                     corner(0.5, 0.5),
                     corner(-0.5, 0.5),
                 ];
-                let alpha = 0xE5 as f32 / 255.0;
+                let alpha = 0xE5 as f32 / 255.0 * crate::vision::fire_seen();
                 out.push(hand_quad(
                     corners,
                     [[1.0, 1.0], [0.0, 1.0], [0.0, 0.0], [1.0, 0.0]],

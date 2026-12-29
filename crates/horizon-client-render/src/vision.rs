@@ -505,6 +505,48 @@ static SHADOWS: AtomicBool = AtomicBool::new(true);
 /// How much of the menus' own panels is seen, as the bits of a number from 0 to 1.
 static PANELS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 
+/// Whether that shadow is under the text only, not to its right.
+static DOWN: AtomicBool = AtomicBool::new(false);
+/// How much of the flames on the screen is seen, as the bits of a number from 0 to 1.
+static FIRE: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+/// Whether placed heads and enchanting tables' books are left out.
+static HEADS: AtomicBool = AtomicBool::new(false);
+static BOOKS: AtomicBool = AtomicBool::new(false);
+/// How far block entities are drawn, as the bits of a number of blocks; 0 for Minecraft's.
+static BLOCK_ENTITIES: AtomicU32 = AtomicU32::new(0);
+
+pub fn shadows_down(on: bool) {
+    DOWN.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn has_shadows_down() -> bool {
+    DOWN.load(Ordering::Relaxed)
+}
+
+/// The flames on the screen are drawn at this part of their opacity, 0 to 1.
+pub fn fire(seen: f32) {
+    FIRE.store(seen.to_bits(), Ordering::Relaxed);
+}
+
+pub(crate) fn fire_seen() -> f32 {
+    f32::from_bits(FIRE.load(Ordering::Relaxed))
+}
+
+/// Leaves out placed heads, enchanting tables' books, and every block entity further than `most`
+/// blocks (0 for Minecraft's distances).
+pub fn block_entities(no_heads: bool, no_books: bool, most: f32) {
+    HEADS.store(no_heads, Ordering::Relaxed);
+    BOOKS.store(no_books, Ordering::Relaxed);
+    BLOCK_ENTITIES.store(most.to_bits(), Ordering::Relaxed);
+}
+
+/// What [`block_entities`] was last told: whether there are heads and books, and how far.
+pub fn block_entity_limits() -> (bool, bool, Option<f32>) {
+    let most = f32::from_bits(BLOCK_ENTITIES.load(Ordering::Relaxed));
+    let on = |hidden: &AtomicBool| !hidden.load(Ordering::Relaxed);
+    (on(&HEADS), on(&BOOKS), (most > 0.0).then_some(most))
+}
+
 pub fn text_shadows(on: bool) {
     SHADOWS.store(on, Ordering::Relaxed);
 }

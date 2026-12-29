@@ -2086,7 +2086,8 @@ impl BlockEntityRenderer {
         }
     }
 
-    fn invalidate_static_geometry(&self) {
+    /// Every kept model is drawn anew: another choice of which are drawn.
+    pub fn invalidate_static_geometry(&self) {
         if let Ok(mut cache) = self.static_geometry.lock() {
             *cache = StaticGeometry::default();
             if self.static_cache_has_data.swap(false, Ordering::Relaxed) {
@@ -2641,6 +2642,7 @@ impl BlockEntityRenderer {
         let mut result = RenderCacheResult::default();
         let section_min_y = scene.world.layout().min_y();
         let shapes_ref = shapes.as_ref();
+        let (heads, books, most) = crate::vision::block_entity_limits();
         for block in blocks {
             let (pos, state) = *block;
             let start = out.len();
@@ -2691,7 +2693,13 @@ impl BlockEntityRenderer {
                 } else {
                     VIEW_DISTANCE
                 };
+                let distance = most.map_or(distance, |most| distance.min(f64::from(most)));
                 let distance_sq = center.distance_squared(scene.camera);
+                let hidden = match kind {
+                    Kind::Skull { .. } => !heads,
+                    Kind::EnchantingTable => !books,
+                    _ => false,
+                };
                 // Past Simple Distant Decorations a sign has nothing to draw: its board is terrain.
                 let decoration = matches!(kind, Kind::Sign { .. } | Kind::Banner { .. });
                 let far = decoration
@@ -2704,7 +2712,7 @@ impl BlockEntityRenderer {
                         .is_far(pos, distance_sq, scene.simple_from);
                 // A far banner is all in its section's buffer, pole, flag and patterns.
                 let still = far && matches!(kind, Kind::Banner { .. });
-                if distance_sq > distance * distance || (far && !still) {
+                if hidden || distance_sq > distance * distance || (far && !still) {
                     // A sign's kept text and a still banner's flag are part of their
                     // section's buffer: take them out.
                     if decoration

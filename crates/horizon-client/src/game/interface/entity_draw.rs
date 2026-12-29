@@ -129,6 +129,7 @@ impl Game<'_> {
             self.framed_maps(camera, &mut scratch.frames);
         }
         {
+            let limits = vision_client::mods::tweaks::entity_limits::limits();
             // Mob setup also resets the visible counter on frames with no mobs.
             let mobs = self.mob_geometry(camera, alpha);
             let bobber = std::cell::LazyCell::new(|| self.fishing_geometry(camera, alpha));
@@ -169,7 +170,11 @@ impl Game<'_> {
                             );
                         }
                     }),
-                    &mut family(post, &self.falling, || self.falling_drawer(camera, alpha)),
+                    &mut family(
+                        post,
+                        super::vision_tweaks::shown(&self.falling, !limits.falling),
+                        || self.falling_drawer(camera, alpha),
+                    ),
                     &mut family(post, &self.tnts, || {
                         self.lit("minecraft:tnt", self.tnt_drawer(camera, alpha))
                     }),
@@ -179,15 +184,21 @@ impl Game<'_> {
                             self.painting_geometry(camera, &mut scratch.painting),
                         )
                     }),
-                    &mut family(post, &self.item_frames, || {
-                        self.frame_geometry(camera, &mut scratch.frames)
-                    }),
-                    &mut family(post, &self.armor_stands, || {
-                        self.lit(
-                            "minecraft:armor_stand",
-                            self.armor_stand_geometry(camera, alpha),
-                        )
-                    }),
+                    &mut family(
+                        post,
+                        super::vision_tweaks::shown(&self.item_frames, !limits.frames),
+                        || self.frame_geometry(camera, &mut scratch.frames),
+                    ),
+                    &mut family(
+                        post,
+                        super::vision_tweaks::shown(&self.armor_stands, !limits.stands),
+                        || {
+                            self.lit(
+                                "minecraft:armor_stand",
+                                self.armor_stand_geometry(camera, alpha),
+                            )
+                        },
+                    ),
                     &mut family(post, &self.cushions, || {
                         self.lit(
                             "minecraft:cushion",

@@ -736,6 +736,10 @@ impl Game<'_> {
                 }
                 self.mark_entity(out.len(), &m.kind.id);
                 horizon_client::fire_render::flames(
+                let away = glam::DVec3::new(at.x, at.y, at.z) - camera;
+                if self.vision_hides(m, away.length_squared()) {
+                    continue;
+                }
                     [at.x, at.y, at.z],
                     m.width(),
                     m.height(),

@@ -3,11 +3,13 @@ use super::{
     Ask, Facts, Kind, Menus, Row,
     kit::{GAP, LOGO, MARGIN, NAV, PANEL, Turn},
     lasted,
+    lobby::elsewhere,
 };
 use crate::{
     canvas::{Align, LABEL, Rect, SMALL},
     prefs::{PauseStyle, Prefs},
     ui::{Request, Ui, id},
+    widgets::Look,
 };
 
 const COLUMN: f32 = 400.0;
@@ -16,15 +18,19 @@ const ROW: f32 = 44.0;
 const GRID: f32 = 408.0;
 const BLOCK: f32 = 40.0;
 const APART: f32 = 8.0;
+/// The question before leaving.
+const ASK: (f32, f32) = (340.0, 116.0);
 
 #[derive(Default)]
 pub(crate) struct Pause {
     turn: Turn,
+    /// The button that leaves the world, once it was pressed and until that is confirmed.
+    leaving: Option<u8>,
 }
 
 impl Menus {
     pub(super) fn draw_pause(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs, shown: f32) {
-        if ui.take_key("key.keyboard.escape", 0) {
+        if ui.take_key("key.keyboard.escape", 0) && self.pause.leaving.take().is_none() {
             ui.mem.requests.push(Request::Menu(Ask::Row(0)));
         }
         let all @ [_, _, w, h] = ui.bounds;
@@ -69,6 +75,60 @@ impl Menus {
                 self.draw_cards(ui, facts, prefs, room, false, false);
             }
         });
+        if prefs.leave_asks {
+            self.ask_to_leave(ui, facts);
+        }
+    }
+
+    /// Holds back the button that leaves the world until the player says so twice.
+    fn ask_to_leave(&mut self, ui: &mut Ui, facts: &Facts) {
+        let quits = |id: u8| {
+            facts
+                .rows
+                .iter()
+                .any(|r| r.id == id && r.kind == Kind::Quit)
+        };
+        ui.mem.requests.retain(|request| match request {
+            Request::Menu(Ask::Row(id)) if quits(*id) => {
+                self.pause.leaving = Some(*id);
+                false
+            }
+            _ => true,
+        });
+        let Some(row) = self.pause.leaving else {
+            return;
+        };
+        let [_, _, w, h] = ui.bounds;
+        let card = [(w - ASK.0) / 2.0, (h - ASK.1) / 2.0, ASK.0, ASK.1];
+        let mut open = true;
+        ui.above(ui.bounds, |ui| {
+            ui.c.rect([0.0, 0.0, w, h], 0.0, 0x9900_0000);
+            ui.sheet(card);
+            let [x, y, w, _] = card;
+            let (left, text) = (x + 22.0, ui.t.text);
+            let title = format!("Leave {}?", facts.place.name);
+            ui.text_in(&title, (left, y + 32.0), w - 44.0, LABEL, text);
+            let half = (w - 54.0) / 2.0;
+            let button = |i: f32| [left + i * (half + 10.0), y + 62.0, half, 34.0];
+            if ui.button(
+                id("stay here"),
+                button(0.0),
+                "Stay",
+                None,
+                Look::Plain,
+                true,
+            ) {
+                open = false;
+            }
+            if ui.button(id("leave"), button(1.0), "Leave", None, Look::Danger, true) {
+                ui.mem.requests.push(Request::Menu(Ask::Row(row)));
+                open = false;
+            }
+            open &= !elsewhere(ui, card);
+        });
+        if !open {
+            self.pause.leaving = None;
+        }
     }
 
     fn pause_nav(&mut self, ui: &mut Ui, _facts: &Facts) {

@@ -1964,7 +1964,8 @@ impl Game<'_> {
                 "entity/bee/bee_stinger",
             ),
         ];
-        for (count, on_surface, model, texture) in layers {
+        let attached = !vision_client::mods::tweaks::entity_limits::limits().attached;
+        for (count, on_surface, model, texture) in layers.into_iter().filter(|_| attached) {
             let (true, Some(model), Some(rect)) = (count > 0, model, sprites.get(texture)) else {
                 continue;
             };

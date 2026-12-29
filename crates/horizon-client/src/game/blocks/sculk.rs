@@ -2522,7 +2522,9 @@ impl Game<'_> {
         let vanilla = if !(0..=200).contains(&duration) {
             1.0
         } else {
-            0.7 + ((duration as f32 - partial) * std::f32::consts::PI * 0.2).sin() * 0.3
+            let left = duration as f32 - partial;
+            vision_client::mods::tweaks::render_tweaks::night_vision(left)
+                .unwrap_or_else(|| 0.7 + (left * std::f32::consts::PI * 0.2).sin() * 0.3)
         };
         if !mod_api::__private::listened(mod_api::HookId::NightVisionScale) {
             return vanilla;

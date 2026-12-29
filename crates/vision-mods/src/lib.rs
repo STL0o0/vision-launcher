@@ -72,12 +72,15 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &OVERLAYS,
         &RENDER_TWEAKS,
         &FPS_LIMITER,
+        &tweaks::entity_limits::ENTITY_LIMITS,
     ]
 }
 
 /// A frame begins: what the mods change of how the game draws, for the engine to read.
 pub fn frame() {
     tweaks::render_tweaks::frame();
+    tweaks::overlays::frame();
+    tweaks::entity_limits::frame();
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);
         glint::dress(look);

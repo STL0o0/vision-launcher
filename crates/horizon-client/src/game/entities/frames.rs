@@ -1242,6 +1242,7 @@ impl Game<'_> {
             && self.native_shaders.ray_reach.is_none()
             && !core.item
             && !core.entity;
+        let no_maps = vision_client::mods::tweaks::entity_limits::limits().maps;
         move |f, out| {
             // LevelExtractor: the camera entity is not drawn from its own eyes.
             if self.hides_as_camera(f.id) {
@@ -1258,7 +1259,7 @@ impl Game<'_> {
             } else {
                 (self.frame_culling(f, camera, range, false), None)
             };
-            if culling.hides_entity() {
+            if culling.hides_entity() || no_maps && map.is_some() {
                 return;
             }
             let light = self.world.light(f.pos[0], f.pos[1], f.pos[2]);

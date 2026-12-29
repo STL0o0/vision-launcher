@@ -10311,6 +10311,7 @@ impl Game<'_> {
             let silhouette_on_gpu = outline.is_none() || !invisible;
             let posable = skinning
                 && !modded
+                && seen.is_none()
                 && !layers_only
                 && !seen_invisible
                 && !illusioner_mirrors
@@ -10562,6 +10563,9 @@ impl Game<'_> {
                 // What the GPU draws of the mob counts by its bounds' corners.
                 self.culled_for_rays(|| self.cull_skinned(out, entity_start, skinned));
             }
+            if let Some(seen) = seen {
+                super::vision_tweaks::fade(&mut out[entity_start..], seen);
+            }
             // The mob with what it holds and wears, once nothing more can drop it. Its beam,
             // next, is no surface of it: Horizon's to draw.
             self.lit_posed_entity(entity_start..out.len(), posed_start);
@@ -10598,8 +10602,9 @@ impl Game<'_> {
     ) -> impl FnMut(&Projectile, &mut Vec<Vertex>) + '_ {
         let draw = self.projectile_geometry(camera, alpha);
         let from = vision_client::mods::tweaks::render_tweaks::projectiles_from();
+        let no_grounded = vision_client::mods::tweaks::entity_limits::limits().grounded;
         move |a, out| {
-            if a.age < from {
+            if a.age < from || no_grounded && a.arrow.as_ref().is_some_and(|s| s.in_ground) {
                 return;
             }
             let at = [

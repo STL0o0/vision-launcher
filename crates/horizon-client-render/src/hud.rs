@@ -3974,6 +3974,8 @@ impl HudBatch {
                 };
                 let (px, py, col) = if let Some((color, [dx, dy])) = outline {
                     (gx + dx * g.offset, y + dy * g.offset, color)
+                } else if crate::vision::has_shadows_down() {
+                    (gx, y + dx, col)
                 } else {
                     (gx + dx, y + dx, col)
                 };

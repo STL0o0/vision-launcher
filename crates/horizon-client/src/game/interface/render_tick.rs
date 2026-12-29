@@ -348,6 +348,10 @@ impl Game<'_> {
         texture: &str,
         alpha: f32,
     ) -> Option<f32> {
+        let alpha = match texture.ends_with("misc/pumpkinblur") {
+            true => alpha * vision_client::mods::tweaks::overlays::pumpkin(),
+            false => alpha,
+        };
         if !mod_api::__private::listened(mod_api::HookId::CameraOverlayPre) {
             return Some(alpha);
         }

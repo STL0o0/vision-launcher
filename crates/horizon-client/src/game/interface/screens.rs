@@ -721,6 +721,7 @@ impl Game<'_> {
                     self.show_dialog(&dialog);
                 }
             }
+            2 if self.vision_stays() => {}
             2 => self.close_world()?,
             _ => {}
         }

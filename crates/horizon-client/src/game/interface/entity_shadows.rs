@@ -25,7 +25,13 @@ impl Game<'_> {
                 p.z + (q.z - p.z) * alpha,
             )
         };
-        let mut casters: Vec<(DVec3, f32, f32)> = mob_casters(&self.mobs, alpha).collect();
+        let limits = vision_client::mods::tweaks::entity_limits::limits();
+        let eye = self.eye_position().map(DVec3::from_array);
+        let drawn = self.mobs.iter().filter(|m| {
+            let at = DVec3::new(m.position.x, m.position.y, m.position.z);
+            eye.is_none_or(|eye| !self.vision_hides(m, eye.distance_squared(at)))
+        });
+        let mut casters: Vec<(DVec3, f32, f32)> = mob_casters(drawn, alpha).collect();
         let item = shadow_params("minecraft:item");
         casters.extend(
             self.dropped
@@ -62,7 +68,7 @@ impl Game<'_> {
         for t in &self.tnts {
             object(t.id, "minecraft:tnt", t.previous, t.position);
         }
-        for f in &self.falling {
+        for f in super::vision_tweaks::shown(&self.falling, !limits.falling) {
             object(f.id, "minecraft:falling_block", f.previous, f.position);
         }
         // An end crystal never moves itself (`EndCrystal.tick`): its old position is its own.

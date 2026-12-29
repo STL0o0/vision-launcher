@@ -1,10 +1,26 @@
 //! What Vision's small mods (`vision_mods::tweaks`) need of the game once a frame, and the
 //! questions they answer with what the game knows.
 use super::{Game, Screen};
-use vision_client::mods::tweaks::{fps_limiter, mount_opacity, numerals, overlays, screens};
+use horizon_client::{mesher::Vertex, mobs::Mob};
+use vision_client::mods::tweaks::{
+    entity_limits::{self, Kind},
+    fps_limiter, mount_opacity, numerals, overlays, screens,
+};
+use vision_client::{PREFERENCES, prefs::PauseStyle};
 
 /// The levels' texts, as an entry of the language's own.
 const NUMERALS: &str = "vision_numerals";
+
+/// Lets this much of what is still opaque of a mob be seen: what it wears.
+pub(in crate::game) fn fade(vertices: &mut [Vertex], seen: f32) {
+    let alpha = (seen * 255.0).round() as u32;
+    for quad in vertices.chunks_mut(4) {
+        if quad.iter().all(|v| v.color >> 24 == 0xFF) {
+            quad.iter_mut().for_each(|v| v.color = v.color & 0x00FF_FFFF | alpha << 24);
+            horizon_client::gfx::mark_oit(quad);
+        }
+    }
+}
 
 impl Game<'_> {
     pub(in crate::game) fn vision_tweaks_frame(&mut self) {
@@ -19,6 +35,20 @@ impl Game<'_> {
         let inventory = matches!(self.screen, Screen::Inventory | Screen::Creative);
         self.settings.menu_scale = if inventory { screens::scale() } else { None };
         horizon_client::vision::panels(screens::opacity());
+        let limits = horizon_client::vision::block_entity_limits();
+        if std::mem::replace(&mut self.block_limits_seen, limits) != limits {
+            self.res.block_entity_render().invalidate_static_geometry();
+        }
+    }
+
+    /// Whether a mob this far from the camera (squared) is left out.
+    pub(in crate::game) fn vision_hides(&self, mob: &Mob, distance_squared: f64) -> bool {
+        let kind = match () {
+            _ if &*mob.kind.id == "minecraft:player" => Kind::Player,
+            _ if mob.hostile() => Kind::Hostile,
+            _ => Kind::Passive,
+        };
+        entity_limits::limits().hides(kind, distance_squared)
     }
 
     /// The frame rate Vision has for now in place of the options'.
@@ -47,10 +77,33 @@ impl Game<'_> {
         screens::keeps_open() && (mine || self.ui.chat_screen.is_some())
     }
 
+    /// Whether a first press of the classic menu's button to leave only asks for a second.
+    /// Vision's own pause menus ask by themselves.
+    pub(super) fn vision_stays(&mut self) -> bool {
+        const SOON: std::time::Duration = std::time::Duration::from_secs(5);
+        let prefs = PREFERENCES.get();
+        if !prefs.leave_asks || prefs.pause_style != PauseStyle::Classic {
+            return false;
+        }
+        let now = std::time::Instant::now();
+        let before = self.leave_pressed.replace(now);
+        if before.is_some_and(|then| now.duration_since(then) < SOON) {
+            self.leave_pressed = None;
+            return false;
+        }
+        super::vision_hub::with(|v| v.tell("Leave?", "Press the button again to leave."));
+        true
+    }
+
     /// How far down the flames on the screen are, or None when they are left out.
     pub(super) fn vision_fire(&self) -> Option<f32> {
         let harmless = self.instabuild() || self.potions.effects.get("fire_resistance").is_some();
         let (lower, shown) = overlays::fire(harmless);
         shown.then_some(lower)
     }
+}
+
+/// `rows`, or none of them where they are left out.
+pub(super) fn shown<T>(rows: &[T], yes: bool) -> &[T] {
+    if yes { rows } else { &[] }
 }

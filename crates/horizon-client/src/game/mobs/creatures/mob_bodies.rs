@@ -85,6 +85,9 @@ impl Game<'_> {
             if d.length_squared() >= range * range {
                 return None;
             }
+            if self.vision_hides(mob, d.length_squared()) {
+                return None;
+            }
             let beam = horizon_client::mobs::guardian::beam(mob, alpha as f32);
             // EntityRenderer.shouldRender: the renderer's interpolated culling box,
             // grown by 0.5 (GuardianRenderer also draws while its beam is out). One only the
@@ -120,6 +123,12 @@ impl Game<'_> {
                     self.spectator(),
                     true,
                 );
+            if seen_invisible
+                && is_player
+                && vision_client::mods::tweaks::entity_limits::limits().ghosts
+            {
+                return None;
+            }
             // An invisible sulfur cube holding a renderable block also runs any registered
             // mod living renderer (`mod_living_renderer_geometry`), which takes ownership
             // and suppresses `sulfur_cube_body_geometry` when present.

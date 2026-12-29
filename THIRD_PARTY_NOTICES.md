@@ -163,6 +163,18 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Clean projectiles, in Render Tweaks.
 - [Easeify](https://github.com/Polyfrost/Easeify) (`26f1846b4d8667805f764170222af6dd4359003e`), Copyright (C)
   Polyfrost Inc. and contributors, LGPL-3.0. Overlays, and text without its shadow, in Render Tweaks.
+- [ConfirmDisconnect](https://github.com/Polyfrost/ConfirmDisconnect) (`e281e1506c20ec23a7fc22233ca353179ed81f8a`), Copyright (C)
+  Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Vision's question before leaving a server was written from its
+  README's description; no code was read.
+- [OverlayTweaks](https://github.com/Polyfrost/OverlayTweaks) (`533fce27c087703160063560dc85eb48d1c91f41`), Copyright (C)
+  Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Vision's Overlays was written from its README's description; no
+  code was read.
+- [WindowedFullscreen](https://github.com/Polyfrost/WindowedFullscreen) (`f8b93a284efd68484aba5631f8ca6c47e66ffe35`), Copyright (C)
+  Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Nothing was taken: the game's full screen was borderless
+  already.
+- [PolyPatcher](https://github.com/Polyfrost/PolyPatcher) (`71e7fa1d7eca77b59a92a635e7660c1c414069bc`), Copyright (C)
+  Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Entity Limits and some switches of Render Tweaks and Overlays
+  were written from its README's feature list; no code was read.
 
 ## Catnip / Ponder
 
