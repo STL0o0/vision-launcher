@@ -72,6 +72,6 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 36 | Hytils-Reborn | GPL | Hypixel | done |
 | 37 | PolyDebug | GPL | Slow Mod Finder | done |
 | 38 | PolyReflex | GPL | Low Latency | done |
-| 39 | Polydium | PolyForm Shield: from the README | speed | todo |
+| 39 | Polydium | PolyForm Shield: from the README | Polydium | done |
 | 40 | SmartSearch | GPL | settings search | todo |
 | 41 | Keyframe | AGPL | Replay | todo |

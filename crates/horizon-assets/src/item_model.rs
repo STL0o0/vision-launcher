@@ -1288,7 +1288,7 @@ impl ItemEnv for NoEnv {}
 // Resolution
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FoilType {
     None,
     Standard,

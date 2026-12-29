@@ -1023,6 +1023,8 @@ pub struct ItemRenderer {
     /// GUI items already drawn: the HUD vertices of a static item at a GUI position
     /// (`gui::draw`), which are the same every frame it stays there.
     pub(crate) gui_drawn: Mutex<gui::GuiDrawnCache>,
+    /// The enchanted items the GUI drew at this moment of the glint.
+    pub(crate) gui_glinting: Mutex<gui::GuiGlintingCache>,
     /// Entity model layers of the special renderers, with the head of each skull type a native
     /// mod registered, under its kind.
     parts: HashMap<String, ModelPart>,
@@ -1263,6 +1265,7 @@ impl ItemRenderer {
             cache_capacity: crate::hud::HudAtlas::ITEM_CACHE_CAPACITY,
             generation: NEXT_RENDERER_GENERATION.fetch_add(1, Ordering::Relaxed),
             gui_drawn: Mutex::default(),
+            gui_glinting: Mutex::default(),
             parts,
             skull_textures,
             grass,

@@ -200,6 +200,9 @@ its interface.
 - [PolyDebug](https://github.com/Polyfrost/PolyDebug) (`162ad13d583cc337488a5444a2b6358b6ef6fea0`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0-only. Finds the mod that costs frames by measuring the game with halves
   of them.
+- [Polydium](https://github.com/Polyfrost/Polydium) (`f799aff624e1624e86d56754ca8545aa77be424a`), Copyright (C)
+  Polyfrost Inc. and contributors, PolyForm Shield 1.0.0. Written from its README's list of features, without its
+  code: enchanted items in menus are kept while their glint stands still. The engine had the others already.
 
 ## Catnip / Ponder
 

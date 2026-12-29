@@ -226,6 +226,30 @@ pub fn draw(
             return;
         }
     }
+    // An enchanted item is the same until its glint moves on.
+    let glinting = (key.is_none() && !renderer.core_gui_enabled() && batch.strokes.is_none())
+        .then(|| DrawnKey::glinting(state, sprites, x, y))
+        .flatten();
+    let moment = [
+        (time * 1000.0 / GLINT_STEP_MILLIS).floor(),
+        glint_speed,
+        glint_alpha,
+    ]
+    .map(f32::to_bits);
+    if let Some(key) = &glinting
+        && let Ok(mut drawn) = renderer.gui_glinting.lock()
+    {
+        // It stands still in a paused game, where an item can still be dragged about.
+        if drawn.moment != moment || drawn.entries.len() >= renderer.cache_capacity {
+            drawn.entries.clear();
+            drawn.moment = moment;
+        }
+        if let Some((_, verts)) = drawn.entries.get(key) {
+            batch.glint_alpha = glint_alpha;
+            batch.vertices.extend_from_slice(verts);
+            return;
+        }
+    }
     let start = batch.vertices.len();
     draw_now(
         state,
@@ -240,6 +264,16 @@ pub fn draw(
         glint_alpha,
         None,
     );
+    if let Some(key) = glinting
+        && let Ok(mut drawn) = renderer.gui_glinting.lock()
+    {
+        let models = state.layers.iter().filter_map(|l| match &l.geometry {
+            super::LayerGeometry::Quads(baked) => Some(baked.clone()),
+            super::LayerGeometry::Special { .. } => None,
+        });
+        let entry = (models.collect(), batch.vertices[start..].into());
+        drawn.entries.insert(key, entry);
+    }
     if let Some(key) = key
         && let Ok(mut drawn) = renderer.gui_drawn.lock()
     {
@@ -316,6 +350,24 @@ impl GuiDrawnCache {
     }
 }
 
+/// How long an enchanted item is drawn with the same glint: shorter than a frame of a 240 Hz
+/// display.
+const GLINT_STEP_MILLIS: f32 = 4.0;
+
+/// The models an entry's key points at, kept alive with it, and its vertices.
+type GlintingItem = (
+    Box<[Arc<super::BakedItemModel>]>,
+    Arc<[crate::hud::HudVertex]>,
+);
+
+/// The enchanted GUI items drawn at one moment of the glint.
+#[derive(Default)]
+pub(crate) struct GuiGlintingCache {
+    /// Which step of the glint, its speed and its strength, as bits.
+    moment: [u32; 3],
+    entries: crate::fast_hash::FxHashMap<DrawnKey, GlintingItem>,
+}
+
 /// Tint values for one cached GUI item layer: up to 2 tints inline without heap
 /// allocation (covering untinted, single-tint, and 2-tint items), spilling to a
 /// boxed slice only for 3+ tints.
@@ -350,18 +402,21 @@ struct DrawnLayer {
     baked: usize,
     tints: DrawnTints,
     matrix: [u32; 16],
+    foil: super::FoilType,
 }
 impl DrawnLayer {
     fn of(layer: &super::LayerRender) -> Option<Self> {
+        Self::glinting(layer).filter(|l| l.foil == super::FoilType::None)
+    }
+    fn glinting(layer: &super::LayerRender) -> Option<Self> {
         match &layer.geometry {
-            super::LayerGeometry::Quads(baked) if layer.foil == super::FoilType::None => {
-                Some(Self {
-                    baked: Arc::as_ptr(baked) as usize,
-                    tints: DrawnTints::of(&layer.tints),
-                    matrix: layer.matrix.to_cols_array().map(f32::to_bits),
-                })
-            }
-            _ => None,
+            super::LayerGeometry::Quads(baked) => Some(Self {
+                baked: Arc::as_ptr(baked) as usize,
+                tints: DrawnTints::of(&layer.tints),
+                matrix: layer.matrix.to_cols_array().map(f32::to_bits),
+                foil: layer.foil,
+            }),
+            super::LayerGeometry::Special { .. } => None,
         }
     }
 }
@@ -376,16 +431,16 @@ enum DrawnLayers {
     Many(Box<[DrawnLayer]>),
 }
 impl DrawnLayers {
-    fn of(layers: &[super::LayerRender]) -> Option<Self> {
+    fn of(
+        layers: &[super::LayerRender],
+        layer: impl Fn(&super::LayerRender) -> Option<DrawnLayer>,
+    ) -> Option<Self> {
         match layers {
             [] => Some(Self::Empty),
-            [a] => Some(Self::One(DrawnLayer::of(a)?)),
-            [a, b] => Some(Self::Two([DrawnLayer::of(a)?, DrawnLayer::of(b)?])),
+            [a] => Some(Self::One(layer(a)?)),
+            [a, b] => Some(Self::Two([layer(a)?, layer(b)?])),
             many => {
-                let collected = many
-                    .iter()
-                    .map(DrawnLayer::of)
-                    .collect::<Option<Vec<_>>>()?;
+                let collected = many.iter().map(layer).collect::<Option<Vec<_>>>()?;
                 Some(Self::Many(collected.into_boxed_slice()))
             }
         }
@@ -411,10 +466,31 @@ impl DrawnKey {
         x: f32,
         y: f32,
     ) -> Option<Self> {
-        if state.animated || state.cit_glint.is_some() {
+        if state.animated {
             return None;
         }
-        let layers = DrawnLayers::of(&state.layers)?;
+        Self::with(state, sprites, x, y, DrawnLayer::of)
+    }
+    /// The key of an item whose drawing changes with the glint's clock alone.
+    fn glinting(
+        state: &ItemRenderState,
+        sprites: &HashMap<String, Rect>,
+        x: f32,
+        y: f32,
+    ) -> Option<Self> {
+        Self::with(state, sprites, x, y, DrawnLayer::glinting)
+    }
+    fn with(
+        state: &ItemRenderState,
+        sprites: &HashMap<String, Rect>,
+        x: f32,
+        y: f32,
+        layer: impl Fn(&super::LayerRender) -> Option<DrawnLayer>,
+    ) -> Option<Self> {
+        if state.cit_glint.is_some() {
+            return None;
+        }
+        let layers = DrawnLayers::of(&state.layers, layer)?;
         Some(Self {
             sprites: (std::ptr::from_ref(sprites) as usize, sprites.len()),
             at: [x.to_bits(), y.to_bits()],
@@ -1184,6 +1260,7 @@ mod tests {
         sprites.insert("item/apple".to_owned(), rect);
         sprites.insert("item/stick".to_owned(), rect);
         sprites.insert("item/bow".to_owned(), rect);
+        sprites.insert("misc/enchanted_glint_item".to_owned(), rect);
 
         let baked_a = test_baked_quad_model("minecraft:item/apple", 0, 0.0);
         let baked_b = test_baked_quad_model("minecraft:item/stick", 1, 0.1);
@@ -1283,6 +1360,33 @@ mod tests {
                 bytemuck::cast_slice::<HudVertex, u8>(&reference.vertices),
             );
         }
+
+        // An enchanted item is drawn anew when its glint has moved on, and only then.
+        let mut enchanted = states[0].clone();
+        enchanted.animated = true;
+        enchanted.layers[0].foil = super::super::FoilType::Standard;
+        let glint = |time: f32| {
+            let mut batch = HudBatch::scratch([320, 240]);
+            draw(
+                &enchanted,
+                &renderer,
+                &sprites,
+                &super::super::NoHost,
+                &mut batch,
+                16.0,
+                32.0,
+                time,
+                1.0,
+                0.75,
+            );
+            bytemuck::cast_slice::<HudVertex, u8>(&batch.vertices).to_vec()
+        };
+        let first = glint(1.0);
+        assert!(!first.is_empty());
+        assert_eq!(glint(1.001), first);
+        assert_ne!(glint(1.5), first);
+        assert_eq!(renderer.gui_glinting.lock().unwrap().entries.len(), 1);
+        assert_eq!(renderer.gui_drawn.lock().unwrap().len(), states.len());
 
         // Changing tint misses the cache and produces the new tinted vertices.
         let mut retinted = states[0].clone();
