@@ -445,7 +445,7 @@ mod tests {
             assert_eq!(std::fs::read_to_string(client).unwrap(), "new");
             let kept = std::fs::read_to_string(build.join("engine/.local/made")).unwrap();
             assert_eq!(kept, "kept", "what was made from the game's files moves along");
-            assert_eq!(engine_version(&builds).as_deref(), Some("9.0.0"));
+            assert_eq!(record(&builds.join(VISION_BUILD)).version, "9.0.0");
         }
         let again = check(&net, &format!("{base}/good"), &builds, "9.0.0").await.unwrap();
         assert!(again.is_none());
