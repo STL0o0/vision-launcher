@@ -94,7 +94,9 @@ fn tag_bytes(
 ) -> Vec<u8> {
     cache.begin_frame(atlas);
     let mut batch = HudBatch::scratch([1, 1]);
-    let behind = cache.name_tag(&mut batch, atlas, text, 0.0, alpha, background);
+    let [behind, shadow] =
+        cache.name_tag(&mut batch, atlas, text, 0.0, Ink::plain(alpha, background));
+    assert_eq!(behind, shadow, "Minecraft's have none");
     cache.end_frame();
     let mut fresh = HudBatch::scratch([1, 1]);
     assert_eq!(
@@ -150,7 +152,7 @@ fn obfuscated_tag_glyphs_keep_animating_after_cache_warmup() {
         cache.begin_frame(&atlas);
         atlas.font.reseed(seed);
         let mut batch = HudBatch::scratch([1, 1]);
-        cache.name_tag(&mut batch, &atlas, &text, 0.0, 255, false);
+        cache.name_tag(&mut batch, &atlas, &text, 0.0, Ink::plain(255, false));
         cache.end_frame();
         let bytes = bytemuck::cast_slice::<_, u8>(&batch.vertices).to_vec();
         atlas.font.reseed(seed);

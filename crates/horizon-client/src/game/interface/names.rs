@@ -10,7 +10,8 @@ use super::Game;
 use horizon_client::{
     block_entity_render::vertex_light,
     fast_hash::{FxHashMap, FxHashSet},
-    hud::{HudAtlas, HudBatch, HudVertex},
+    hud::{HudAtlas, HudBatch, HudVertex, TagLook},
+    hud_layout::abgr,
     mesher::Vertex,
     mobs::{Mob, Who},
     save::uuid_text,
@@ -18,6 +19,7 @@ use horizon_client::{
     text::Text,
 };
 use std::borrow::Cow;
+use vision_client::mods::nametags::{self, Style as Look, Whose};
 
 /// The world size of one text pixel in a name tag: `Matrix4f.scale(0.025F, -0.025F, 0.025F)`.
 pub(super) const NAME_TAG_UNIT: f32 = 0.025;
@@ -35,11 +37,56 @@ pub(super) struct NameTagLayouts {
 
 struct NameTagLine {
     text: Text,
-    alpha: u32,
-    background: bool,
+    ink: Ink,
     y: f32,
-    behind: usize,
+    behind: [usize; 2],
     vertices: Vec<HudVertex>,
+}
+
+/// How the text of a name tag is drawn; the colours are the batch's (RGBA).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Ink {
+    text: u32,
+    background: u32,
+    look: TagLook,
+}
+
+impl Ink {
+    /// Minecraft's: `Options.getBackgroundOpacity(0.25)` black behind white.
+    pub(super) fn plain(alpha: u32, background: bool) -> Self {
+        Self {
+            text: alpha << 24 | 0xFF_FFFF,
+            background: if background { 0x3F00_0000 } else { 0 },
+            look: TagLook::default(),
+        }
+    }
+
+    /// The Name Tags mod's; text seen `through` walls has no shadow.
+    pub(super) fn of(look: &Look, alpha: u32, background: bool, through: bool) -> Self {
+        Self {
+            text: abgr(look.text(alpha)),
+            background: if background {
+                abgr(look.background())
+            } else {
+                0
+            },
+            look: TagLook {
+                shadow: look.shadow && !through,
+                padding: look.padding,
+                radius: look.radius,
+            },
+        }
+    }
+
+    pub(super) fn draw(
+        self,
+        batch: &mut HudBatch,
+        atlas: &HudAtlas,
+        text: &Text,
+        y: f32,
+    ) -> [usize; 2] {
+        batch.name_tag_with(atlas, text, y, self.text, self.background, self.look)
+    }
 }
 
 impl NameTagLayouts {
@@ -66,9 +113,8 @@ impl NameTagLayouts {
         atlas: &HudAtlas,
         text: &Text,
         y: f32,
-        alpha: u32,
-        background: bool,
-    ) -> usize {
+        ink: Ink,
+    ) -> [usize; 2] {
         // At most 2048 * 512 HUD vertices (~40 MiB worst-case ceiling at 40 bytes/vertex; typical
         // 16-character tags use ~96 vertices / ~3.8 KiB each), covering 1000+ visible players across
         // both normal and see-through passes without per-frame cache eviction. Longer tags and
@@ -86,20 +132,13 @@ impl NameTagLayouts {
             && stable
             && let Some(Some(line)) = self.lines.get(slot)
             && line.text == *text
-            && line.alpha == alpha
-            && line.background == background
+            && line.ink == ink
             && line.y == y
         {
             batch.vertices.extend_from_slice(&line.vertices);
             return line.behind;
         }
-        let behind = batch.name_tag(
-            atlas,
-            text,
-            y,
-            alpha << 24 | 0xFF_FFFF,
-            if background { 0x3F00_0000 } else { 0 },
-        );
+        let behind = ink.draw(batch, atlas, text, y);
         if slot < MAX_LINES {
             if self.lines.len() <= slot {
                 self.lines.resize_with(slot + 1, || None);
@@ -107,8 +146,7 @@ impl NameTagLayouts {
             self.lines[slot] =
                 (stable && batch.vertices.len() <= MAX_VERTICES).then(|| NameTagLine {
                     text: text.clone(),
-                    alpha,
-                    background,
+                    ink,
                     y,
                     behind,
                     vertices: batch.vertices.clone(),
@@ -199,7 +237,8 @@ impl Game<'_> {
     /// while that model shows in third person. Vanilla never names the camera
     /// entity (`LivingEntityRenderer.shouldShowName`).
     fn own_name_tag(&self) -> Option<(&Mob, String)> {
-        if !horizon_hooks::engine::own_name_tag()
+        let look = nametags::style().is_some_and(|look| look.own);
+        if !(look || horizon_hooks::engine::own_name_tag())
             || self.camera_type.is_first_person()
             || self.sleeping.is_some()
             || self.spectator()
@@ -209,7 +248,12 @@ impl Game<'_> {
             return None;
         }
         let m = self.player_model.as_ref()?;
-        Some((m, self.own_profile_name()))
+        Some((
+            m,
+            self.vision_nickname()
+                .filter(|_| look)
+                .unwrap_or_else(|| self.own_profile_name()),
+        ))
     }
     /// The local player's profile name as others see it: the session's on a
     /// server (single player's server thread included), else the local player's.
@@ -248,6 +292,11 @@ impl Game<'_> {
         {
             return Vec::new();
         }
+        let look = nametags::style();
+        let hidden = self.ui.hide_gui;
+        let shows = |whose| look.is_none_or(|look| look.shows(whose, hidden));
+        // F1 for Minecraft's own rules, unless the mod keeps such names.
+        let hud_hidden = |whose| hidden && !(look.is_some() && shows(whose));
         let players = self.other_players();
         let own = self.own_name_tag();
         let has_below_name = self
@@ -266,7 +315,8 @@ impl Game<'_> {
                 .armor_stands
                 .iter()
                 .any(|a| a.custom_name.is_some() && a.name_visible);
-        let has_frame_candidates = hooks || (!self.ui.hide_gui && !self.item_frames.is_empty());
+        let has_frame_candidates =
+            hooks || (!hud_hidden(Whose::Entity) && !self.item_frames.is_empty());
         if !has_mob_candidates && !has_stand_candidates && !has_frame_candidates {
             return Vec::new();
         }
@@ -354,11 +404,12 @@ impl Game<'_> {
                 let invisible = sb::invisible_to(team, viewer, self.spectator(), m.is_invisible());
                 // Entity.isDiscrete: a crouching player.
                 let discrete = player && m.extra.crouching;
+                let whose = if player { Whose::Player } else { Whose::Entity };
                 let view = sb::NameView {
                     discrete,
                     distance_sqr,
                     invisible_to_viewer: invisible,
-                    hud_hidden: self.ui.hide_gui,
+                    hud_hidden: hud_hidden(whose),
                     is_camera: false,
                     is_vehicle: ridden.contains(&m.id),
                 };
@@ -373,10 +424,19 @@ impl Game<'_> {
                 .flatten()
                 .map(|tag| resolve_tag_text(horizon_client::entity_nbt::name_text(&tag)));
                 let is_own = Some(m.id) == own_id;
-                let name_shown = sb::name_shown(team, viewer, view)
-                    && (!is_own || !view.is_vehicle)
-                    && (player || m.name_visible || Some(m.id) == target)
-                    && (player || m.custom_name.is_some());
+                let name_shown = if is_own && look.is_some_and(|look| look.own) {
+                    // A server hides the name it draws one for, but not only that one.
+                    !self.vision_named_by_server(
+                        m,
+                        &name,
+                        super::vision_nametags::own_name_hidden(team, view.is_vehicle),
+                    )
+                } else {
+                    sb::name_shown(team, viewer, view)
+                        && (!is_own || !view.is_vehicle)
+                        && (player || m.name_visible || Some(m.id) == target)
+                        && (player || m.custom_name.is_some())
+                };
                 let mut visible = name_shown;
                 let mut text = None;
                 let mut faded_alpha = None;
@@ -395,8 +455,9 @@ impl Game<'_> {
                         &mut exact_light,
                     );
                 }
+                visible &= shows(whose);
                 if !visible {
-                    if let Some(text) = description {
+                    if let Some(text) = description.filter(|_| shows(whose)) {
                         let l = self.world.light(
                             m.position.x.floor() as i32,
                             (m.position.y + f64::from(m.height())).floor() as i32,
@@ -405,6 +466,7 @@ impl Game<'_> {
                         tags.push(NameTag {
                             at: p,
                             lines: vec![(text, 0.0)],
+                            above: None,
                             light: l,
                             discrete,
                             marks: Marks::default(),
@@ -436,6 +498,10 @@ impl Game<'_> {
                     shown = self.player_text(&name, uuid);
                 }
                 let shown = resolve_tag_text(text.map(Text::untrusted).unwrap_or(shown));
+                let (shown, above) = match &look {
+                    Some(look) => self.vision_name(look, shown, player.then_some(m.id)),
+                    None => (shown, None),
+                };
                 let mut lines = Vec::new();
                 // EntityRenderer.extractNameTags: the score shows within the
                 // per-entity below-name distance (10 by default), under the name.
@@ -461,6 +527,7 @@ impl Game<'_> {
                     }
                 }
                 lines.push((shown, lift));
+                recolour_scores(&mut lines, look.as_ref());
                 let l = self.world.light(
                     m.position.x.floor() as i32,
                     (m.position.y + f64::from(m.height())).floor() as i32,
@@ -469,6 +536,7 @@ impl Game<'_> {
                 tags.push(NameTag {
                     at,
                     lines,
+                    above,
                     light: l,
                     discrete,
                     marks,
@@ -541,7 +609,7 @@ impl Game<'_> {
                         &mut exact_light,
                     );
                 }
-                if !visible {
+                if !visible || !shows(Whose::Stand) {
                     continue;
                 }
                 let name = a.custom_name.clone().unwrap_or_else(Text::empty);
@@ -561,6 +629,7 @@ impl Game<'_> {
                     lift = f64::from(9.0f32 * 1.15 * 0.025);
                 }
                 lines.push((shown, lift));
+                recolour(&mut lines, look.as_ref());
                 // The tag rides with the body, between last tick's position and this one's.
                 let at = a.render_position(alpha);
                 let l = self.world.light(
@@ -571,6 +640,7 @@ impl Game<'_> {
                 tags.push(NameTag {
                     at: glam::DVec3::new(at.x, at.y + height + 0.5, at.z),
                     lines,
+                    above: None,
                     light: l,
                     discrete: false,
                     marks: Marks::default(),
@@ -582,7 +652,7 @@ impl Game<'_> {
         // ItemFrameRenderer.shouldShowName/getNameTag: only the targeted
         // frame's custom-named item, with the HUD visible (also glow frames).
         if has_frame_candidates {
-            let targeted_frame = (hooks || !self.ui.hide_gui)
+            let targeted_frame = (hooks || !hud_hidden(Whose::Entity))
                 .then(|| self.frame_hit())
                 .flatten()
                 .filter(|(_, distance)| {
@@ -608,8 +678,9 @@ impl Game<'_> {
                 let center =
                     glam::DVec3::from_array(std::array::from_fn(|a| (lo[a] + hi[a]) / 2.0));
                 if center.distance_squared(camera) < 64.0 * 64.0 {
-                    let name_shown =
-                        !self.ui.hide_gui && targeted_frame == Some(index) && name.is_some();
+                    let name_shown = !hud_hidden(Whose::Entity)
+                        && targeted_frame == Some(index)
+                        && name.is_some();
                     let mut visible = name_shown;
                     let mut text = None;
                     let mut faded_alpha = None;
@@ -629,7 +700,7 @@ impl Game<'_> {
                             &mut exact_light,
                         );
                     }
-                    if !visible {
+                    if !visible || !shows(Whose::Entity) {
                         continue;
                     }
                     // NAME_TAG is at the entity height (0.5), then the name
@@ -643,10 +714,13 @@ impl Game<'_> {
                                 0.75,
                                 f64::from(step[2] as f32 * 0.3),
                             ),
-                        lines: vec![(
-                            resolve_tag_text(Text::untrusted(text.or(name).unwrap_or_default())),
-                            0.0,
-                        )],
+                        lines: {
+                            let text = Text::untrusted(text.or(name).unwrap_or_default());
+                            let mut lines = vec![(resolve_tag_text(text), 0.0)];
+                            recolour(&mut lines, look.as_ref());
+                            lines
+                        },
+                        above: None,
                         light: self.world.light(
                             center.x.floor() as i32,
                             center.y.floor() as i32,
@@ -686,6 +760,8 @@ impl Game<'_> {
             return;
         }
         let mut patches = Vec::new();
+        let look = nametags::style();
+        let unit = NAME_TAG_UNIT * look.map_or(1.0, |look| look.scale);
         let mut layouts = std::mem::take(&mut self.name_tag_layouts);
         layouts.begin_frame(&self.gui.atlas);
         let mut batch = layouts.batch.take().unwrap_or_else(|| {
@@ -708,11 +784,13 @@ impl Game<'_> {
                 self.styled_name_tag_quads_into(
                     o,
                     &tag.lines,
+                    look.as_ref(),
+                    tag.above.as_ref(),
                     faded,
                     true,
                     0,
                     light,
-                    NAME_TAG_UNIT,
+                    unit,
                     out,
                     tag.marks,
                     Some(&mut layouts),
@@ -727,11 +805,13 @@ impl Game<'_> {
             self.styled_name_tag_quads_into(
                 o,
                 &tag.lines,
+                look.as_ref(),
+                tag.above.as_ref(),
                 0xFF,
                 false,
                 0,
                 light,
-                NAME_TAG_UNIT,
+                unit,
                 out,
                 tag.marks,
                 Some(&mut layouts),
@@ -742,11 +822,13 @@ impl Game<'_> {
             self.styled_name_tag_quads_into(
                 o,
                 &tag.lines,
+                look.as_ref(),
+                tag.above.as_ref(),
                 faded,
                 true,
                 2,
                 0,
-                NAME_TAG_UNIT,
+                unit,
                 see_through,
                 tag.marks,
                 Some(&mut layouts),
@@ -788,6 +870,8 @@ impl Game<'_> {
         self.styled_name_tag_quads_into(
             o,
             lines,
+            None,
+            None,
             text_alpha,
             background,
             text_layer,
@@ -889,6 +973,8 @@ impl Game<'_> {
         &self,
         o: glam::DVec3,
         lines: &[(Text, f64)],
+        look: Option<&Look>,
+        above: Option<&Text>,
         text_alpha: u32,
         background: bool,
         text_layer: u32,
@@ -900,18 +986,26 @@ impl Game<'_> {
         batch: &mut HudBatch,
         patches: &mut Vec<horizon_client::font::Patch>,
     ) {
+        // A name tag looks like the Name Tags mod has it, any other text as Minecraft's.
+        let ink = match look {
+            Some(look) => Ink::of(look, text_alpha, background, text_layer == 2),
+            None => Ink::plain(text_alpha, background),
+        };
+        let height = look.map_or(0.0, |look| look.height);
         let text_layer = if text_layer == 0 && self.gui.atlas.text_shaders.has_normal() {
             horizon_client::gfx::WORLD_TEXT_OVERLAY
         } else {
             text_layer
         };
-        // Options.getBackgroundOpacity(0.25) black, as ARGB.color.
-        const BACKGROUND: u32 = 0x3F00_0000;
         let (right, up, away) = self.name_tag_camera_basis();
         batch.patches.clear();
         let last = lines.len().saturating_sub(1);
-        for (n, (text, lift)) in lines.iter().enumerate() {
-            let o = (o + glam::DVec3::new(0.0, *lift, 0.0)).as_vec3();
+        // The line above the name goes up with the camera, which keeps them apart from any side.
+        let gap = look.map_or(0.0, |look| look.line_gap());
+        let above = above.map(|text| (text, lines.last().map_or(0.0, |l| l.1), gap));
+        let lines = lines.iter().map(|(text, lift)| (text, *lift, 0.0));
+        for (n, (text, lift, raised)) in lines.chain(above).enumerate() {
+            let o = (o + glam::DVec3::new(0.0, lift, 0.0)).as_vec3();
             let (r, u) = (right.as_vec3() * unit, up.as_vec3() * unit);
             // Text space: x right, y down (scale 0.025, -0.025).
             let at = |x: f32, y: f32| o + r * x - u * y;
@@ -919,21 +1013,14 @@ impl Game<'_> {
                 -10.0
             } else {
                 0.0
-            };
+            } - height
+                - raised;
             batch.vertices.clear();
             // Font.prepareText, as any text: bold, italic, fonts and each
             // glyph's own box (accented.png's are 12 pixels tall).
             let behind = match layouts.as_deref_mut() {
-                Some(layouts) => {
-                    layouts.name_tag(batch, &self.gui.atlas, text, y0, text_alpha, background)
-                }
-                None => batch.name_tag(
-                    &self.gui.atlas,
-                    text,
-                    y0,
-                    text_alpha << 24 | 0xFF_FFFF,
-                    if background { BACKGROUND } else { 0 },
-                ),
+                Some(layouts) => layouts.name_tag(batch, &self.gui.atlas, text, y0, ink),
+                None => ink.draw(batch, &self.gui.atlas, text, y0),
             };
             if let Some(mark) = marks.mark.filter(|_| n == last) {
                 let x = -self.gui.atlas.font.width_text(text) / 2.0 - 10.0;
@@ -969,8 +1056,10 @@ impl Game<'_> {
             }
 
             for (i, quad) in batch.vertices.as_chunks::<6>().0.iter().enumerate() {
-                let shift = if i * 6 < behind {
+                let shift = if i * 6 < behind[0] {
                     away
+                } else if i * 6 < behind[1] {
+                    away * 0.5
                 } else {
                     glam::Vec3::ZERO
                 };
@@ -986,6 +1075,22 @@ impl Game<'_> {
         }
         // Glyphs rasterized on first use (Unifont's) upload with the frame.
         patches.append(&mut batch.patches);
+    }
+}
+
+/// Takes the colours away from `lines` when every name has the Name Tags mod's.
+fn recolour(lines: &mut [(Text, f64)], look: Option<&Look>) {
+    if look.is_some_and(|look| look.recolour) {
+        for (text, _) in lines {
+            *text = text.map_styles(|style| style.color = None);
+        }
+    }
+}
+
+/// [`recolour`] for the lines under a name, which already has its colour (and a ping its own).
+fn recolour_scores(lines: &mut [(Text, f64)], look: Option<&Look>) {
+    if let Some((_, scores)) = lines.split_last_mut() {
+        recolour(scores, look);
     }
 }
 
@@ -1121,6 +1226,8 @@ fn see_through_name_tag_light(light: u8, exact_light: bool) -> u8 {
 struct NameTag {
     at: glam::DVec3,
     lines: Vec<(Text, f64)>,
+    /// A line above the name: a ping.
+    above: Option<Text>,
     light: u8,
     discrete: bool,
     marks: Marks,

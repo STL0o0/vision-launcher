@@ -1151,6 +1151,7 @@ impl Game<'_> {
             tilt: y_angle * 20.0,
         };
         self.draw_posed_player(batch, [x0, y0, x1, y1], pose, size, offset_y);
+        self.vision_preview_name(batch, [cx, cy + offset_y * size], size);
     }
 
     /// The player in the box `[x0, x1) x [y0, y1)`, `size` pixels per block; drawn with a depth

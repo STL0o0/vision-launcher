@@ -85,6 +85,11 @@ fn renders(id: u8) -> bool {
 }
 
 impl RemoteTextDisplay {
+    /// Where it hangs and what it says, for one that shows text.
+    pub(super) fn says(&self) -> Option<(glam::DVec3, String)> {
+        (self.shows == Shows::Text && !self.shown.text.is_empty())
+            .then(|| (self.position, self.shown.text.plain()))
+    }
     pub fn new(shows: Shows, position: [f64; 3], yaw: f32) -> Self {
         Self {
             data: Default::default(),

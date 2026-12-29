@@ -4137,6 +4137,20 @@ impl HudBatch {
         color: u32,
         background: u32,
     ) -> usize {
+        self.name_tag_with(atlas, text, y, color, background, TagLook::default())[0]
+    }
+
+    /// [`Self::name_tag`] with the extras of `look`. Returns how many vertices at the start of
+    /// the batch are the background, and how many are that or the text's shadow.
+    pub fn name_tag_with(
+        &mut self,
+        atlas: &HudAtlas,
+        text: &crate::text::Text,
+        y: f32,
+        color: u32,
+        background: u32,
+        look: TagLook,
+    ) -> [usize; 2] {
         let x = -atlas.font.width_text(text) / 2.0;
         let start = self.vertices.len();
         let advance = self.styled_text(
@@ -4145,21 +4159,96 @@ impl HudBatch {
             x,
             y,
             color,
-            false,
+            look.shadow,
             false,
             None,
             atlas.text_shaders.has_world(),
         );
+        // Every glyph's shadow comes before the glyphs, six vertices each.
+        let shadow = if look.shadow {
+            (self.vertices.len() - start) / 12 * 6
+        } else {
+            0
+        };
         if background >> 24 == 0 {
-            return 0;
+            return [0, shadow];
         }
         // PreparedTextBuilder.markBackground: one pixel round the advances,
         // from a pixel above the line to 9 below its top.
         let glyphs = self.vertices.split_off(start);
-        self.text_background(atlas, [x - 1.0, y - 1.0, advance + 1.0, 10.0], background);
+        let [across, down] = look.padding;
+        let rect = [
+            x - 1.0 - across,
+            y - 1.0 - down,
+            advance + 1.0 + across * 2.0,
+            10.0 + down * 2.0,
+        ];
+        for band in rounded_bands(rect, look.radius) {
+            self.text_background(atlas, band, background);
+        }
         let behind = self.vertices.len() - start;
         self.vertices.extend(glyphs);
-        behind
+        [behind, behind + shadow]
+    }
+}
+
+/// What a name tag can have besides Minecraft's look, in the text's pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TagLook {
+    pub shadow: bool,
+    /// More background at the sides, and above and below.
+    pub padding: [f32; 2],
+    /// Of the background's corners.
+    pub radius: f32,
+}
+
+/// A rectangle with round corners as plain ones, none over another.
+fn rounded_bands([x, y, w, h]: [f32; 4], radius: f32) -> Vec<[f32; 4]> {
+    const STEPS: u8 = 8;
+    let radius = radius.min(w / 2.0).min(h / 2.0);
+    if radius <= 0.0 {
+        return vec![[x, y, w, h]];
+    }
+    let mut out = Vec::with_capacity(usize::from(STEPS) * 2 + 1);
+    let turn = |step: f32| std::f32::consts::FRAC_PI_2 * step / f32::from(STEPS);
+    for step in 0..STEPS {
+        let step = f32::from(step);
+        let top = radius * (1.0 - turn(step).cos());
+        let tall = radius * (1.0 - turn(step + 1.0).cos()) - top;
+        let inset = radius * (1.0 - turn(step + 0.5).sin());
+        let (left, wide) = (x + inset, w - inset * 2.0);
+        out.push([left, y + top, wide, tall]);
+        out.push([left, y + h - top - tall, wide, tall]);
+    }
+    out.push([x, y + radius, w, h - radius * 2.0]);
+    out.retain(|band| band[2] > 0.0 && band[3] > 0.0);
+    out
+}
+
+#[cfg(test)]
+mod tag_look_tests {
+    use super::rounded_bands;
+
+    #[test]
+    fn round_corners_cover_the_box_without_overlap() {
+        assert_eq!(
+            rounded_bands([1.0, 2.0, 30.0, 10.0], 0.0),
+            [[1.0, 2.0, 30.0, 10.0]]
+        );
+        // Of all sizes, half a circle's height at the most.
+        for radius in [3.0f32, 50.0] {
+            let bands = rounded_bands([1.0, 2.0, 30.0, 10.0], radius);
+            let tall: f32 = bands.iter().map(|b| b[3]).sum();
+            assert!((tall - 10.0).abs() < 1.0e-4, "{tall}");
+            let area: f32 = bands.iter().map(|b| b[2] * b[3]).sum();
+            let r = radius.min(5.0);
+            let round = 300.0 - (4.0 - std::f32::consts::PI) * r * r;
+            assert!((area - round).abs() < 0.4, "{area} {round}");
+            for b in bands {
+                assert!(b[0] >= 1.0 && b[0] + b[2] <= 31.0001);
+                assert!(b[1] >= 1.9999 && b[1] + b[3] <= 12.0001);
+            }
+        }
     }
 }
 

@@ -98,6 +98,8 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Minecraft's own HUD as parts to move and style.
 - [PolyHitbox](https://github.com/Polyfrost/PolyHitbox) (`c3dfeeec072511f0771ef4373fab7d921b6a9470`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. The hitboxes: which entities, their shapes and their looks.
+- [PolyNametag](https://github.com/Polyfrost/PolyNametag) (`df84fc09ff6821f329d098e31b791c939988359d`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Name Tags: what names show and how they look.
 
 ## Catnip / Ponder
 
