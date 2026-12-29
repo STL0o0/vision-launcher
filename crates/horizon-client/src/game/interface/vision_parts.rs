@@ -907,6 +907,43 @@ impl Game<'_> {
         }
     }
 
+    /// The chat as `draw` draws it, `open` or not at the tick `now`. Where the player has it,
+    /// when that is not where the game does. A hidden one still shows while the player `types`.
+    pub(super) fn draw_chat_part(
+        &self,
+        batch: &mut HudBatch,
+        (now, open, types): (f32, bool, bool),
+        draw: impl Fn(&mut HudBatch),
+    ) -> Option<Fix> {
+        let Some(part) = parts::part(Which::Chat) else {
+            if types {
+                draw(batch);
+            }
+            return None;
+        };
+        if !self.ui.chat.is_there(now, open) {
+            return None;
+        }
+        let rect = self.ui.chat.rect(batch.height as i32);
+        let own = Own::open(&part, batch, &self.gui.atlas, rect, false);
+        let fix = own.fix;
+        draw(batch);
+        own.close(batch);
+        (!fix.is_still()).then_some(fix)
+    }
+
+    fn draw_chat_example(&self, batch: &mut HudBatch) {
+        let Some(part) = parts::part(Which::Chat) else {
+            return;
+        };
+        let atlas = &self.gui.atlas;
+        let chat = self.ui.chat.example(atlas);
+        let rect = chat.rect(batch.height as i32);
+        let own = Own::open(&part, batch, atlas, rect, true);
+        chat.draw(batch, atlas, 0.0, true);
+        own.close(batch);
+    }
+
     pub(super) fn draw_sidebar_part(
         &self,
         batch: &mut HudBatch,
@@ -1102,6 +1139,9 @@ impl Game<'_> {
                 });
             }
             captions(&part, batch, atlas, draws, true);
+        }
+        if missing(Which::Chat) {
+            self.draw_chat_example(batch);
         }
         if missing(Which::Players) {
             self.draw_list_example(batch);

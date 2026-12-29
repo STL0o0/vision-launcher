@@ -84,6 +84,15 @@ impl Value {
             },
             Value::Colour(_) => Value::Colour(Colour::from_json(json)?),
             Value::Keys(_) => Value::Keys(Keybind::from_json(json)?),
+            // An entry that holds several values: each as the one in its place.
+            Value::List(like) if *element == Value::None => Value::List(
+                json.as_array()
+                    .filter(|list| list.len() == like.len())?
+                    .iter()
+                    .zip(like)
+                    .map(|(j, like)| Value::from_json(j, like, &Value::None))
+                    .collect::<Option<_>>()?,
+            ),
             Value::List(_) => Value::List(
                 json.as_array()?
                     .iter()
@@ -203,6 +212,18 @@ impl<T: Field + Default + Copy, const N: usize> Field for [T; N] {
     }
     fn element() -> Value {
         T::default().to_value()
+    }
+}
+
+impl Field for (String, String) {
+    fn to_value(&self) -> Value {
+        Value::List(vec![self.0.to_value(), self.1.to_value()])
+    }
+    fn from_value(value: &Value) -> Option<Self> {
+        let [a, b] = value.as_list()? else {
+            return None;
+        };
+        Some((String::from_value(a)?, String::from_value(b)?))
     }
 }
 

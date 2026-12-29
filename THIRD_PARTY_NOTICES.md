@@ -134,6 +134,9 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Marks the block you aim at your own way.
 - [NickHider](https://github.com/Polyfrost/NickHider) (`b36a2166e2ec78d023ff5c08b7761dc125c3cddf`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Shows your real name instead of your nick and hides the names of others.
+- [Chatting](https://github.com/Polyfrost/Chatting) (`9d33f005ccf39fc2055b5dc8649ac7eba961be8a`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Chat tabs, heads, search, pictures, copying, own messages, shortcuts,
+  smooth motion and the chat in the HUD editor.
 
 ## Catnip / Ponder
 

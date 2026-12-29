@@ -631,6 +631,11 @@ impl Vision {
         self.hub.toasts.say(title, text);
     }
 
+    /// Where the active profile's settings are.
+    pub fn folder(&self) -> std::path::PathBuf {
+        self.store.folder()
+    }
+
     /// The menu's sounds as the game's own: which one, its pitch and how loud.
     pub fn sound(sound: Sound) -> Option<(&'static str, f32, f32)> {
         let prefs = PREFS.get();

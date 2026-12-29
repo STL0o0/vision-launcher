@@ -187,6 +187,25 @@ impl SystemClipboard {
             }
         }
     }
+    /// Copies a picture of straight-alpha RGBA. Whether it could.
+    pub fn set_image(&self, size: [u32; 2], rgba: Vec<u8>) -> bool {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = (size, rgba);
+            false
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let [width, height] = size.map(|v| v as usize);
+            let image = arboard::ImageData {
+                width,
+                height,
+                bytes: rgba.into(),
+            };
+            let mut system = self.system();
+            system.as_mut().is_some_and(|b| b.set_image(image).is_ok())
+        }
+    }
 }
 
 impl Clipboard for SystemClipboard {

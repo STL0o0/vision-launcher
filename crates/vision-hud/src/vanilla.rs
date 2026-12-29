@@ -45,9 +45,10 @@ pub enum Which {
     Players,
     Effects,
     Captions,
+    Chat,
 }
 
-pub static ALL: [Kind; 16] = [
+pub static ALL: [Kind; 17] = [
     Kind::new(
         ("game_hotbar", "Hotbar", Group::Player, "hud"),
         "The nine slots, the off hand and the attack bar next to them.",
@@ -224,6 +225,13 @@ pub static ALL: [Kind; 16] = [
         blank,
     )
     .native(Native::new(|(w, h)| [w - 82.0, h - 40.0, 80.0, 10.0], (1.0, 1.0)).own_back()),
+    Kind::new(
+        ("game_chat", "Chat", Group::Info, "hud"),
+        "What is said and what happens. The mod Better Chat has more for it.",
+        Vec::new,
+        blank,
+    )
+    .native(Native::new(|(_, h)| [0.0, h - 220.0, 332.0, 180.0], (0.0, 1.0)).own_back()),
 ];
 
 /// The level's own green.
@@ -499,6 +507,13 @@ impl Fix {
         (self.to[0] + px * self.scale, self.to[1] + py * self.scale)
     }
 
+    /// Where a place on the screen is in the game's, for a part that is not turned.
+    pub fn back(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        let k = self.scale.max(0.01);
+        let [fx, fy, ..] = self.from;
+        (fx + (x - self.to[0]) / k, fy + (y - self.to[1]) / k)
+    }
+
     /// The box `rect` of the game's screen becomes.
     pub fn rect(&self, [x, y, w, h]: Rect) -> Rect {
         let (a, b) = (self.map((x, y)), self.map((x + w, y + h)));
@@ -753,7 +768,7 @@ pub fn find(id: &str) -> Option<Which> {
 }
 
 impl Which {
-    const ALL: [Which; 16] = [
+    const ALL: [Which; 17] = [
         Which::Hotbar,
         Which::Bar,
         Which::Level,
@@ -770,6 +785,7 @@ impl Which {
         Which::Players,
         Which::Effects,
         Which::Captions,
+        Which::Chat,
     ];
 
     pub fn kind(self) -> &'static Kind {
@@ -809,7 +825,7 @@ mod tests {
             assert_eq!(piece.kind, kind);
             assert!(fix(&mut parts, piece.which().unwrap()).is_still());
         }
-        assert_eq!(parts.shown().count(), 16);
+        assert_eq!(parts.shown().count(), 17);
     }
 
     #[test]

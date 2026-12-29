@@ -82,6 +82,7 @@ const LINE: f32 = 17.0;
 fn entries(kind: &Kind, value: Option<&Value>) -> Option<usize> {
     match kind {
         Kind::TextList
+        | Kind::Pairs(_)
         | Kind::ItemList
         | Kind::EffectList
         | Kind::NumberList(_)
@@ -906,6 +907,27 @@ impl Hub {
                     ui.c.icon("dots-grid", (x + 16.0, y + 17.0), 14.0, ui.t.muted);
                     let label = place_of(choices, &list[i]).map_or("", |c| choices[c].1);
                     ui.text(label, (x + 34.0, y + 17.0), BODY, Align::Left, ui.t.text);
+                }
+                Kind::Pairs(hints) => {
+                    let mut pair = list[i].as_list().unwrap_or_default().to_vec();
+                    let half = (row[2] - 34.0) / 2.0;
+                    let mut typed = false;
+                    for (side, hint) in hints.iter().enumerate() {
+                        let cell = [x + side as f32 * (half + 34.0), y, half, row[3]];
+                        let now = pair.get(side).and_then(Value::as_text).unwrap_or_default();
+                        let now = now.to_owned();
+                        let of = id((entry.id(), side));
+                        let (out, text) =
+                            ui.field(of, cell, &now, hint, Field::default(), enabled);
+                        if out.changed && side < pair.len() {
+                            pair[side] = Value::Text(text);
+                            typed = true;
+                        }
+                    }
+                    ui.c.icon("right-arrow", (x + half + 17.0, y + 17.0), 14.0, ui.t.muted);
+                    if typed {
+                        entry.set(Value::List(pair));
+                    }
                 }
                 kind => {
                     let hint = match kind {

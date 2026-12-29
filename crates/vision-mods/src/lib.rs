@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod block_overlay;
+pub mod chat;
 pub mod color_saturation;
 pub mod crosshair;
 pub mod damage_tint;
@@ -48,6 +49,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &views::VIEWS,
         &fov::FOV_CHANGER,
         &sounds::SOUNDS,
+        &chat::BETTER_CHAT,
         &nick_hider::NICK_HIDER,
     ]
 }
@@ -68,6 +70,7 @@ pub fn frame() {
 /// A key went down in the game: whether a mod took it for its own.
 pub fn pressed(press: &vision_config::keybind::Press<'_>) -> bool {
     zoom::pressed(press);
+    chat::pressed(press);
     hitboxes::pressed(press)
 }
 
@@ -80,6 +83,7 @@ pub fn press(module: &str, key: &str) -> bool {
         ("particles", _) => particles::press(key),
         ("zoom", _) => zoom::press(key),
         ("nick_hider", _) => nick_hider::press(key),
+        ("better_chat", _) => chat::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
             true

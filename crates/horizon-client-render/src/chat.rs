@@ -13,6 +13,9 @@ use crate::{
 };
 use std::collections::VecDeque;
 
+pub mod picture;
+pub mod vision;
+
 #[cfg(test)]
 #[path = "chat_tests.rs"]
 mod tests;
@@ -258,6 +261,8 @@ struct Message {
     signature: Option<Box<Signature>>,
     /// `(owner_mod, tag)` for a mod's replaceable/removable chat line.
     key: Option<(String, String)>,
+    /// What Vision's Better Chat knows of it.
+    mark: vision::Mark,
 }
 /// A wrapped line (`GuiMessage.Line`).
 #[derive(Clone, Debug)]
@@ -267,6 +272,7 @@ struct Line {
     tag: Option<std::sync::Arc<Tag>>,
     /// The whole message's text, for PvP & HUD's copy on click.
     message: std::sync::Arc<str>,
+    mark: vision::Mark,
 }
 
 /// PvP & HUD's chat options (`pvp::ChatQol`): each changes the lines, so a change rewraps them.
@@ -390,6 +396,8 @@ pub struct Chat {
     search: Option<String>,
     /// Key `(owner_mod, tag)` attached to the next message stored by `push_message`.
     next_key: Option<(String, String)>,
+    /// Vision's Better Chat, while it is on.
+    pub vision: Option<Box<vision::State>>,
     /// The tests' clock in place of the local time.
     #[cfg(test)]
     clock: Option<(u8, u8)>,
@@ -477,11 +485,11 @@ impl Chat {
     }
 
     pub fn lines_per_page(&self, focused: bool) -> usize {
-        (self.options.height_px(focused) / self.options.line_height().max(1)) as usize
+        (self.high(focused) / self.options.line_height().max(1)) as usize
     }
     /// The wrapping width, `Mth.floor(getWidth() / getScale())`.
     fn max_width(&self) -> i32 {
-        (f64::from(self.options.width_px()) / self.options.scale).floor() as i32
+        (f64::from(self.wide()) / self.options.scale).floor() as i32
     }
     /// ChatComponent.addMessage: wrap, prepend and trim the display history. A
     /// message the Chat option hides is dropped, unlogged.
@@ -544,6 +552,7 @@ impl Chat {
                 source: ChatSource::Player,
                 signature: signature.map(Box::new),
                 key: None,
+                mark: Default::default(),
             },
             focused,
         );
@@ -569,6 +578,7 @@ impl Chat {
                 source,
                 signature: None,
                 key: None,
+                mark: Default::default(),
             },
             focused,
         );
@@ -731,7 +741,12 @@ impl Chat {
             self.messages.push_front(last);
             return;
         }
+        message.mark = vision::Mark::next();
+        self.mark(&mut message);
         message.wrapped = self.add_lines(font, &message, focused);
+        if message.wrapped > 0 {
+            self.arrived(message.mark.id);
+        }
         if self.messages.len() == self.history_capacity() {
             self.messages.pop_back();
         }
@@ -754,6 +769,9 @@ impl Chat {
         {
             return 0;
         }
+        if !self.tab_shows(message) {
+            return 0;
+        }
         let whole: std::sync::Arc<str> = whole.into();
         let mut count = 0;
         // GuiMessage.splitLines: room for the tag's icon (its width, 4 before and 2 after).
@@ -762,8 +780,8 @@ impl Chat {
         } else {
             0
         };
-        let width = self.max_width() - icon;
-        let content = self.message_text(message);
+        let width = self.max_width() - icon - self.head_room(&message.mark);
+        let content = self.dressed(&message.mark, self.message_text(message));
         let capacity = self.history_capacity();
         let previous_lines = self.lines.len();
         font.for_each_wrapped_component(&content, width, |line| {
@@ -782,6 +800,7 @@ impl Chat {
                 content: line,
                 tag: message.tag.clone(),
                 message: whole.clone(),
+                mark: Self::line_mark(&message.mark, count - 1),
             });
         });
         count
@@ -875,6 +894,9 @@ impl Chat {
         self.lines.clear();
         let mut messages = std::mem::take(&mut self.messages);
         for m in messages.iter_mut().rev() {
+            if self.vision.is_some() {
+                self.mark(m);
+            }
             m.wrapped = if self.abilities.shows(m.source) {
                 self.add_lines(font, m, false)
             } else {
@@ -988,6 +1010,7 @@ impl Chat {
             source: ChatSource::Server,
             signature: None,
             key: None,
+            mark: vision::Mark::next(),
         };
         // refreshTrimmedMessages.
         self.rewrap(font);
@@ -1036,6 +1059,9 @@ impl Chat {
     }
     pub fn reset_scroll(&mut self) {
         self.scroll = 0;
+        if let Some(state) = &mut self.vision {
+            state.stop();
+        }
         self.new_since_scroll = false;
     }
     pub fn scroll_by(&mut self, dir: i32, focused: bool) {
@@ -1151,34 +1177,7 @@ impl Chat {
             }
         }
         if focused {
-            let count = lines.len() as i32;
-            let chat_height = count * entry_height;
-            let virtual_height = total as i32 * entry_height;
-            let y = self.scroll as i32 * chat_height / total as i32 - chat_bottom;
-            let height = chat_height * chat_height / virtual_height;
-            if virtual_height != chat_height {
-                let alpha: u32 = if y > 0 { 170 } else { 96 };
-                let color = if self.new_since_scroll {
-                    0xCC3333
-                } else {
-                    0x3333AA
-                };
-                let x = max_width + 4;
-                out.push(hud_layout::fill(
-                    x,
-                    -y,
-                    x + 2,
-                    -y - height,
-                    alpha << 24 | color,
-                ));
-                out.push(hud_layout::fill(
-                    x + 2,
-                    -y,
-                    x + 1,
-                    -y - height,
-                    alpha << 24 | 0xCCCCCC,
-                ));
-            }
+            self.scroll_bar(&mut out, (chat_bottom, max_width), lines.len());
         }
         if self.queue > 0 {
             // ChatComponent: the queue row under the messages, a background
@@ -1200,6 +1199,31 @@ impl Chat {
         }
         out.push(GuiDraw::Pop);
         out
+    }
+    /// The bar at the right of the open chat, which shows how far it is scrolled.
+    fn scroll_bar(
+        &self,
+        out: &mut Vec<GuiDraw>,
+        (chat_bottom, max_width): (i32, i32),
+        shown: usize,
+    ) {
+        let (total, entry_height) = (self.lines.len() as i32, self.options.line_height());
+        let chat_height = shown as i32 * entry_height;
+        let virtual_height = total * entry_height;
+        let y = self.shown_scroll() as i32 * chat_height / total - chat_bottom;
+        let height = chat_height * chat_height / virtual_height;
+        if virtual_height != chat_height {
+            let alpha: u32 = if y > 0 { 170 } else { 96 };
+            let color = if self.new_since_scroll {
+                0xCC3333
+            } else {
+                0x3333AA
+            };
+            let x = max_width + 4;
+            let bar = |x0, x1, color| hud_layout::fill(x0, -y, x1, -y - height, color);
+            out.push(bar(x, x + 2, alpha << 24 | color));
+            out.push(bar(x + 2, x + 1, alpha << 24 | 0xCCCCCC));
+        }
     }
     /// `ChatComponent`'s queue row under the cursor while the chat is open: the
     /// style of its glyph (`queue_line`'s click and hover).
@@ -1259,7 +1283,10 @@ impl Chat {
                 hud_layout::paint(batch, atlas, &moved);
             }
         };
-        paint(batch, self.layout(batch.height as i32, ticks, focused));
+        paint(
+            batch,
+            self.vision_layout(batch.height as i32, ticks, focused),
+        );
         let restricted = focused && self.abilities.any_restriction();
         if restricted {
             paint(
@@ -1302,7 +1329,7 @@ impl Chat {
     ) -> Vec<GuiDraw> {
         let o = &self.options;
         let scale = o.scale as f32;
-        let max_width = hud_layout::ceil(o.width_px() as f32 / scale);
+        let max_width = hud_layout::ceil(self.wide() as f32 / scale);
         let chat_bottom = hud_layout::floor((height - 40) as f32 / scale);
         let entry_height = o.line_height();
         let bottom_to_text =
@@ -1310,7 +1337,7 @@ impl Chat {
         let shown = self
             .lines
             .len()
-            .saturating_sub(self.scroll)
+            .saturating_sub(self.shown_scroll())
             .min(self.lines_per_page(true));
         let top = chat_bottom - (shown as i32 + row) * entry_height;
         let mut prompt = prompt;
@@ -1387,7 +1414,7 @@ impl Chat {
         let scale = self.options.scale as f32;
         let x = x / f64::from(scale) - 4.0;
         let bottom = hud_layout::floor((height - 40) as f32 / scale);
-        let from_bottom = f64::from(bottom) - y / f64::from(scale);
+        let from_bottom = f64::from(bottom) - y / f64::from(scale) + f64::from(self.slide());
         if x >= f64::from(self.max_width()) || from_bottom <= 0.0 {
             return None;
         }
@@ -1395,7 +1422,8 @@ impl Chat {
         if row >= self.lines_per_page(true) {
             return None;
         }
-        Some((self.lines.get(self.scroll + row)?, x))
+        let line = self.lines.get(self.shown_scroll() + row)?;
+        Some((line, x - f64::from(self.text_shift(line))))
     }
     /// ChatComponent.captureClickableText (through `ActiveTextCollector.ClickableStyleFinder`).
     pub fn style_at(
@@ -1445,8 +1473,9 @@ impl Chat {
         // GUI pixels from the lines' own (`layout`'s scale and 4 px margin), `rows` tall from
         // `top`, the row above the text.
         let room = PRESS_TARGET_ROOM as f32;
-        let mut row = |content: &Text, top: i32, rows: i32, copy: bool| {
+        let mut row = |content: &Text, shift: i32, top: i32, rows: i32, copy: bool| {
             for (text, left, right) in pressable_runs(font, content, copy) {
+                let (left, right) = (left + shift as f32, right + shift as f32);
                 let width = right.min(max_width) - left;
                 if width > 0.0 {
                     let rect = [left + 4.0 - room, top as f32, width, rows as f32];
@@ -1462,21 +1491,22 @@ impl Chat {
         let visible = self
             .lines
             .len()
-            .saturating_sub(self.scroll)
+            .saturating_sub(self.shown_scroll())
             .min(self.lines_per_page(true));
         for i in 0..visible {
-            let line = &self.lines[i + self.scroll];
+            let line = &self.lines[i + self.shown_scroll()];
             let pressable = copy || line.content.spans.iter().any(|s| s.click_event().is_some());
             if pressable {
                 let top = chat_bottom - (i as i32 + 1) * entry_height;
-                row(&line.content, top, entry_height, copy);
+                let shift = self.text_shift(line);
+                row(&line.content, shift, top, entry_height, copy);
             }
         }
         if self.queue > 0 && !self.lines.is_empty() {
             // Its text starts on its band's first row, a line's on its second.
             let top = chat_bottom + 1 - PRESS_TARGET_ROOM;
             let rows = QUEUE_ROW_HEIGHT + PRESS_TARGET_ROOM;
-            row(&queue_line(self.queue), top, rows, false);
+            row(&queue_line(self.queue), 0, top, rows, false);
         }
         out
     }
@@ -1507,17 +1537,17 @@ impl Chat {
         let visible = self
             .lines
             .len()
-            .saturating_sub(self.scroll)
+            .saturating_sub(self.shown_scroll())
             .min(self.lines_per_page(true));
         let mut tooltip = None;
         let mut icons = Vec::new();
         let mut hovered_message = false;
         for i in (0..visible).rev() {
-            let index = i + self.scroll;
+            let index = i + self.shown_scroll();
             let line = &self.lines[index];
             let bottom = chat_bottom - i as i32 * entry_height;
             let top = bottom - entry_height;
-            let width = font.width_text(&line.content).ceil() as i32;
+            let width = font.width_text(&line.content).ceil() as i32 + self.text_shift(line);
             hovered_message |= inside(0, top, width, bottom);
             // GuiMessage.Line.endOfEntry: the next newer line is another message's.
             let end_of_entry = index == 0
@@ -1732,6 +1762,8 @@ pub struct ChatScreen {
     last_click: Option<std::time::Instant>,
     /// The left button is held after a press in the input box (`EditBox.onDrag`).
     input_drag: bool,
+    /// Another box has the keys: no cursor and no suggestions.
+    pub quiet: bool,
 }
 /// Where the chat box's list stands with mods' completions
 /// (`ChatScreen::take_chat_query`, `ChatScreen::add_chat_suggestions`).
@@ -1872,6 +1904,7 @@ impl ChatScreen {
             layout: SuggestLayout::CHAT,
             last_click: None,
             input_drag: false,
+            quiet: false,
         };
         s.update_command_info(m, c);
         s
@@ -1913,6 +1946,7 @@ impl ChatScreen {
             layout: SuggestLayout::COMMAND_BLOCK,
             last_click: None,
             input_drag: false,
+            quiet: false,
         };
         s.update_command_info(m, c);
         s
@@ -2618,10 +2652,14 @@ impl ChatScreen {
         if self.layout.anchor_to_bottom {
             d::fill(&mut out, 2, h - 14, w - 2, h - 2, background);
         }
+        self.input.focused = !self.quiet;
         let format = |s: &str, o: usize| self.format(s, o);
         let hovered = self.input.contains(f64::from(mouse.0), f64::from(mouse.1));
         self.input
             .draw_hovered(&mut out, m, blink_ms, Some(&format), hovered);
+        if self.quiet {
+            return out;
+        }
         if let Some(mut l) = self.suggestions.take() {
             self.draw_list(&mut out, m, &mut l, mouse);
             self.suggestions = Some(l);

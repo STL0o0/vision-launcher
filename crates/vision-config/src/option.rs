@@ -39,6 +39,8 @@ pub enum Kind {
         types: &'static [&'static str],
     },
     TextList,
+    /// Two texts in each row; what the empty boxes show.
+    Pairs([&'static str; 2]),
     NumberList(Range),
     SliderList(Range),
     ColourList {
@@ -239,6 +241,9 @@ impl Opt {
     }
     pub fn texts(title: &'static str) -> Self {
         Self::new(title, Kind::TextList)
+    }
+    pub fn pairs(title: &'static str, hints: [&'static str; 2]) -> Self {
+        Self::new(title, Kind::Pairs(hints))
     }
 
     pub fn about(mut self, text: &'static str) -> Self {

@@ -46,7 +46,7 @@ impl ChatSubmitHost for Game<'_> {
     }
 
     fn handle_input(&mut self, message: &str) {
-        self.handle_chat_input(message);
+        self.handle_chat_input(&vision_client::mods::chat::sent(message));
     }
 
     fn in_bed_chat_active(&self) -> bool {

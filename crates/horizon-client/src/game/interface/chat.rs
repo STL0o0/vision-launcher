@@ -27,6 +27,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
+use vision_client::vision_hud::vanilla::Keep;
 
 /// The tree the chat parses and completes with: `Remote::chat_tree`, which is
 /// a server's, once it has sent one (ClientPacketListener.commands), else the
@@ -163,7 +164,9 @@ fn with_studio_commands(base: &Dispatcher) -> Dispatcher {
 /// A server's completions with the names Vision's Nick Hider shows.
 fn vision_named(list: Vec<(String, Option<String>)>) -> Vec<(String, Option<String>)> {
     let shown = |text: String| horizon_hooks::names::shown(&text).into_owned();
-    list.into_iter().map(|(text, tip)| (shown(text), tip)).collect()
+    list.into_iter()
+        .map(|(text, tip)| (shown(text), tip))
+        .collect()
 }
 
 impl Game<'_> {
@@ -969,7 +972,10 @@ impl Game<'_> {
             && let Some(features) = self.res.behaviours().live_features()
         {
             let registries = &mut self.ui.registries.by_registry;
-            for registry in ["minecraft:worldgen/feature", "minecraft:worldgen/placed_feature"] {
+            for registry in [
+                "minecraft:worldgen/feature",
+                "minecraft:worldgen/placed_feature",
+            ] {
                 if let Some(ids) = features.registry_ids(registry) {
                     registries.entry(registry.to_owned()).or_default().ids =
                         ids.iter().cloned().collect();
@@ -1520,6 +1526,9 @@ impl Game<'_> {
     /// Keys while the chat screen is open.
     pub(super) fn chat_key(&mut self, event: &KeyEvent) {
         if let Some(shortcut) = self.edit_shortcut(event) {
+            if self.vision_chat_shortcut(shortcut) {
+                return;
+            }
             let m = Measure(&self.gui.atlas.font);
             let c = chat_commands(&self.remote, &self.ui.registries);
             if let Some(screen) = self.ui.chat_screen.as_mut() {
@@ -1534,6 +1543,9 @@ impl Game<'_> {
     }
     /// A key (and the text it typed) while the chat screen is open.
     pub(super) fn chat_key_code(&mut self, key: KeyCode, typed_text: Option<&str>) {
+        if self.vision_chat_key(key, typed_text) {
+            return;
+        }
         // Tab shows the list with what mods add to the text so far.
         self.ask_chat_suggestions();
         // The live modifiers, not `self.keys`: every ModifiersChanged runs
@@ -1564,7 +1576,7 @@ impl Game<'_> {
                 let n = self.ui.chat.lines_per_page(true) as i32 - 1;
                 self.ui
                     .chat
-                    .scroll_by(if key == KeyCode::PageUp { n } else { -n }, true);
+                    .glide_by(if key == KeyCode::PageUp { n } else { -n }, true);
                 return;
             }
             _ => {}
@@ -1650,6 +1662,9 @@ impl Game<'_> {
     }
     /// Text typed into the chat box (control socket `chat`).
     pub(super) fn chat_type(&mut self, text: &str) {
+        if self.vision_chat_types(text) {
+            return;
+        }
         let m = Measure(&self.gui.atlas.font);
         let c = chat_commands(&self.remote, &self.ui.registries);
         if let Some(screen) = self.ui.chat_screen.as_mut() {
@@ -1720,7 +1735,7 @@ impl Game<'_> {
         // ChatScreen.mouseScrolled: `hasShiftDown`, either Shift key.
         let shift = self.has_shift_down();
         let amount = amount.clamp(-1.0, 1.0) * if shift { 1.0 } else { 7.0 };
-        self.ui.chat.scroll_by(amount as i32, true);
+        self.ui.chat.glide_by(amount as i32, true);
     }
     /// `ChatScreen.mouseDragged`: a drag that began in the input box moves its selection end.
     pub(super) fn chat_drag(&mut self) {
@@ -1748,8 +1763,6 @@ impl Game<'_> {
             )
             .height
         });
-        let m = Measure(&self.gui.atlas.font);
-        let c = chat_commands(&self.remote, &self.ui.registries);
         if self.ui.in_bed_chat && self.sleeping.is_some() {
             let width = self.renderer.as_ref().map_or(1280.0, |r| {
                 HudBatch::new(
@@ -1766,6 +1779,14 @@ impl Game<'_> {
                 return;
             }
         }
+        let on_box = |s: &ChatScreen| s.takes_click(cursor.0 as f64, cursor.1 as f64);
+        if self.ui.chat_screen.as_ref().is_some_and(on_box) {
+            self.vision_chat.close_search();
+        } else if self.vision_chat_click() {
+            return;
+        }
+        let m = Measure(&self.gui.atlas.font);
+        let c = chat_commands(&self.remote, &self.ui.registries);
         if let Some(screen) = self.ui.chat_screen.as_mut() {
             if screen.click(&m, &c, cursor.0 as f64, cursor.1 as f64) {
                 self.notify_chat_suggestion_completion();
@@ -1774,31 +1795,17 @@ impl Game<'_> {
         } else {
             return;
         }
-        let style = self
-            .ui
-            .chat
-            .style_at(
-                &self.gui.atlas.font,
-                height as i32,
-                cursor.0 as f64,
-                cursor.1 as f64,
-            )
-            .or_else(|| {
-                self.ui.chat.queue_style_at(
-                    &self.gui.atlas.font,
-                    height as i32,
-                    cursor.0 as f64,
-                    cursor.1 as f64,
-                )
-            });
+        let (x, y) = self.vision_chat_point(cursor);
+        let font = &self.gui.atlas.font;
+        let chat = &self.ui.chat;
+        let style = chat
+            .style_at(font, height as i32, x, y)
+            .or_else(|| chat.queue_style_at(font, height as i32, x, y));
         // PvP & HUD's copy on click: a message where the click has nothing else to do.
         if self.pvp_chat().copy
             && !self.has_shift_down()
             && style.as_ref().is_none_or(|s| s.click.is_none())
-            && let Some(message) =
-                self.ui
-                    .chat
-                    .message_at(height as i32, cursor.0 as f64, cursor.1 as f64)
+            && let Some(message) = self.ui.chat.message_at(height as i32, x, y)
         {
             use horizon_client::clipboard::Clipboard;
             self.clipboard.set(message);
@@ -2011,6 +2018,7 @@ impl Game<'_> {
             .as_ref()
             .filter(|_| focused && self.pvp.chat_search)
             .map(|s| s.value());
+        let query = self.vision_chat.query().or(query);
         self.ui.chat.set_search(&self.gui.atlas, query);
         self.ui.chat.search_prompt = focused && self.pvp.chat_search;
         // `ChatComponent`'s queue row: the messages Chat Delay holds back.
@@ -2018,6 +2026,8 @@ impl Game<'_> {
         if self.ui.hide_gui && !focused {
             return;
         }
+        self.vision_chat_mouse();
+        let open = focused || self.vision_peeks();
         self.ui.chat.smooth = self.settings.extras.chat_animation;
         self.ui.chat.hide_indicator = !self.settings.extras.chat_indicator;
         // The fractional tick makes the smooth chat extra's slide move every
@@ -2030,9 +2040,11 @@ impl Game<'_> {
         let (mut x, mut y) = (home_x, home_y);
         self.native_customize_chat_overlay(width, height, focused, &mut x, &mut y);
         let offset = [(x - home_x) as f32, (y - home_y) as f32];
-        self.ui
-            .chat
-            .draw_at(batch, &self.gui.atlas, now, focused, offset);
+        let chat = &self.ui.chat;
+        let placed = self.draw_chat_part(batch, (now, open, focused), |batch| {
+            chat.draw_at(batch, &self.gui.atlas, now, open, offset);
+        });
+        self.vision_chat.fix = placed;
     }
     /// `HoverEvent.EntityTooltipInfo.getTooltipLines`: the name when the
     /// event has one, the entity type and the UUID.
@@ -2082,7 +2094,9 @@ impl Game<'_> {
         let leave_bed = self.leave_bed_rect();
         let screen = self.ui.chat_screen.as_ref();
         for target in self.ui.chat.press_targets(font, height, copy) {
-            let [x, y, w, h] = target.rect;
+            let moved = |rect| self.vision_chat.fix.map_or(rect, |fix| fix.rect(rect));
+            let (rect, outline) = (moved(target.rect), moved(target.outline));
+            let [x, y, w, h] = rect;
             let (x, y) = (x + w / 2.0, y + h / 2.0);
             let bed = leave_bed.is_some_and(|[bx, by, bw, bh]| {
                 (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y)
@@ -2090,9 +2104,9 @@ impl Game<'_> {
             if bed || screen.is_some_and(|s| s.takes_click(x.into(), y.into())) {
                 continue;
             }
-            widgets::record_as(&target.text, target.rect, true, Kind::Row);
-            widgets::target_as(target.rect, Kind::Row);
-            widgets::outlined_by(target.rect, target.outline);
+            widgets::record_as(&target.text, rect, true, Kind::Row);
+            widgets::target_as(rect, Kind::Row);
+            widgets::outlined_by(rect, outline);
         }
     }
     /// The Leave Bed button's bounds while the chat is the sleeper's (`InBedChatScreen`).
@@ -2147,6 +2161,8 @@ impl Game<'_> {
             .ui
             .chat_opened
             .map_or(0, |t| t.elapsed().as_millis() as u64);
+        let background = self.vision_chat_under(batch, background);
+        screen.quiet = self.vision_chat.query().is_some();
         let draws = screen.draw(&m, mouse, blink, background);
         self.ui.chat_screen = Some(screen);
         let tooltip = horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
@@ -2163,13 +2179,17 @@ impl Game<'_> {
         // The hovered message part's tooltip (`renderComponentHoverEffect`),
         // or the text of the message tag under the cursor.
         let height = batch.height as i32;
-        let (cx, cy) = (f64::from(cursor.0), f64::from(cursor.1));
+        let (cx, cy) = self.vision_chat_point(cursor);
         // handleTagIcon: the chat-modified icons over the cursor or its message.
         let (tag_tooltip, tag_icons) =
             self.ui
                 .chat
                 .focused_tags(&self.gui.atlas.font, height, cx, cy);
+        let start = batch.vertices.len();
         horizon_client::hud_layout::paint(batch, &self.gui.atlas, &tag_icons);
+        if let Some(fix) = &self.vision_chat.fix {
+            fix.apply(batch, start, Keep::Turned);
+        }
         let style = self
             .ui
             .chat
@@ -2193,6 +2213,7 @@ impl Game<'_> {
             let lines = self.wrapped_rows(tag, 210);
             self.draw_tooltip_lines(batch, &lines, cursor.0, cursor.1);
         }
+        self.vision_chat_over(batch);
     }
     /// `GuiGraphicsExtractor.componentHoverEffect`: the hover of the text component under the
     /// cursor at `at`, as the chat, a book and a dialog draw it. `component_hover` is asked

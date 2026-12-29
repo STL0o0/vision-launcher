@@ -1545,6 +1545,8 @@ struct Game<'a> {
     sound_preview: Option<horizon_client::sound_engine::InstanceId>,
     /// The names Vision's Nick Hider looks for.
     vision_names: remote::VisionNames,
+    /// The tabs, buttons and search of Vision's Better Chat.
+    vision_chat: vision_chat::VisionChat,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -9325,6 +9327,7 @@ impl Game<'_> {
         self.vision_particles_frame();
         self.vision_sounds_frame();
         self.vision_names_frame();
+        self.vision_chat_frame();
         self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();
@@ -11178,7 +11181,8 @@ impl Game<'_> {
                                 .on_scroll(raw_x, raw_y, discrete, wheel_sensitivity);
                         let (horizontal_steps, vertical_steps) =
                             scroll.map_or((0, 0), |(_, steps)| steps);
-                        if self.vision_zoom_scrolls([horizontal_steps, vertical_steps]) {
+                        let steps = [horizontal_steps, vertical_steps];
+                        if self.vision_zoom_scrolls(steps) || self.vision_chat_scrolls(steps) {
                             return Ok(());
                         }
                         if self.hotbar_scroll_canceled(
@@ -11488,6 +11492,9 @@ impl Game<'_> {
                             self.recipe_book_release();
                         }
                         Screen::Chat if pressed && button == MouseButton::Left => self.chat_click(),
+                        Screen::Chat if pressed && button == MouseButton::Right => {
+                            self.vision_chat_right_click();
+                        }
                         Screen::Chat if !pressed && button == MouseButton::Left => {
                             self.chat_release()
                         }
@@ -12559,6 +12566,7 @@ impl<'a> Game<'a> {
             previewed: None,
             sound_preview: None,
             vision_names: Default::default(),
+            vision_chat: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),
             hud_layers_drawn: Default::default(),
