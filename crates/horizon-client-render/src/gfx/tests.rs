@@ -79,6 +79,8 @@ fn shaders_translate_to_hlsl_for_directx_12_and_glsl_for_opengl() {
         } else if name == "stars.wgsl" || name == "custom_sky.wgsl" || name == "mod_celestial.wgsl"
         {
             sources.push((path, super::wgsl_prefix::HDR_LIGHT.to_owned() + &text));
+        } else if name == "vision_shapes.wgsl" {
+            sources.push((path, super::vision_shapes::shader()));
         } else if name == "world_post.wgsl"
             || path.ends_with("frame_gen/interpolation.wgsl")
             || path.ends_with("frame_gen/motion.wgsl")

@@ -51,6 +51,9 @@ struct Globals {
     // The world warp (gfx/world_warp.rs `WorldWarp::uniform`): [0].x 1 with one, [1] its
     // parameters.
     world_warp: array<vec4<f32>, 2>,
+    // Entities' own (entity.wgsl): the tints of what was hurt and the strokes of items' glints.
+    tints: array<vec4<u32>, 2>,
+    glints: array<vec4<f32>, 12>,
 }
 @group(0) @binding(0) var<uniform> globals: Globals;
 // The world warp (gfx/world_warp.rs, `Globals.world_warp`): the bend a mod gives every

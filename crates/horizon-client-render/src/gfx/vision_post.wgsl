@@ -13,7 +13,7 @@ struct Params {
 @group(0) @binding(2) var world: texture_2d<f32>;
 @group(0) @binding(3) var samp: sampler;
 @group(0) @binding(4) var<uniform> params: Params;
-@group(0) @binding(5) var depth: texture_depth_2d;
+@group(0) @binding(5) var depth: texture_2d<f32>;
 
 struct Out {
     @builtin(position) clip: vec4<f32>,
@@ -101,7 +101,7 @@ fn smear(in: Out, velocity: vec2<f32>, n: i32) -> vec4<f32> {
 // time scale, how much of this frame is taken.
 @fragment fn fs_velocity(in: Out) -> @location(0) vec4<f32> {
     let size = vec2<f32>(textureDimensions(depth));
-    let d = textureLoad(depth, vec2<i32>(min(in.uv * size, size - 1.0)), 0);
+    let d = textureLoad(depth, vec2<i32>(min(in.uv * size, size - 1.0)), 0).r;
     let here = vec4(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
     // The depth is reversed: 0 is the sky, which only turns.
     var before: vec4<f32>;

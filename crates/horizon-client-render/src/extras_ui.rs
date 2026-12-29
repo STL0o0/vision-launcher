@@ -583,10 +583,14 @@ mod tests {
         let size = (batch.width, batch.height);
         let cols = Columns::of(size.0, size.1).with_note_lines(NOTE_LINES);
         // The first item can take the focus.
-        let first = ExtraRow::Item(Item::SpyglassPolarLook);
+        let first = ExtraRow::Item(Item::Font);
         let at = shell.point_at(&s, size, first);
         let [x, y, w, h] = crate::widgets::linked_step(cols.search(), true).unwrap();
-        assert!(ui::hovered(at, x, y, w, h));
+        assert!(
+            ui::hovered(at, x, y, w, h),
+            "{at:?} is not in {:?}",
+            [x, y, w, h]
+        );
         assert_eq!(crate::widgets::linked_step(cols.search(), false), None);
         let [x, y, w, h] = cols.search();
         shell.click(

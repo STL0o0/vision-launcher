@@ -352,7 +352,7 @@ fn corner_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
     })
 }
 
-fn shader() -> String {
+pub(super) fn shader() -> String {
     super::world_warp::with_warp(
         &(super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("vision_shapes.wgsl")),
     )
