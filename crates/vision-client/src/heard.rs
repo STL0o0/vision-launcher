@@ -46,8 +46,9 @@ impl Heard {
         }
     }
 
-    /// What the next frame hears, and where the mouse is in it when that isn't where it is now.
-    pub fn frame(&mut self) -> (Vec<Event>, Option<Point>) {
+    /// What the next frame hears, and where the mouse is in it when that isn't where it is now:
+    /// in GUI pixels, `gui` of the window's each, which it is told in.
+    pub fn frame(&mut self, gui: f32) -> (Vec<Event>, Option<Point>) {
         let (mut at, mut on_its_way) = (None, false);
         let mut pressed: Vec<Mouse> = Vec::new();
         let mut buttons = false;
@@ -79,6 +80,7 @@ impl Heard {
             Item::Event(event) => Some(event),
             Item::At(..) => None,
         };
+        let at = at.map(|(x, y)| (x / gui, y / gui));
         (told.into_iter().filter_map(event).collect(), at)
     }
 }
@@ -89,7 +91,7 @@ mod tests {
     use Mouse::{Left, Right};
 
     fn told(heard: &mut Heard) -> Vec<(Vec<Event>, Option<Point>)> {
-        std::iter::from_fn(|| (!heard.0.is_empty()).then(|| heard.frame())).collect()
+        std::iter::from_fn(|| (!heard.0.is_empty()).then(|| heard.frame(1.0))).collect()
     }
 
     #[test]
@@ -103,9 +105,16 @@ mod tests {
         let first = vec![Event::Release(Right), down.clone()];
         assert_eq!(
             told(&mut heard),
-            [(first, at), (vec![up.clone(), down], at), (vec![up], at)]
+            [
+                (first, at),
+                (vec![up.clone(), down.clone()], at),
+                (vec![up], at)
+            ]
         );
-        assert_eq!(heard.frame(), (vec![], None));
+        assert_eq!(heard.frame(1.0), (vec![], None));
+        heard.button(down.clone(), Some((400.0, 80.0)));
+        let (_, at) = heard.frame(4.0);
+        assert_eq!(at, Some((100.0, 20.0)), "where the menus have it");
     }
 
     #[test]

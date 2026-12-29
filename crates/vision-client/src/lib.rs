@@ -519,7 +519,7 @@ impl Vision {
             figure: None,
             changed: false,
         };
-        let (events, at) = self.events.frame();
+        let (events, at) = self.events.frame(gui);
         let frame = Frame {
             batch: around.batch,
             atlas: around.atlas,

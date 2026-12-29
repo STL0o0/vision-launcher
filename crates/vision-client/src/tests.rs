@@ -196,3 +196,31 @@ fn the_huds_are_told_what_happened_once() {
     assert!(show().is_empty());
     LAYER.remove(piece.id);
 }
+
+#[test]
+fn every_mod_has_an_icon_there_is() {
+    for module in modules() {
+        let Some(icon) = module.about().icon else {
+            continue;
+        };
+        assert!(
+            horizon_client_render::vision::icons::ICONS
+                .iter()
+                .any(|(name, _)| *name == icon),
+            "{}: {icon}",
+            module.id()
+        );
+    }
+}
+
+#[test]
+fn every_mod_reads_back_what_it_saves() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = modules();
+    all.extend([&PREFS as &dyn Module, &vision_hud::look::STYLE]);
+    for module in all {
+        let saved = module.to_json();
+        assert_eq!(module.load(&saved), Vec::<&str>::new(), "{}", module.id());
+        assert_eq!(module.to_json(), saved, "{}", module.id());
+    }
+}

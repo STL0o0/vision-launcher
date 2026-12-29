@@ -96,7 +96,7 @@ impl Vision {
         };
         // Under the mod menu nothing moves with the mouse.
         let covered = self.mode != crate::Mode::Closed;
-        let (events, at) = self.menu_events.frame();
+        let (events, at) = self.menu_events.frame(gui);
         let frame = Frame {
             batch,
             atlas: around.atlas,

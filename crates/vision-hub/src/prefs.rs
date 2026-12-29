@@ -130,7 +130,7 @@ settings! {
             Opt::slider("Volume", 0.0, 1.0).step(0.05).format(percent).needs("sounds").at("General", "Sounds"),
         first_tours: bool = true =>
             Opt::switch("Tours").about("Shows you round a menu the first time you open it.").at("General", "Tours"),
-        again: bool = false =>
+        again: () = () =>
             Opt::button("Every tour again", "Show again").about("Each menu shows its tour once more.").at("General", "Tours"),
 
         main: Main = Main::Lobby =>
