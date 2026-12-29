@@ -4,7 +4,7 @@ use super::{Game, Screen};
 use horizon_client::{mesher::Vertex, mobs::Mob};
 use vision_client::mods::tweaks::{
     entity_limits::{self, Kind},
-    fps_limiter, mount_opacity, numerals, overlays, screens,
+    fps_limiter, low_latency, mount_opacity, numerals, overlays, screens,
 };
 use vision_client::{PREFERENCES, prefs::PauseStyle};
 
@@ -59,6 +59,51 @@ impl Game<'_> {
         match (own, resting) {
             (Some(own), Some(resting)) if own > 0 => Some(own.min(resting)),
             _ => resting.or(own),
+        }
+    }
+
+    /// The frame is over: holds the frame rate to `limit` and, with Low Latency, the next frame's
+    /// start back, before the mouse is read for it.
+    pub(in crate::game) fn vision_begin_late(&mut self, limit: i32) {
+        let boost = low_latency::boost();
+        let switched = self.low_latency_seen.replace(boost.is_some());
+        let Some((renderer, boost)) = self.renderer.as_mut().zip(boost) else {
+            if switched == Some(true)
+                && let Some(renderer) = &mut self.renderer
+            {
+                renderer.no_low_latency();
+            }
+            return self.limit_frame(limit);
+        };
+        if switched != Some(true) {
+            let name = renderer.low_latency_name();
+            log::info!("Low Latency: {name}");
+            if switched.is_some() {
+                super::vision_hub::with(|v| v.tell("Low Latency", &format!("It uses {name}.")));
+            }
+        }
+        // Minecraft's 260 is no limit; one of Vision's may be higher. The driver keeps to one
+        // too, which has the mouse read later than a wait of the game's own would.
+        let own = self.vision_limit().filter(|own| *own >= 260);
+        let rate = match limit {
+            30..260 => limit,
+            260.. => own.unwrap_or(0),
+            _ => 0,
+        };
+        let slow = limit < 30;
+        if slow {
+            self.limit_frame(limit);
+        }
+        let Some(renderer) = &mut self.renderer else {
+            return;
+        };
+        if !renderer.driver_holds(boost, rate as u32) {
+            if !slow {
+                self.limit_frame(limit);
+            }
+            if let Some(renderer) = &mut self.renderer {
+                renderer.hold_back();
+            }
         }
     }
 

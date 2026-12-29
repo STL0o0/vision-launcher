@@ -351,6 +351,7 @@ mod tests {
                         encoder,
                         surface: None,
                         after: Some(Box::new(after)),
+                        latency: None,
                     };
                     assert!(queue.submit_later(job).is_ok());
                     queue.wait();
@@ -431,6 +432,7 @@ mod tests {
                 encoder,
                 surface: None,
                 after,
+                latency: None,
             };
             assert!(queue.submit_later(job).is_ok());
             queue.wait();

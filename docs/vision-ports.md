@@ -71,7 +71,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 35 | CrashPatch | GPL | Crash Screen | done |
 | 36 | Hytils-Reborn | GPL | Hypixel | done |
 | 37 | PolyDebug | GPL | frame cost page | todo |
-| 38 | PolyReflex | GPL | Low Latency | todo |
+| 38 | PolyReflex | GPL | Low Latency | done |
 | 39 | Polydium | PolyForm Shield: from the README | speed | todo |
 | 40 | SmartSearch | GPL | settings search | todo |
 | 41 | Keyframe | AGPL | Replay | todo |

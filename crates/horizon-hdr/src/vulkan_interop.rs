@@ -303,7 +303,8 @@ pub fn open_vulkan_device_with_extensions(
 
     let filtered = filter_posthoc_device_extensions(extra_device_extensions);
     if filtered.is_empty() {
-        let res = crate::open_vulkan_device(adapter, desc);
+        let res = crate::low_latency::open_device(adapter, desc)
+            .or_else(|| crate::open_vulkan_device(adapter, desc));
         if let Some(Ok((ref device, _))) = res {
             record_granted_from_device(device);
         }

@@ -50,6 +50,8 @@ pub struct Job {
     pub encoder: wgpu::CommandEncoder,
     pub surface: Option<wgpu::SurfaceTexture>,
     pub after: Option<AfterSubmit>,
+    /// The driver's low latency mode hears when the frame is submitted and presented.
+    pub latency: Option<super::low_latency::Frame>,
 }
 
 /// What goes to the submit thread: the frame, what is submitted ahead of it, and the device
@@ -138,6 +140,9 @@ impl Queue {
                         all.push(commands);
                         all
                     });
+                    if let Some(frame) = &job.latency {
+                        frame.submitting(&queue);
+                    }
                     let (submission, failed) =
                         out_of_memory(device, || queue.submit(commands.into_iter().flatten()));
                     if ahead.is_some() {
@@ -151,7 +156,7 @@ impl Queue {
                         after();
                     }
                     if let Some(surface) = job.surface {
-                        queue.present(surface);
+                        super::low_latency::present(&queue, surface, job.latency);
                     }
                     if done_tx.send(submission).is_err() {
                         break;
@@ -346,6 +351,7 @@ mod tests {
             encoder,
             surface: None,
             after: None,
+            latency: None,
         };
         let sent = queue.submit_frame(job, Some(first.finish()), Some(&device));
         assert!(sent.is_ok());
@@ -379,6 +385,7 @@ mod tests {
                 encoder,
                 surface: None,
                 after: None,
+                latency: None,
             };
             assert!(queue.submit_later(job).is_ok());
             queue.write_buffer(&source, 0, &[frame + 10; 4]);

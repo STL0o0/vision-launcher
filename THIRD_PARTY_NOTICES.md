@@ -194,6 +194,9 @@ its interface.
   (`crates/vision-mods/assets/hypixel`).
 - [ModAPI](https://github.com/HypixelDev/ModAPI), Copyright (C) Hypixel Inc., MIT. The messages in which Hypixel says
   where the player is (`crates/vision-mods/src/hypixel/place.rs`) follow its format.
+- [PolyReflex](https://github.com/Polyfrost/PolyReflex) (`d7af7e5faeab3dbf9b8149776760a9c3ed5c5328`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0-or-later. Frames begin as late as they can, through NVIDIA's and AMD's
+  plain Vulkan extensions or a wait of the engine's own.
 
 ## Catnip / Ponder
 

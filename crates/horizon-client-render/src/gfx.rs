@@ -867,6 +867,7 @@ mod hdr_start;
 mod hdr_stats;
 pub(crate) mod hud_coverage;
 mod in_flight;
+mod low_latency;
 mod material_animate;
 #[cfg(test)]
 mod material_animation_tests;
@@ -2192,6 +2193,8 @@ pub struct Renderer {
     /// Splitscreen: the caller waits for the GPU once every player has submitted
     /// (`wait_in_flight`), so one player's work overlaps the GPU drawing another's.
     pub paced_elsewhere: bool,
+    /// Vision's Low Latency.
+    latency: low_latency::State,
     /// Which steps of the first frame on this device still go to the log
     /// (see `startup_step`).
     first_frame: FirstFrame,
@@ -6044,6 +6047,7 @@ impl Renderer {
             frame_export: None,
             in_flight: std::collections::VecDeque::new(),
             paced_elsewhere: false,
+            latency: Default::default(),
             first_frame: if previous.is_none() {
                 FirstFrame::Acquire
             } else {
@@ -7315,9 +7319,11 @@ impl Renderer {
         // (and the compositor, #23086): the first setup, a resize or HDR switch, and the
         // retry after a refusal or a lost device all configure the same way.
         let config = &wgpu::SurfaceConfiguration {
-            desired_maximum_frame_latency: output_apply::frame_latency(
+            desired_maximum_frame_latency: low_latency::configuring(
+                device,
+                surface,
                 config.present_mode,
-                direct_scanout,
+                output_apply::frame_latency(config.present_mode, direct_scanout),
             ),
             ..config.clone()
         };
@@ -14376,6 +14382,7 @@ impl Renderer {
         // encoder, and the belt's chunks would not come back from it.
         self.uploads.finish(&encoder);
         let first_frame = self.first_frame == FirstFrame::Submit;
+        let mut latency = None;
         // Finished, submitted and presented on the submit thread when nothing after the
         // submission needs this one: screenshots' readbacks, the error scopes (one per
         // thread), the first frame's startup log, VSync's frame callback, a reconfigure.
@@ -14404,6 +14411,7 @@ impl Renderer {
             && (surface_frame.is_none() || self.config.present_mode != wgpu::PresentMode::Fifo)
         {
             let offscreen = surface_frame.is_none();
+            latency = surface_frame.as_ref().and_then(|_| self.latency_frame());
             // Occlusion culling's results, GPU culling's statistics and a shader pack's centre
             // depth are read back as soon as the frame is submitted, as here.
             let culling = self.after_submit();
@@ -14426,6 +14434,7 @@ impl Renderer {
                 encoder,
                 surface: surface_frame,
                 after,
+                latency,
             };
             // The section copies are submitted ahead of the frame on the submit thread.
             match self
@@ -14447,6 +14456,7 @@ impl Renderer {
                 Err((back, first)) => {
                     copies = first;
                     head = back.head;
+                    latency = back.latency;
                     (back.encoder, back.surface, back.after)
                 }
             }
@@ -14480,7 +14490,13 @@ impl Renderer {
             startup_step(format_args!("submitting the first frame"));
             self.first_frame = FirstFrame::Drawn;
         }
+        if latency.is_none() && surface_frame.is_some() {
+            latency = self.latency_frame();
+        }
         let submission = crate::spans::time("submit", || {
+            if let Some(frame) = &latency {
+                frame.submitting(&self.queue);
+            }
             self.queue
                 .submit(copies.into_iter().chain(head).chain([commands]))
         });
@@ -14589,7 +14605,7 @@ impl Renderer {
                 startup_step(format_args!("presenting the first frame"));
                 device::log_presenting(&self.info, self.config.present_mode);
             }
-            self.queue.present(surface_frame);
+            low_latency::present(&self.queue, surface_frame, latency);
             if self.hdr.is_some()
                 && let Some(marker) = self.hdr_marker.take()
             {

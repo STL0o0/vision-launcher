@@ -2106,6 +2106,8 @@ struct Game<'a> {
     riding: Option<u32>,
     /// The settings the levels' numerals (`vision_mods::tweaks::numerals`) were last set by.
     numerals_seen: Option<u64>,
+    /// Whether Vision's Low Latency was on last frame.
+    low_latency_seen: Option<bool>,
     /// When the button that leaves the world was last pressed, where that asks for a second time.
     leave_pressed: Option<Instant>,
     /// The block entities last left out (`vision_mods::tweaks::entity_limits`).
@@ -11989,6 +11991,9 @@ impl Game<'_> {
                         self.slowdown.mod_skipped();
                         false
                     } else {
+                        if let Some(renderer) = &self.renderer {
+                            renderer.latency_drawing();
+                        }
                         self.render_and_flip(elapsed)?
                     };
                     if !exporting || rendered {
@@ -12102,7 +12107,7 @@ impl Game<'_> {
                         r.gpu_times.clear();
                     }
                     if !exporting {
-                        self.limit_frame(framerate_limit.value);
+                        self.vision_begin_late(framerate_limit.value);
                     }
                     self.update_pause_state();
                     self.service_integrated_lod_eviction();
@@ -12875,6 +12880,7 @@ impl<'a> Game<'a> {
             cart_models: prepared.cart_models,
             riding: None,
             numerals_seen: None,
+            low_latency_seen: None,
             leave_pressed: None,
             block_limits_seen: (true, true, None),
             waving_capes: Default::default(),

@@ -81,6 +81,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &OVERLAYS,
         &RENDER_TWEAKS,
         &FPS_LIMITER,
+        &tweaks::low_latency::LOW_LATENCY,
         &tweaks::entity_limits::ENTITY_LIMITS,
         &crash::CRASH_SCREEN,
     ]

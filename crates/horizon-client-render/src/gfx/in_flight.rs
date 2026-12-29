@@ -98,7 +98,11 @@ impl Renderer {
         self.config.present_mode != wgpu::PresentMode::Fifo
     }
     pub(super) fn wait_frames(&mut self) {
-        while self.in_flight.len() > 2 {
+        self.wait_until_behind(2);
+    }
+    /// Waits until the GPU has this many frames left to draw at most.
+    pub(super) fn wait_until_behind(&mut self, frames: usize) {
+        while self.in_flight.len() > frames {
             let index = self.in_flight.pop_front();
             let _ = self.device.poll(wgpu::PollType::Wait {
                 submission_index: index,
