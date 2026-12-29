@@ -370,6 +370,10 @@ fn swirl(
     let x = feet.x + size.0 * (2.0 * r.next_double() - 1.0) * 0.5;
     let y = feet.y + size.1 * r.next_double();
     let z = feet.z + size.0 * (2.0 * r.next_double() - 1.0) * 0.5;
+    if let Some(blend) = super::vision_old::blended(list, ambient) {
+        particles.add(&blend, [x, y, z], [1.0; 3]);
+        return;
+    }
     particles.add(&list[pick], [x, y, z], [1.0; 3]);
 }
 

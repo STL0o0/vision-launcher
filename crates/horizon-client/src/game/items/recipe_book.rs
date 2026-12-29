@@ -306,7 +306,7 @@ impl Game<'_> {
             _ => None,
         }
     }
-    fn book_open(&self, book: BookType) -> bool {
+    pub(super) fn book_open(&self, book: BookType) -> bool {
         self.level.recipe_book.open[book.index()]
     }
     fn book_filtering(&self, book: BookType) -> bool {

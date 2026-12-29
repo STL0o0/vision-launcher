@@ -30,6 +30,8 @@ pub struct Faces {
     colour: [u8; 4],
     /// The texels decoded while loading, which the first cube takes.
     decoded: Mutex<Option<Vec<u8>>>,
+    /// A picture of a world, not a pack's panorama.
+    own: bool,
 }
 
 impl Faces {
@@ -56,6 +58,7 @@ impl Faces {
             files: Vec::new(),
             colour,
             decoded: Mutex::new(None),
+            own: false,
         }
     }
 
@@ -74,6 +77,7 @@ impl Faces {
             size,
             files,
             colour: [0; 4],
+            own: true,
             decoded: Mutex::new(Some(texels)),
         })
     }
@@ -107,6 +111,7 @@ impl Faces {
             size,
             files,
             colour: [0; 4],
+            own: false,
             decoded: Mutex::new(Some(texels)),
         })
     }
@@ -208,6 +213,15 @@ fn load_face(
     Err(tried.join("; ").into())
 }
 
+/// 1.12's panorama: the longer side sees as far as in a 120 degree square of which 120 of its 128
+/// pixels show, and the view sways up and down as it turns (a tenth of a degree a tick).
+fn old_view(width: u32, height: u32, turned: f32) -> (f32, f32) {
+    let (w, h) = (width.max(1) as f32, height.max(1) as f32);
+    let far = 60f32.to_radians().tan() * 120.0 / 128.0;
+    let fov = 2.0 * (far * h / w.max(h)).atan().to_degrees();
+    (fov, (turned.abs() * 10.0 / 400.0).sin() * 25.0 + 20.0)
+}
+
 fn projection(width: u32, height: u32, fov: f32, yaw: f32, pitch: f32) -> Mat4 {
     // CubeMap.render: 85-degree FOV, near/far 0.05/10, rotationX(PI), rotateX, rotateY.
     Mat4::perspective_rh(
@@ -227,6 +241,8 @@ pub(super) struct Panorama {
     uniform: wgpu::Buffer,
     faces: Arc<Faces>,
     fov: f32,
+    /// The last frame's yaw, and how far it turned in all, for the old panorama's sway.
+    turned: (f32, f32),
     /// The cube and its bindings, while the title screen shows.
     cube: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
@@ -249,7 +265,7 @@ impl Panorama {
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Title panorama projection"),
-            size: 64,
+            size: 80,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -258,7 +274,7 @@ impl Panorama {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -340,6 +356,7 @@ impl Panorama {
             uniform,
             faces,
             fov: FOV,
+            turned: shown.map_or((0.0, 0.0), |shown| shown.turned),
             cube: None,
         };
         panorama.cube = shown
@@ -359,11 +376,19 @@ impl Panorama {
         yaw: f32,
         pitch: f32,
     ) {
-        queue.write_buffer(
-            &self.uniform,
-            0,
-            bytemuck::cast_slice(&projection(width, height, self.fov, yaw, pitch).to_cols_array()),
-        );
+        let step = (yaw - self.turned.0 + 180.0).rem_euclid(360.0) - 180.0;
+        self.turned = (yaw, self.turned.1 + step);
+        let old = !self.faces.own && horizon_hooks::look::old::get().panorama;
+        let (fov, pitch) = if old {
+            old_view(width, height, self.turned.1)
+        } else {
+            (self.fov, pitch)
+        };
+        let view = projection(width, height, fov, yaw, pitch).to_cols_array();
+        queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&view));
+        // How far the blur reaches, and the picture's size for the gradients over it.
+        let look = [if old { 0.03 } else { 0.0 }, height.max(1) as f32, 0.0, 0.0];
+        queue.write_buffer(&self.uniform, 64, bytemuck::cast_slice(&look));
         if self.cube.is_none() {
             self.cube = Some(self.cube(device, queue));
         }
@@ -746,6 +771,14 @@ mod tests {
         let pitched = projection(1920, 1080, FOV, 0.0, 10.0) * glam::Vec4::new(0.0, 0.0, 1.0, 1.0);
         let expected_y = 10.0f32.to_radians().tan() / 42.5f32.to_radians().tan();
         assert!((pitched.y / pitched.w - expected_y).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_old_view_is_wide_and_sways() {
+        let (fov, pitch) = old_view(1920, 1080, 0.0);
+        assert!((fov - 84.8).abs() < 0.1 && pitch == 20.0);
+        assert!(old_view(1000, 1000, 0.0).0 > 116.0);
+        assert!((old_view(1, 1, 62.83).1 - 45.0).abs() < 0.01);
     }
 
     /// A capture's faces shown as a panorama look the way the player looked: what is straight

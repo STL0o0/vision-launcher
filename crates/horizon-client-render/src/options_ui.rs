@@ -3528,6 +3528,10 @@ impl OptionsUi {
     fn clamp_scroll(&mut self, top: f32, bottom: f32, content: f32) {
         let max = (content - (bottom - top)).max(0.0);
         self.scroll = self.scroll.clamp(0.0, max);
+        // 1.7 had a list with room to spare in the middle of it.
+        if content > 0.0 && content < bottom - top && horizon_hooks::look::old::get().centred_lists {
+            self.scroll = -((bottom - top - content) / 2.0).floor();
+        }
     }
     /// The page's list as the narrator reads it: Language's
     /// `ObjectSelectionList` ("Selected: <language>"), or the

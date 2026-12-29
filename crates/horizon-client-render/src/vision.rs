@@ -106,7 +106,9 @@ pub fn card(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32) {
 /// The chosen row of a list.
 pub fn selection(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], focused: bool) {
     rounded(batch, atlas, rect, RADIUS, hex(COMPONENT, 235));
-    let edge = if focused {
+    let edge = if horizon_hooks::look::old::get().grey_choice {
+        hex(0x808080, 255)
+    } else if focused {
         hex(ACCENT_HOVER, 255)
     } else {
         hex(0xFFFFFF, 60)
@@ -210,6 +212,11 @@ pub fn rule(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32, w: f32) {
 
 pub fn list(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
     batch.fill(atlas, x, y, w, h, hex(0x000000, 60));
+    if horizon_hooks::look::old::get().list_ends {
+        let (black, none) = (hex(0x000000, 255), hex(0x000000, 0));
+        batch.fill_gradient(atlas, (x, y, w, 4.0), black, none);
+        batch.fill_gradient(atlas, (x, y + h - 4.0, w, 4.0), none, black);
+    }
 }
 
 fn face(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32, fill: u32, edge: u32) {

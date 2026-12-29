@@ -78,7 +78,12 @@ impl FogState {
             r.next_float(),
             r.next_float(),
         );
-        self.block_light_flicker += (a - b) * c * d * 0.1;
+        let far = if horizon_hooks::look::old::get().world.lightmap {
+            1.0
+        } else {
+            0.1
+        };
+        self.block_light_flicker += (a - b) * c * d * far;
         self.block_light_flicker *= 0.9;
     }
     /// `LocalPlayer.aiStep`: water vision ramps up while the eye is in water, ten times faster
@@ -240,11 +245,29 @@ pub struct FogInputs<'a> {
     pub environment: crate::pack_palette::Environment,
     /// The packs' fluid modifiers' fog.
     pub fluid_fog: crate::pack_palette::FluidFogs,
+    /// What Vision's Old Animations brings back.
+    pub old: OldFog,
+}
+
+/// Fog as it was; the default changes nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OldFog {
+    /// How much of the fog's light is gone, 0 to 1.
+    pub dim: f32,
+    /// 1.7's fog of the void is on: the fog's colour is for half today's distances.
+    pub void: bool,
+    /// Where it ends, near the bottom of the world with little sky.
+    pub void_end: Option<f32>,
+    /// The colour under water.
+    pub water: Option<[f32; 3]>,
+    /// Clouds fade at the render distance.
+    pub clouds: bool,
 }
 
 /// `FogRenderer.setupFog` + `computeFogColor`.
 pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> FogData {
-    let rd = input.render_distance_chunks as f32 * 16.0;
+    let whole = input.render_distance_chunks as f32 * 16.0;
+    let rd = input.old.void_end.map_or(whole, |end| whole.min(end));
     let sky = input.sky;
     let eye_in_water = input.fog_type == FogType::Water;
     let water_vision = if eye_in_water && !input.camera_is_local_player {
@@ -261,7 +284,7 @@ pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> Fog
     let mut color = match input.fog_type {
         FogType::Lava => rgb(0x99_1A00),
         FogType::PowderSnow => rgb(input.environment.powder_snow_fog.unwrap_or(0x9F_BACC)),
-        FogType::Water => input.water_fog_color,
+        FogType::Water => input.old.water.unwrap_or(input.water_fog_color),
         FogType::Atmospheric => {
             let mut fog = sky.fog_color;
             if input.skybox && input.render_distance_chunks >= 4 {
@@ -288,11 +311,15 @@ pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> Fog
                 sky_color = sky_color.map(|c| c * m);
             }
             let sky_fog_end = (512.0f32 / 16.0).min(input.render_distance_chunks as f32);
-            let mix = (sky_fog_end / 32.0).clamp(0.0, 1.0).mul_add(0.75, 0.25);
+            let far = if input.old.void { 16.0 } else { 32.0 };
+            let mix = (sky_fog_end / far).clamp(0.0, 1.0).mul_add(0.75, 0.25);
             let mix = 1.0 - mix.powf(0.25);
             std::array::from_fn(|i| fog[i] + (sky_color[i] - fog[i]) * mix)
         }
     };
+    if input.old.dim > 0.0 {
+        color = color.map(|c| c * (1.0 - input.old.dim));
+    }
     // Void darkness and blindness.
     let range = if input.flat { 1.0 } else { 32.0 };
     let mut darkness =
@@ -403,6 +430,9 @@ pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> Fog
             fog.environmental_end = min_end.max(sky.fog_end + -256.0 * state.rain_fog_multiplier);
             fog.sky_end = rd.min(512.0);
             fog.cloud_end = ((input.cloud_range_chunks * 16) as f32).min(sky.cloud_fog_end);
+            if input.old.clouds {
+                fog.cloud_end = rd.min(sky.cloud_fog_end);
+            }
             if input.boss_world_fog {
                 fog.environmental_start = fog.environmental_start.min(10.0);
                 fog.environmental_end = fog.environmental_end.min(env.boss_fog_distance);
@@ -529,6 +559,7 @@ mod tests {
             night_vision: 0.0,
             environment: Default::default(),
             fluid_fog: Default::default(),
+            old: OldFog::default(),
         }
     }
     #[test]
@@ -807,6 +838,36 @@ mod tests {
             environment,
             ..*input
         }
+    }
+    #[test]
+    fn the_old_fog_is_dimmer_and_the_voids_is_near() {
+        let sky = Sky {
+            fog_color: [0.5; 3],
+            sky_color: [0.5; 3],
+            fog_end: 1024.0,
+            cloud_fog_end: 2048.0,
+            ..Sky::default()
+        };
+        let tables = FogTables::default();
+        let with = |old: OldFog, fog_type: FogType| {
+            let mut input = inputs(&sky);
+            (input.old, input.fog_type) = (old, fog_type);
+            setup_fog(&tables, &FogState::default(), &input)
+        };
+        let now = with(OldFog::default(), FogType::Atmospheric);
+        assert_eq!((now.render_distance_end, now.cloud_end), (192.0, 2048.0));
+        let old = OldFog {
+            dim: 0.5,
+            void: true,
+            void_end: Some(5.0),
+            water: Some([0.02, 0.02, 0.2]),
+            clouds: true,
+        };
+        let then = with(old, FogType::Atmospheric);
+        assert_eq!((then.render_distance_end, then.cloud_end), (5.0, 5.0));
+        assert!((then.color[0] - now.color[0] * 0.5).abs() < 1e-6);
+        let water = with(OldFog { dim: 0.0, ..old }, FogType::Water).color;
+        assert!(water[2] > water[0] * 9.0);
     }
     #[test]
     fn fog_off_keeps_fluid_and_effect_fog() {

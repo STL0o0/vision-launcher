@@ -131,6 +131,25 @@ impl<T> CompiledChoices<T> {
             Choice::Weighted { variants, .. } => variants.first()?,
         })
     }
+    /// Vision: the first variant of each selected part, whatever the position.
+    pub fn for_each_first<'a>(&'a self, selected: &SelectedModels, mut visit: impl FnMut(&'a T)) {
+        let mut each = |choice: &'a Choice<T>| match choice {
+            Choice::Single(value) => visit(value),
+            Choice::Weighted { variants, .. } => {
+                if let Some(value) = variants.first() {
+                    visit(value);
+                }
+            }
+        };
+        match selected {
+            SelectedModels::Variant(index) => each(&self.variants[*index]),
+            SelectedModels::Multipart(indices) => {
+                for &index in indices {
+                    each(&self.multipart[index]);
+                }
+            }
+        }
+    }
     /// Visit all variants of the selected parts without sampling a position's render RNG.
     pub fn for_each_alternative<'a>(
         &'a self,

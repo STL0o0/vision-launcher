@@ -379,6 +379,15 @@ use section_fade::{
 pub use view::{View, ViewSet};
 
 /// Window.getAppropriateLineWidth, in framebuffer pixels.
+/// The old skies (`Frame::old_sky`, terrain.wgsl): fog by depth, the blue plane below the
+/// horizon, the black box, and that the dark disc itself is drawn.
+pub mod old_sky {
+    pub const PLANAR: u32 = 1;
+    pub const BLUE: u32 = 2;
+    pub const BOX: u32 = 4;
+    pub const DARK: u32 = 8;
+}
+
 pub fn outline_width(width: u32) -> f32 {
     2.5f32.max(width as f32 / 1920.0 * 2.5)
 }
@@ -431,6 +440,22 @@ fn outline_vertices_into(edges: &[[f64; 6]], camera: glam::DVec3, out: &mut Vec<
             .iter()
             .map(|e| std::array::from_fn(|i| (e[i] - camera[i % 3]) as f32)),
     );
+}
+
+/// Vision's Old Animations: the outer edges 0.002 blocks further out, as before 1.15.
+fn push_outline_out(edges: &mut [[f32; 6]]) {
+    let ends = |i: usize| edges.iter().flat_map(move |e| [e[i], e[i + 3]]);
+    let low: [f32; 3] = std::array::from_fn(|i| ends(i).fold(f32::INFINITY, f32::min));
+    let high: [f32; 3] = std::array::from_fn(|i| ends(i).fold(f32::NEG_INFINITY, f32::max));
+    for edge in edges.iter_mut() {
+        for (i, v) in edge.iter_mut().enumerate() {
+            if *v - low[i % 3] < 1e-4 {
+                *v -= 0.002;
+            } else if high[i % 3] - *v < 1e-4 {
+                *v += 0.002;
+            }
+        }
+    }
 }
 
 /// `DrawableGizmoPrimitives.getGroup`: a line whose ARGB alpha is 255 joins the
@@ -1768,6 +1793,9 @@ pub struct Frame<'a> {
     pub fog: Option<crate::fog::FogData>,
     /// Camera eye below the horizon height and not under water (`shouldRenderDarkDisc`).
     pub dark_disc: bool,
+    /// Which of Vision's old skies are drawn ([`old_sky`]), and how far the eye is above the
+    /// horizon.
+    pub old_sky: (u32, f32),
     /// The hit block outline as line segments (from, to) in world space.
     pub outline: Vec<[f64; 6]>,
     /// `BlockOutlineRenderState.isTranslucent`: draw after translucent terrain.
@@ -1971,6 +1999,91 @@ fn lightmap_table(
     pixels
 }
 
+/// 1.12's lightmap (Vision's Old Animations, after OverflowAnimationsV2's `legacy_lightmap.fsh`).
+fn old_lightmap(
+    sky: &Sky,
+    gamma: f32,
+    night_vision: f32,
+    flicker: f32,
+    boss_darken: f32,
+) -> [u8; 16 * 16 * 4] {
+    let brightness = |i: usize| {
+        let dark = 1.0 - i as f32 / 15.0;
+        (1.0 - dark) / (dark * 3.0 + 1.0)
+    };
+    let darken = old_sky_darken(sky);
+    let mut pixels = [255u8; 16 * 16 * 4];
+    for s in 0..16 {
+        for b in 0..16 {
+            let sky_light = brightness(s) * (darken * 0.95 + 0.05);
+            let block = brightness(b) * (flicker * 0.1 + 1.5);
+            let sky_v = sky_light * (darken * 0.65 + 0.35);
+            let block_a = block * ((block * 0.6 + 0.4) * 0.6 + 0.4);
+            let block_b = block * (block * block * 0.6 + 0.4);
+            let mut color =
+                Vec3::new(sky_v + block, sky_v + block_a, sky_light + block_b) * 0.96 + 0.03;
+            color = color.lerp(color * Vec3::new(0.7, 0.6, 0.6), boss_darken);
+            if sky.lightmap_world == 1 {
+                color = Vec3::new(0.22, 0.28, 0.25) + Vec3::new(block, block_a, block_b) * 0.75;
+            }
+            if night_vision > 0.0 {
+                let bright = 1.0 / color.min_element().max(1e-6);
+                color *= 1.0 + (bright - 1.0) * night_vision;
+            }
+            color = color.min(Vec3::ONE);
+            let gone = Vec3::ONE - color;
+            color = color.lerp(Vec3::ONE - gone * gone * gone * gone, gamma);
+            color = color.lerp(Vec3::splat(0.75), 0.04);
+            let color = color.clamp(Vec3::ZERO, Vec3::ONE) * 255.0;
+            let i = (s * 16 + b) * 4;
+            pixels[i..i + 3].copy_from_slice(&color.to_array().map(|c| c as u8));
+        }
+    }
+    pixels
+}
+
+/// `Level.getSkyDarken` as the client had it: how light the day is, 0.2 to 1.
+fn old_sky_darken(sky: &Sky) -> f32 {
+    if sky.lightning_flash {
+        return 1.0;
+    }
+    let (rain, thunder) = sky.lightmap_weather;
+    let day = 1.0 - (1.0 - (sky.sun_angle.to_radians().cos() * 2.0 + 0.2)).clamp(0.0, 1.0);
+    day * (1.0 - rain * 5.0 / 16.0) * (1.0 - thunder * 5.0 / 16.0) * 0.8 + 0.2
+}
+
+#[cfg(test)]
+mod old_tests {
+    use super::*;
+
+    #[test]
+    fn the_old_lightmap_is_bright_by_day_and_dark_by_night() {
+        let at = |angle: f32, world: i32, night_vision: f32| {
+            let sky = Sky {
+                sun_angle: angle,
+                lightmap_world: world,
+                ..Sky::default()
+            };
+            let map = old_lightmap(&sky, 0.0, night_vision, 0.0, 0.0);
+            // Under the open sky with no torch, and in the dark.
+            [map[15 * 16 * 4], map[0]]
+        };
+        let (day, night) = (at(0.0, 0, 0.0), at(180.0, 0, 0.0));
+        assert!(day[0] > 240 && night[0] < 60, "{day:?} {night:?}");
+        assert_eq!(day[1], night[1]);
+        assert!(at(180.0, 1, 0.0)[1] > 50);
+        assert!(at(180.0, 0, 1.0)[1] > 240);
+    }
+
+    #[test]
+    fn the_old_outline_grows_outward_only() {
+        let mut edges = vec![[0.0, 0.0, 0.0, 1.0, 0.0, 0.0], [0.0, 0.5, 1.0, 1.0, 1.0, 1.0]];
+        push_outline_out(&mut edges);
+        assert_eq!(edges[0], [-0.002, -0.002, -0.002, 1.002, -0.002, -0.002]);
+        assert_eq!(edges[1], [-0.002, 0.5, 1.002, 1.002, 1.002, 1.002]);
+    }
+}
+
 /// Exact bit-pattern key for `Renderer::update_lightmap`'s inputs. Skipping
 /// the 256-texel recompute on unchanged frames keeps high-FPS frames free of
 /// redundant lightmap math (fullbright still invalidates via its own bool).
@@ -1987,6 +2100,8 @@ struct LightmapKey {
     boss_darken: u32,
     fullbright: bool,
     palette: Option<(i32, u32, u32, bool)>,
+    /// The old lightmap's light of day, and whether it is the End's.
+    old: Option<(u32, bool)>,
 }
 
 impl LightmapKey {
@@ -2012,6 +2127,7 @@ impl LightmapKey {
                 boss_darken: 0,
                 fullbright: true,
                 palette: None,
+                old: None,
             };
         }
         Self {
@@ -2026,6 +2142,7 @@ impl LightmapKey {
             boss_darken: boss_darken.to_bits(),
             fullbright: false,
             palette: None,
+            old: None,
         }
     }
 }
@@ -7816,6 +7933,9 @@ impl Renderer {
         flicker: f32,
         boss_darken: f32,
     ) -> [u8; 16 * 16 * 4] {
+        if horizon_hooks::look::old::get().world.lightmap {
+            return old_lightmap(sky, gamma, night_vision, flicker, boss_darken);
+        }
         if let Some(rows) = palettes.and_then(|p| p.columns(sky, flicker, night_vision > 0.0)) {
             lightmap_table(darkness, gamma, boss_darken, |s, b| {
                 (Vec3::from(rows[s]) + Vec3::from(rows[16 + b])) / 255.0
@@ -7892,7 +8012,10 @@ impl Renderer {
             boss_darken,
             self.fullbright,
         );
-        if !self.fullbright {
+        let old = !self.fullbright && horizon_hooks::look::old::get().world.lightmap;
+        if old {
+            key.old = Some((old_sky_darken(sky).to_bits(), sky.lightmap_world == 1));
+        } else if !self.fullbright {
             if let Some(lightmap) = self.pack_lightmap.as_ref() {
                 if Self::pack_lightmap_needs_draw(
                     self.lightmap_uploaded,
@@ -8944,6 +9067,7 @@ impl Renderer {
         }
         // The window's pixel: a scaled world's is larger, and still far over the raster grid.
         let merged_spread = merged_spread(views.primary().tan_half_fov, self.config.height);
+        let old = horizon_hooks::look::old::get();
         let globals = Globals {
             view_proj: jittered.to_cols_array_2d(),
             fog_color,
@@ -9003,13 +9127,16 @@ impl Renderer {
             colored_count: [
                 frame.colored_lights.len().min(crate::dynamic_light::MAX) as u32,
                 // PvP & HUD's hit colour: entity.wgsl's hurt texel, 0 for vanilla's.
-                frame.look.hurt_texel,
+                match old.hurt_texel {
+                    0 => frame.look.hurt_texel,
+                    texel => texel,
+                },
                 // PvP & HUD's glint colour: entity.wgsl's `tinted_glint`, 0 for vanilla's.
                 frame.look.glint,
                 // Armour's glint colour where it has its own, 0 for the one before.
                 horizon_hooks::look::engine::get()
                     .glints
-                    .map_or(0, |g| g.armour),
+                    .map_or(old.armour_glint, |g| g.armour),
             ],
             emissive_layers: {
                 let mut layers = [[0; 4]; crate::native_emissive::MAX];
@@ -9020,8 +9147,12 @@ impl Renderer {
             },
             emissive_count: [
                 frame.emissive_layers.len().min(crate::native_emissive::MAX) as u32,
-                0,
-                0,
+                // Vision's old skies: `old_sky` in terrain.wgsl.
+                match frame.dark_disc && frame.old_sky.0 & old_sky::BLUE == 0 {
+                    true => frame.old_sky.0 | old_sky::DARK,
+                    false => frame.old_sky.0,
+                },
+                frame.old_sky.1.to_bits(),
                 0,
             ],
             sunrise_fan: if frame.sky.sunrise_color[3] > 0.001
@@ -10372,7 +10503,11 @@ impl Renderer {
                 camera,
                 &mut self.outline_edges_scratch,
             );
-            let width = outline_width(self.config.width);
+            let mut width = outline_width(self.config.width);
+            if horizon_hooks::look::old::get().world.outline {
+                width *= 0.8;
+                push_outline_out(&mut self.outline_edges_scratch);
+            }
             let edges = &self.outline_edges_scratch;
             let lines = &mut self.outline_lines_scratch;
             lines.clear();

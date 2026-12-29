@@ -1,6 +1,7 @@
 // CubeMap's position-only cube and panorama.vsh/fsh: sample its untransformed direction.
 override HDR_WRITE_LIGHT: bool = false;
-struct Projection { view_proj: mat4x4<f32> }
+// look: how far the old panorama's blur reaches (0 for today's sharp one), the window's height.
+struct Projection { view_proj: mat4x4<f32>, look: vec4<f32> }
 @group(0) @binding(0) var<uniform> projection: Projection;
 @group(0) @binding(1) var panorama: texture_cube<f32>;
 @group(0) @binding(2) var panorama_sampler: sampler;
@@ -35,6 +36,27 @@ fn cube_corner(v: u32) -> u32 {
     return out;
 }
 @fragment fn fs_panorama(in: Out) -> @location(0) vec4<f32> {
-    let color = textureSample(panorama, panorama_sampler, in.direction);
+    var color = textureSample(panorama, panorama_sampler, in.direction);
+    let reach = projection.look.x;
+    if reach > 0.0 {
+        let ahead = normalize(in.direction);
+        let other = select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(ahead.y) > 0.9);
+        let side = normalize(cross(ahead, other));
+        let up = cross(side, ahead);
+        var sum = vec3(0.0);
+        var whole = 0.0;
+        // A sunflower's seeds, by a bell curve.
+        for (var i = 0; i < 48; i++) {
+            let r = sqrt((f32(i) + 0.5) / 48.0) * 2.0;
+            let turn = f32(i) * 2.399963;
+            let weight = exp(-0.5 * r * r);
+            let at = ahead + (side * cos(turn) + up * sin(turn)) * r * reach;
+            sum += textureSampleLevel(panorama, panorama_sampler, at, 0.0).rgb * weight;
+            whole += weight;
+        }
+        // The title's gradients: white from the top, black from the bottom.
+        let down = clamp(in.clip.y / projection.look.y, 0.0, 1.0);
+        color = vec4(mix(mix(sum / whole, vec3(1.0), 0.5 * (1.0 - down)), vec3(0.0), 0.5 * down), color.a);
+    }
     return vec4(color.rgb, select(color.a, 1.0, HDR_WRITE_LIGHT));
 }

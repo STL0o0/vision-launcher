@@ -168,7 +168,13 @@ impl Game<'_> {
             horizon_client::bundle::Contents::of(self.items(), stack)
                 .and_then(|contents| contents.bar())
         } else {
-            hud_overlays::damage_bar(stack.effective_damage(info), max_damage)
+            let damage = stack.effective_damage(info);
+            hud_overlays::damage_bar(damage, max_damage).map(|(width, colour)| {
+                let old = vision_client::mods::old::on()
+                    .filter(|set| set.durability_bar_colors)
+                    .map(|_| vision_client::mods::old::items::bar_colour(damage, max_damage));
+                (width, old.unwrap_or(colour))
+            })
         };
         // Client-only: a mod may replace or hide the bar vanilla just chose.
         self.native_item_bar(stack, &mut bar);
@@ -262,7 +268,11 @@ impl Game<'_> {
                 (x, y + (i - 560) as f32 * 18.0)
             }
             // InventoryMenu: the shield slot.
-            564 => self.native_screen_offhand().unwrap_or((77.0, 62.0)),
+            564 => self.native_screen_offhand().unwrap_or(if Self::vision_old_grid() {
+                (152.0, 62.0)
+            } else {
+                (77.0, 62.0)
+            }),
             300..560 if let Some(p) = self.native_screen_slot(i - 300) => p,
             300..560 => match self.container_kind() {
                 Some(BlockEntity::Furnace(_)) => {
@@ -276,6 +286,8 @@ impl Game<'_> {
             200 => {
                 if table {
                     (124.0, 35.0)
+                } else if Self::vision_old_grid() {
+                    (144.0, 36.0)
                 } else {
                     (154.0, 28.0)
                 }
@@ -285,6 +297,8 @@ impl Game<'_> {
                 let (r, c) = (g / self.craft_size, g % self.craft_size);
                 if table {
                     (30.0 + c as f32 * 18.0, 17.0 + r as f32 * 18.0)
+                } else if Self::vision_old_grid() {
+                    (88.0 + c as f32 * 18.0, 26.0 + r as f32 * 18.0)
                 } else {
                     (98.0 + c as f32 * 18.0, 18.0 + r as f32 * 18.0)
                 }
@@ -377,6 +391,13 @@ impl Game<'_> {
             if canceled {
                 return;
             }
+        }
+        if vision_client::mods::old::on().is_some_and(|set| set.slot_hover_style_rendering) {
+            if front {
+                let white = horizon_client::hud::rgba(255, 255, 255, 128);
+                batch.fill(&self.gui.atlas, x, y, 16.0, 16.0, white);
+            }
+            return;
         }
         let sprite = if front {
             "gui/sprites/container/slot_highlight_front"
@@ -729,14 +750,22 @@ impl Game<'_> {
                         [0.0; 2],
                         [256.0; 2],
                     );
+                    let old = self.craft_size != 3 && Self::vision_old_grid();
+                    if old {
+                        self.vision_draw_old_grid(batch, ox, oy);
+                    }
                     self.draw_screen_phase(
                         batch,
                         horizon_client::screen_draw::RenderPhase::Background,
                     );
                     let title = self.translate_with_fallback("container.crafting", "Crafting");
                     screen_info::name_container(|| title.clone());
-                    let tx = if self.craft_size == 3 { 29.0 } else { 97.0 };
-                    batch.text(atlas, &title, ox + tx, oy + 6.0, grey, false);
+                    let (tx, ty) = match self.craft_size {
+                        3 => (29.0, 6.0),
+                        _ if old => (87.0, 14.0),
+                        _ => (97.0, 6.0),
+                    };
+                    batch.text(atlas, &title, ox + tx, oy + ty, grey, false);
                     if self.craft_size == 3 {
                         let inventory =
                             self.translate_with_fallback("container.inventory", "Inventory");

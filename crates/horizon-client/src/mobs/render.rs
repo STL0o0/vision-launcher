@@ -2409,7 +2409,11 @@ pub fn cape(
         m.previous.y + (m.position.y - m.previous.y) * a,
         m.previous.z + (m.position.z - m.previous.z) * a,
     ];
-    let body = anim::body_rot(m, alpha);
+    let body = if horizon_hooks::look::old::get().cape_1_12 && m.extra.vehicle_body.is_none() {
+        m.previous_body_yaw + (m.body_yaw - m.previous_body_yaw) * alpha
+    } else {
+        anim::body_rot(m, alpha)
+    };
     // LivingEntityRenderState.fallFlyingScale.
     let ticks = m.extra.fall_fly_ticks as f32 + alpha;
     let gliding = (ticks * ticks / 100.0).clamp(0.0, 1.0);
@@ -2421,6 +2425,11 @@ pub fn cape(
     let mut poses = Poses::pooled();
     poses.reset(model);
     anim::setup(m, &s, &mut poses, &data.animations);
+    let old = horizon_hooks::look::old::get();
+    if old.cape_still {
+        poses.yrot("body", 0.0);
+    }
+    let overlay = if old.cape_tint { hurt_overlay(m, alpha) } else { 0 };
     let pose = poses.get("cape");
     if waving.is_none() {
         let [flap, lean, lean2] = swing;
@@ -2448,7 +2457,7 @@ pub fn cape(
     };
     if textured.is_empty() {
         // RenderTypes.entitySolid with OverlayTexture.NO_OVERLAY.
-        draw(model, base, &poses, uv, 0xFFFF_FFFF, light, 0, out);
+        draw(model, base, &poses, uv, 0xFFFF_FFFF, light, overlay, out);
         return;
     }
     let mut layer_painters = Vec::new();
@@ -3625,6 +3634,8 @@ fn render_visible_with_packs(
     let mut foil_slot = None;
     // The armour slot whose first base layer has drawn (the glint's layer).
     let mut armor_base_seen = [false; 6];
+    let old = horizon_hooks::look::old::get();
+    let (armour_red, glint_red) = (old.armour_red, old.glint_red);
     for (i, layer) in all_layers.iter().enumerate() {
         let (custom, part): (Option<&super::cem::CemLayer>, &std::sync::Arc<Part>) =
             if custom_body.is_none() && m.skin_3d.is_none() && layer.model == model_key {
@@ -3778,6 +3789,17 @@ fn render_visible_with_packs(
         if matches!(overlay, ARMOR_GLINT | ARMOR_GLINT_ONLY) {
             foil_slot = layer.worn;
         }
+        // Old Animations' red armour: the glint goes over it in a draw of its own.
+        let red = if armour_red && armor_slot(&layer.model).is_some() {
+            hurt_overlay(m, alpha)
+        } else {
+            0
+        };
+        let (overlay, over) = match overlay {
+            0 if red != 0 => (red, None),
+            ARMOR_GLINT if red != 0 => (red, Some(ARMOR_GLINT_ONLY)),
+            overlay => (overlay, None),
+        };
         // The `.jem`'s bones with a texture of their own draw in it on the layer the file is
         // for, and not at all on an overlay that keeps its own texture over the model (EMF
         // leaves them out of the layers drawn over the main model).
@@ -3807,6 +3829,20 @@ fn render_visible_with_packs(
             overlay,
             out,
         );
+        if let Some(over) = over {
+            put(
+                &mut skin,
+                part,
+                base,
+                main_poses,
+                uv,
+                layer.scroll,
+                if glint_red { 0x80FF_FFFF } else { color },
+                light,
+                over,
+                out,
+            );
+        }
         if overlay != ARMOR_GLINT_ONLY
             && let Some(glow) = emissive_uv(drawn)
         {

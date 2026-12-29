@@ -506,7 +506,7 @@ impl Game<'_> {
         }
         self.send_action(if all { 4 } else { 5 });
         if dropped.is_some() {
-            self.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
+            self.vision_dropping(Hand::Main, SwingAnimation::DEFAULT);
         }
     }
     /// Minecraft.handleKeybinds, key.swapOffhand: the server swaps the hands

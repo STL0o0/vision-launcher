@@ -584,7 +584,9 @@ impl Game<'_> {
         hand: CitHand,
     ) -> ItemRenderState {
         let renderer = &self.pack.item_renderer;
-        if let Some(cached) = renderer.resolve_static_stack(stack, display) {
+        if !super::vision_old::restyles(stack, display)
+            && let Some(cached) = renderer.resolve_static_stack(stack, display)
+        {
             let mut state = cached.state.clone();
             let hdr_on = self.renderer.as_ref().is_some_and(|r| r.hdr_on());
             let (hdr_tier, hdr_light) = self.item_hdr(&stack.item, hdr_on);
@@ -606,6 +608,8 @@ impl Game<'_> {
         layers: Vec<item_render::LayerRender>,
     ) -> ItemRenderState {
         let renderer = &self.pack.item_renderer;
+        let old_owner = self.vision_old_owner(stack, display, owner);
+        let owner = old_owner.as_ref().or(owner);
         let (rule, glint) = renderer.cit.as_ref().map_or((None, None), |cit| {
             let item_max = self
                 .res
@@ -657,6 +661,7 @@ impl Game<'_> {
         let (hdr_tier, hdr_light) = self.item_hdr(&stack.item, hdr_on);
         state.hdr_tier = hdr_tier;
         state.hdr_light = hdr_light;
+        super::vision_old::restyle(&mut state, stack, display);
         state
     }
     /// `GuiGraphicsExtractor.item(player, level, stack, x, y, 0)`.
@@ -672,7 +677,9 @@ impl Game<'_> {
             return;
         }
         let renderer = &self.pack.item_renderer;
-        if let Some(cached) = renderer.resolve_static_stack(stack, DisplayContext::Gui) {
+        if !super::vision_old::restyles(stack, DisplayContext::Gui)
+            && let Some(cached) = renderer.resolve_static_stack(stack, DisplayContext::Gui)
+        {
             item_render::gui::draw(
                 &cached.state,
                 renderer,
@@ -712,6 +719,7 @@ impl Game<'_> {
     /// The glint clock, options and sprite for this frame: read once per
     /// frame, not per item (`GameRenderer.extractOptions`).
     pub(super) fn capture_glint_frame(&self) -> item_render::GlintFrame {
+        let full = super::vision_old::full_glint();
         item_render::GlintFrame {
             millis: if let Some(millis) = super::vision_replay_export::shot_millis() {
                 millis as f32
@@ -722,8 +730,16 @@ impl Game<'_> {
             } else {
                 self.started.elapsed().as_secs_f32() * 1000.0
             },
-            speed: self.settings.file.double("glintSpeed") as f32,
-            alpha: self.settings.file.double("glintStrength") as f32,
+            speed: if full {
+                1.0
+            } else {
+                self.settings.file.double("glintSpeed") as f32
+            },
+            alpha: if full {
+                1.0
+            } else {
+                self.settings.file.double("glintStrength") as f32
+            },
             sprite: self
                 .gui
                 .atlas
@@ -1254,6 +1270,7 @@ impl Game<'_> {
             // `LevelState`, `StackView`, `Vec<LayerRender>`, per-item locks, and `bounding_box()`.
             let plain =
                 item.stack.count > 0 && item.stack.damage == 0 && item.stack.data().is_none();
+            let plain = plain && !super::vision_old::restyles(&item.stack, DisplayContext::Ground);
             let mut dynamic_state: Option<ItemRenderState> = None;
             let mut plain_item = plain
                 .then(|| {
@@ -1301,7 +1318,7 @@ impl Game<'_> {
                 vision_client::mods::tweaks::dropped_items::seen(bob, spin, copies);
             let pose = glam::Mat4::from_translation(pos.as_vec3())
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, bob + min_offset_y, 0.0))
-                * glam::Mat4::from_rotation_y(spin)
+                * self.vision_dropped(spin, state.uses_block_light())
                 * glam::Mat4::from_scale(glam::Vec3::splat(larger));
             // `EntityRenderer.getPackedLightCoords`: an item entity is lit from
             // the block its light probe (its eye, 0.2125 up) is in, at 15 block

@@ -981,6 +981,14 @@ impl AvatarBob {
             }
         }
     }
+    /// The rest of the tick's move, which 1.12's cloak followed already.
+    pub fn moved(&mut self, by: [f64; 3]) {
+        if horizon_hooks::look::old::get().cape_1_12 && by.iter().all(|d| d.abs() <= 10.0) {
+            for (cloak, by) in self.cloak.iter_mut().zip(by) {
+                *cloak += by * 0.25;
+            }
+        }
+    }
     /// `AvatarRenderer.extractCapeState`: the cape's `capeFlap`, `capeLean`
     /// and `capeLean2` (degrees) for the player at `position` (interpolated)
     /// with its body turned `body_yaw` and its `fallFlyingScale`.
@@ -997,9 +1005,14 @@ impl AvatarBob {
         let rad = f64::from(body_yaw * DEG_TO_RAD);
         let (sin, cos) = (f64::from(trig::sin(rad)), f64::from(-trig::cos(rad)));
         let mut flap = (d[1] as f32 * 10.0).clamp(-6.0, 32.0);
-        let lean = ((d[0] * sin + d[2] * cos) as f32 * 100.0 * (1.0 - fall_flying_scale))
-            .clamp(0.0, 150.0);
-        let lean2 = ((d[0] * cos - d[2] * sin) as f32 * 100.0).clamp(-20.0, 20.0);
+        let old = horizon_hooks::look::old::get();
+        let most = if old.cape_leans { f32::MAX } else { 150.0 };
+        let glide = if old.cape_1_12 { 0.0 } else { fall_flying_scale };
+        let lean = ((d[0] * sin + d[2] * cos) as f32 * 100.0 * (1.0 - glide)).clamp(0.0, most);
+        let mut lean2 = (d[0] * cos - d[2] * sin) as f32 * 100.0;
+        if !old.cape_1_12 {
+            lean2 = lean2.clamp(-20.0, 20.0);
+        }
         let bob = self.interpolated_bob(partial);
         let walk = lerp(partial, self.walk_dist_o, self.walk_dist);
         flap += trig::sin(f64::from(walk * 6.0)) * 32.0 * bob;

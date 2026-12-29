@@ -107,6 +107,12 @@ impl Game<'_> {
                 (m.position, m.eye_height())
             }
         };
+        // 1.7's items flew to the feet.
+        let eye = if vision_client::mods::old::on().is_some_and(|set| set.item_pickup_position) {
+            0.0
+        } else {
+            eye
+        };
         Some([p.x, (p.y + (p.y + eye)) / 2.0, p.z])
     }
     /// `handleTakeItemEntity`: `particleEngine.add(new ItemPickupParticle(...))` when the
@@ -121,6 +127,9 @@ impl Game<'_> {
                 taken.amount(),
                 taken.position(),
             );
+        }
+        if vision_client::mods::old::on().is_some_and(|set| set.disable_item_pickup_animation) {
+            return;
         }
         if let Some(target) = self.collector_target(collector) {
             self.add_pickup_toward(taken, collector, target);

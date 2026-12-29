@@ -37,7 +37,7 @@ impl Game<'_> {
         Some(crosshair::draw(&Frame {
             view: Self::vision_view(batch),
             shown,
-            first_person: self.camera_type.is_first_person(),
+            first_person: self.camera_type.is_first_person() || Self::vision_old_crosshair(),
             mirrored: self.camera_type.is_mirrored(),
             debug_screen: self.debug,
             debug_axes: self.debug_crosshair(),

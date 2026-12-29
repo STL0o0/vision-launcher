@@ -580,7 +580,9 @@ impl Game<'_> {
                     "minecraft:flint_and_steel" | "minecraft:fire_charge"
                 )
             }) {
-                if self.predict_fire_starter(stack, &hit, hand, seq) {
+                if self.vision_waits_for_server(&stack.item)
+                    || self.predict_fire_starter(stack, &hit, hand, seq)
+                {
                     self.with_hand(hand, Game::swing_arm);
                 }
                 return true;

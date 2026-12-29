@@ -814,6 +814,16 @@ fn button_with_room(
     );
 }
 
+/// The colour of a button's or a slider's label.
+fn label_colour(active: bool, lit: bool) -> u32 {
+    match horizon_hooks::look::old::get().widget_text {
+        true if active && lit => rgba(255, 255, 160, 255),
+        true if active => rgba(224, 224, 224, 255),
+        false if active => u32::MAX,
+        _ => rgba(160, 160, 160, 255),
+    }
+}
+
 fn button_with_room_and_sprites(
     batch: &mut HudBatch,
     atlas: &HudAtlas,
@@ -871,11 +881,7 @@ fn button_with_room_and_sprites(
             nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
         }
     }
-    let color = if active {
-        rgba(255, 255, 255, 255)
-    } else {
-        rgba(160, 160, 160, 255)
-    };
+    let color = label_colour(active, hover || focused);
     let label_offset = sprites
         .map(|custom| custom.label_offset)
         .filter(|[dx, dy]| dx.is_finite() && dy.is_finite())
@@ -958,11 +964,7 @@ pub fn slider_ext(
         20.0,
         u32::MAX,
     );
-    let color = if active {
-        u32::MAX
-    } else {
-        rgba(160, 160, 160, 255)
-    };
+    let color = label_colour(active, hover || focused);
     scrolling_text(
         batch,
         atlas,
@@ -1355,6 +1357,10 @@ pub fn tooltip_sprites(
     [background, frame]: [&str; 2],
     [x, y, w, h]: [f32; 4],
 ) -> bool {
+    if horizon_hooks::look::old::get().tooltips {
+        old_tooltip(batch, atlas, [x - 3.0, y - 3.0, w + 6.0, h + 6.0]);
+        return true;
+    }
     if ![background, frame]
         .iter()
         .all(|sprite| atlas.sprites.contains_key(*sprite))
@@ -1374,6 +1380,24 @@ pub fn tooltip_sprites(
         );
     }
     true
+}
+/// `TooltipRenderUtil` until 1.20: fills, with a frame that fades from purple to a darker one.
+fn old_tooltip(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
+    let back = rgba(16, 0, 16, 240);
+    let (top, bottom) = (rgba(80, 0, 255, 80), rgba(40, 0, 127, 80));
+    for [x, y, w, h] in [
+        [x, y - 1.0, w, 1.0],
+        [x, y + h, w, 1.0],
+        [x, y, w, h],
+        [x - 1.0, y, 1.0, h],
+        [x + w, y, 1.0, h],
+    ] {
+        batch.fill(atlas, x, y, w, h, back);
+    }
+    batch.fill_gradient(atlas, (x, y + 1.0, 1.0, h - 2.0), top, bottom);
+    batch.fill_gradient(atlas, (x + w - 1.0, y + 1.0, 1.0, h - 2.0), top, bottom);
+    batch.fill(atlas, x, y, w, 1.0, top);
+    batch.fill(atlas, x, y + h - 1.0, w, 1.0, bottom);
 }
 /// Vanilla's tooltip panel round content at `rect` (`TooltipRenderUtil`): its background and
 /// frame sprites, from the resource packs, reaching 12 GUI pixels out. For anything drawn as a

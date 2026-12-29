@@ -904,6 +904,11 @@ pub fn item_decorations(x: i32, y: i32, d: &ItemDecorations, font: &Font) -> Vec
     if let Some((width, color)) = d.bar {
         let (left, top) = (x + 2, y + 13);
         out.push(fill(left, top, left + 13, top + 2, 0xFF00_0000));
+        // A bundle's bar, the blue one, is younger than this.
+        if horizon_hooks::look::old::get().bar_back && color & 0xFF == 0 {
+            let red = (color >> 16 & 0xFF) / 4;
+            out.push(fill(left, top, left + 12, top + 1, 0xFF00_4000 | red << 16));
+        }
         out.push(fill(left, top, left + width, top + 1, color | 0xFF00_0000));
     }
     if d.cooldown > 0.0 {

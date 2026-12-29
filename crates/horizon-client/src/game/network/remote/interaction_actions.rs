@@ -58,6 +58,7 @@ impl Game<'_> {
     }
     fn remote_start_attack_inner(&mut self) -> bool {
         if self.clicks.miss_time > 0 || self.hands_busy() {
+            self.vision_missed(self.clicks.miss_time);
             return false;
         }
         if self.spectator() {

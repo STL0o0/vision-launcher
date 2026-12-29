@@ -377,6 +377,7 @@ impl Game<'_> {
             }
         };
         let mut view = self.view;
+        self.vision_snap_sneak(&mut view);
         let pull = self.hooks_camera_distance(partial);
         let kind = self.camera_type;
 
@@ -427,6 +428,13 @@ impl Game<'_> {
             .as_ref()
             .map_or([1, 1], |r| [r.config.width, r.config.height]);
         view.setup_perspective(fov, width as f32, height.max(1) as f32);
+        let seen_as = if vision_client::mods::old::on()
+            .is_some_and(|set| set.disable_camera_transparent_passthrough)
+        {
+            RayBlockMode::Outline
+        } else {
+            RayBlockMode::Visual
+        };
         view.align_with_entity_distance(
             &entity,
             partial,
@@ -441,7 +449,7 @@ impl Game<'_> {
                     &mut rays,
                     Vec3::new(from[0], from[1], from[2]),
                     Vec3::new(to[0], to[1], to[2]),
-                    RayBlockMode::Visual,
+                    seen_as,
                     RayFluidMode::None,
                     4096,
                 )
@@ -454,6 +462,12 @@ impl Game<'_> {
         self.native_camera_detached(&mut detached);
         if let Some(detached) = detached {
             view.detached = detached;
+        }
+        if !view.detached
+            && self.sleeping.is_none()
+            && let Some(set) = vision_client::mods::old::on()
+        {
+            view.move_by(set.camera_forward(), 0.0, 0.0);
         }
         self.view = view;
         Some((
@@ -648,11 +662,15 @@ impl Game<'_> {
             .and_then(|r| r.own_pose)
             .filter(|&(_, local)| local == pose)
             .map(|(shown, _)| shown);
+        let shift = p.shift_key_down;
         let crouching = pose == Pose::Crouching;
         let position = p.position;
         let (fall_flying, fly_ticks, velocity) = (p.fall_flying, p.fall_fly_ticks, p.velocity);
         let spinning = p.auto_spin_attack_ticks > 0;
-        let using = self.using.map(|(_, ticks)| ticks as i32 + 1).unwrap_or(0);
+        let using = self
+            .using
+            .filter(|_| self.vision_shows_use())
+            .map_or(0, |(_, ticks)| ticks as i32 + 1);
         let using_off_hand = self
             .using
             .is_some_and(|(slot, _)| slot == super::shield::OFFHAND_SLOT);
@@ -711,6 +729,13 @@ impl Game<'_> {
         } else {
             (using, using_off_hand, use_animation)
         };
+        let old = vision_client::mods::old::on();
+        let crouching = match &old {
+            Some(set) if set.sneaks_at_once() && pose != Pose::Swimming => {
+                shift || crouching && !self.vision_can_stand()
+            }
+            _ => crouching,
+        };
         let Some(m) = self.player_model.as_mut() else {
             return;
         };
@@ -723,6 +748,12 @@ impl Game<'_> {
         // The crouch flag is still last tick's here.
         let (from, at) =
             player_model_positions(previous_position, position, m.extra.crouching, crouching);
+        let lifted = old.as_ref().is_some_and(|set| set.fix_sneaking_feet_position);
+        let (from, at) = if lifted {
+            (previous_position, position)
+        } else {
+            (from, at)
+        };
         m.previous = from;
         m.position = at;
         let (dx, dz) = (at.x - m.previous.x, at.z - m.previous.z);
@@ -751,13 +782,14 @@ impl Game<'_> {
             Some(RiddenBody::Living(_, _, body, true)) => m.body_yaw = body,
             // Other living mounts affect only `LivingEntityRenderer.solveBodyRot`.
             Some(RiddenBody::Living(..)) | None => {
+                let faces_walk = old.as_ref().is_some_and(|set| set.faces_walk());
                 let mut target = m.body_yaw;
                 if dx * dx + dz * dz > 0.002_500_000_2 {
                     // LivingEntity.tick: walking backwards the body faces away from
                     // the walk direction, not along it.
                     let walk = (dz.atan2(dx) as f32).to_degrees() - 90.0;
                     let facing = (wrap(yaw) - walk).abs();
-                    target = if 95.0 < facing && facing < 265.0 {
+                    target = if 95.0 < facing && facing < 265.0 && !faces_walk {
                         walk - 180.0
                     } else {
                         walk
@@ -769,7 +801,9 @@ impl Game<'_> {
                 // tickHeadTurn: ease toward the target, within 50 degrees of the head.
                 m.body_yaw += wrap(target - m.body_yaw) * 0.3;
                 let diff = wrap(yaw - m.body_yaw);
-                if diff.abs() > 50.0 {
+                if faces_walk {
+                    m.body_yaw = vision_client::mods::old::body_1_8(yaw, diff);
+                } else if diff.abs() > 50.0 {
                     m.body_yaw += diff - diff.signum() * 50.0;
                 }
             }
@@ -837,12 +871,13 @@ impl Game<'_> {
         m.extra.use_animation = use_animation;
         m.extra.charged = charged;
         m.extra.ints[5] = charge_duration;
-        m.extra.elytra.tick(fall_flying, crouching, velocity);
+        let ducks = crouching || shift && old.as_ref().is_some_and(|set| set.sneaks_at_once());
+        m.extra.elytra.tick(fall_flying, ducks, velocity);
         m.extra.swim.tick(visually_swimming, in_water);
         // The local player's ClientAvatarState, its cloak in the model's frame
         // (the model stands 0.125 lower while crouching).
         m.extra.avatar = avatar;
-        if crouching {
+        if crouching && !lifted {
             m.extra.avatar.cloak[1] -= 0.125;
             m.extra.avatar.cloak_o[1] -= 0.125;
         }
@@ -987,11 +1022,19 @@ impl Game<'_> {
         if first_person.is_none() && !self.player_model_shown() {
             return;
         }
+        let old = vision_client::mods::old::on();
+        if self.sleeping.is_some()
+            && old.as_ref().is_some_and(|set| set.disable_model_whilst_sleeping)
+        {
+            return;
+        }
         let Some(m) = self.player_model.as_ref() else {
             return;
         };
         let offset =
-            first_person.map_or(glam::Vec3::ZERO, |body| glam::Vec3::from_array(body.offset));
+            first_person.map_or(glam::Vec3::new(0.0, self.vision_model_drop(alpha as f32), 0.0), |body| {
+                glam::Vec3::from_array(body.offset)
+            });
         let world_camera = camera;
         // These helpers work in camera-relative world space. Moving their origin together
         // translates all model, equipment and hook meshes without changing the simulation.
@@ -1001,7 +1044,8 @@ impl Game<'_> {
             .player
             .as_ref()
             .map_or_else(|| m.eye_height(), |p| f64::from(p.dimensions.eye_height));
-        let probe = entity_light_block(m.position, m.extra.crouching, eye);
+        let dropped = m.extra.crouching && !old.is_some_and(|set| set.fix_sneaking_feet_position);
+        let probe = entity_light_block(m.position, dropped, eye);
         let light = self.world.light(probe[0], probe[1], probe[2]);
         let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
         let atlas = &self.gui.atlas;
@@ -1250,7 +1294,9 @@ impl Game<'_> {
         m.previous_head_yaw = m.head_yaw;
         m.head_pitch = pose.pitch;
         m.previous_head_pitch = m.head_pitch;
-        m.position.y += 0.125 * f64::from(u8::from(m.extra.crouching));
+        let dropped = m.extra.crouching
+            && !vision_client::mods::old::on().is_some_and(|set| set.fix_sneaking_feet_position);
+        m.position.y += 0.125 * f64::from(u8::from(dropped));
         m.previous = m.position;
         let camera = glam::DVec3::new(m.position.x, m.position.y, m.position.z);
         let atlas = &self.gui.atlas;
@@ -1380,7 +1426,7 @@ impl Game<'_> {
             .player
             .as_ref()
             .filter(|p| p.fire_ticks > 0 && !p.spectator && !self.own_flames_hidden())
-            .map(|p| (p.dimensions.width, p.dimensions.height));
+            .map(|p| super::vision_old::flame_size(p.dimensions.width, p.dimensions.height));
         let glints = preview_glint_quads(&verts, gui, wings, self.glint_frame);
         let quads = player_preview_quads_no_cull(verts, gui, fire, &atlas.sprites, wings);
         emit_preview(batch, quads, glints, [x0, y0, x1, y1]);
@@ -1808,8 +1854,14 @@ impl Game<'_> {
             return;
         }
         let mut base = horizon_client::mobs::render::base_transform(m, partial, camera);
-        if layers.is_some_and(|k| k.contains_key("humanoid")) {
+        let old = vision_client::mods::old::on();
+        if layers.is_some_and(|k| k.contains_key("humanoid"))
+            && !old.as_ref().is_some_and(|set| set.cape_chestplate_translation)
+        {
             base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.053125, 0.06875));
+        }
+        if m.extra.crouching && old.is_some_and(|set| set.cape_sneak_position) {
+            base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.125, 0.0));
         }
         let waves = capes::active().then_some(|swing| self.waved_cape(m, partial, swing));
         horizon_client::mobs::render::cape(
@@ -2127,7 +2179,12 @@ impl Game<'_> {
 pub(super) fn entity_in_ui_shade(normal: glam::Vec3) -> f32 {
     const LIGHT_0: glam::Vec3 = glam::Vec3::new(0.2, -1.0, 1.0);
     const LIGHT_1: glam::Vec3 = glam::Vec3::new(-0.2, -1.0, 0.0);
-    let light = LIGHT_0.normalize().dot(normal).max(0.0) + LIGHT_1.normalize().dot(normal).max(0.0);
+    let (first, second) = if horizon_hooks::look::old::get().world.shading {
+        horizon_client::item_render::gui::items_3d_lights()
+    } else {
+        (LIGHT_0.normalize(), LIGHT_1.normalize())
+    };
+    let light = first.dot(normal).max(0.0) + second.dot(normal).max(0.0);
     (light * 0.6 + 0.4).min(1.0)
 }
 
@@ -2302,6 +2359,13 @@ pub(super) fn emit_preview(
     glints: Vec<PreviewGlint>,
     clip: [f32; 4],
 ) {
+    let whole = vision_client::mods::old::on()
+        .is_some_and(|set| set.disable_inventory_entity_scissor);
+    let clip = if whole {
+        [clip[0] - 40.0, clip[1] - 40.0, clip[2] + 40.0, clip[3] + 40.0]
+    } else {
+        clip
+    };
     let start = batch.vertices.len();
     let mut has_dynamic = false;
     for &(_, p, uv, color, handle) in &quads {

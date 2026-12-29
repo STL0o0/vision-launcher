@@ -635,11 +635,22 @@ impl HandHeights {
         changed: [bool; 2],
         legacy: bool,
     ) -> [bool; 2] {
+        self.tick_by(hands_busy, swap_scale, changed, legacy, 0.4)
+    }
+    /// [`Self::tick_with`], a hand moving `step` of its way at most.
+    pub fn tick_by(
+        &mut self,
+        hands_busy: bool,
+        swap_scale: f32,
+        changed: [bool; 2],
+        legacy: bool,
+        step: f32,
+    ) -> [bool; 2] {
         self.old_main = self.main;
         self.old_off = self.off;
         if hands_busy {
-            self.main = (self.main - 0.4).clamp(0.0, 1.0);
-            self.off = (self.off - 0.4).clamp(0.0, 1.0);
+            self.main = (self.main - step).clamp(0.0, 1.0);
+            self.off = (self.off - step).clamp(0.0, 1.0);
         } else {
             let attack = if legacy { 1.0 } else { swap_scale };
             let main_target = if changed[0] {
@@ -648,8 +659,8 @@ impl HandHeights {
                 attack * attack * attack
             };
             let off_target = if changed[1] { 0.0 } else { 1.0 };
-            self.main += (main_target - self.main).clamp(-0.4, 0.4);
-            self.off += (off_target - self.off).clamp(-0.4, 0.4);
+            self.main += (main_target - self.main).clamp(-step, step);
+            self.off += (off_target - self.off).clamp(-step, step);
         }
         [self.main < 0.1, self.off < 0.1]
     }
@@ -819,6 +830,8 @@ pub trait HandWorld {
     fn destroy_stage(&mut self, pos: [i32; 3], stage: Option<i32>);
     /// `player.swing(hand, animation, false)`.
     fn swing(&mut self, hand: Hand, animation: SwingAnimation);
+    /// The wait after a miss swallowed a click on attack, `wait` ticks before its end.
+    fn missed(&mut self, _wait: i32) {}
     /// `Player.resetAttackStrengthTicker`.
     fn reset_attack_strength(&mut self);
     /// The targeted entity's block position is inside the world border.
@@ -958,6 +971,9 @@ impl<H> Clicks<H> {
     /// `Minecraft.startAttack`: whether the click ended the attack (broke
     /// the block outright).
     pub fn start_attack(&mut self, w: &mut impl HandWorld<Held = H>) -> bool {
+        if self.miss_time > 0 {
+            w.missed(self.miss_time);
+        }
         if self.miss_time > 0 || w.hands_busy() {
             return false;
         }

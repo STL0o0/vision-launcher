@@ -508,7 +508,13 @@ impl Game<'_> {
         let shown = render::shown_equipment();
         let hidden_stock = horizon_client::mobs::stock_layer_mask::hidden_stock_layers();
         use mod_api::{EquipmentRenderPart as Drawn, EquipmentRenderSlot as Worn};
-        // ItemInHandLayer submits with OverlayTexture.NO_OVERLAY: no hurt tint.
+        // ItemInHandLayer submits with OverlayTexture.NO_OVERLAY: no hurt tint, but Old
+        // Animations'.
+        let old = vision_client::mods::old::on();
+        let overlay = match &old {
+            Some(set) if set.tints_held(false) => render::hurt_overlay(mob, alpha as f32),
+            _ => 0,
+        };
         for (slot, off_hand) in [
             (horizon_items::equipment::MAINHAND, false),
             (horizon_items::equipment::OFFHAND, true),
@@ -592,7 +598,7 @@ impl Game<'_> {
                         )
                     })
             };
-            let Some(t) = t else {
+            let Some(mut t) = t else {
                 continue;
             };
             horizon_client::mobs::held::dress(mob, slot, !local_player, &mut stack);
@@ -623,6 +629,12 @@ impl Game<'_> {
                 true => (Context::Head, 5),
                 false => horizon_client::mobs::held::context(mob.species(), left),
             };
+            if owner.fishing_cast_with_this_item
+                && old.as_ref().is_some_and(|set| set.casts_a_stick())
+                && &*stack.item == "minecraft:fishing_rod"
+            {
+                stack = ItemStack::new("minecraft:stick", 1);
+            }
             // `updateForLiving`: seeded by the entity id plus the context ordinal.
             let seed = mob.id as i32 + ordinal;
             let hand = if off_hand {
@@ -631,6 +643,10 @@ impl Game<'_> {
                 horizon_client::cit::Hand::Main
             };
             let mut state = self.resolve_item_in_hand(&stack, context, Some(&owner), seed, hand);
+            if let Some(set) = old.as_deref().filter(|_| !spyglass_to_eye) {
+                let block = state.uses_block_light();
+                t *= self.vision_held_outside(set, mob, &owner, item, left, block, alpha as f32);
+            }
             if shown.hides(worn_hand, Drawn::Glint) {
                 for layer in &mut state.layers {
                     layer.foil = horizon_assets::item_model::FoilType::None;
@@ -640,6 +656,7 @@ impl Game<'_> {
             let tint = shown.tint_color(worn_hand);
             if lit
                 && tint == 0xFF_FFFF
+                && overlay == 0
                 && let Some((skinned, _)) = skin.as_mut()
                 && self.skin_item_into(&state, t, light, skinned)
             {
@@ -652,6 +669,7 @@ impl Game<'_> {
                 self.submit_item_unlit(&state, t, light, out);
             }
             render::tint_vertices(&mut out[start..], tint);
+            super::vision_old::tint(&mut out[start..], overlay);
         }
     }
     /// `CustomHeadLayer.submit` up to the worn item: the renderer's `Transforms`, and the pose
@@ -728,6 +746,11 @@ impl Game<'_> {
             return;
         }
         let unglinted = shown.hides(worn, mod_api::EquipmentRenderPart::Glint);
+        let red = if horizon_hooks::look::old::get().armour_red {
+            render::hurt_overlay(mob, alpha as f32)
+        } else {
+            0
+        };
         let local_player = self
             .player_model
             .as_ref()
@@ -820,6 +843,7 @@ impl Game<'_> {
                 &mut sink,
             );
             render::tint_vertices(&mut sink.out[start..], shown.tint_color(worn));
+            super::vision_old::tint(&mut sink.out[start..], red);
             return;
         }
         use horizon_assets::item_model::DisplayContext;
@@ -847,6 +871,7 @@ impl Game<'_> {
             self.submit_item_unlit(&state, pose, light, out);
         }
         render::tint_vertices(&mut out[start..], shown.tint_color(worn));
+        super::vision_old::tint(&mut out[start..], red);
     }
 }
 

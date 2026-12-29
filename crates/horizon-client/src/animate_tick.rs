@@ -720,6 +720,15 @@ fn animate_at(
         };
         engine.polytone_animate(&level, pos);
     }
+    // Vision's Old Animations: 1.7's specks in the air near the bottom of the world.
+    if horizon_hooks::look::old::void_particles()
+        && ctx.world.is_air(state)
+        && next_int(engine.random(), 8) > y
+    {
+        let random = engine.random();
+        let p = pos.map(|v| f64::from(v) + f64::from(random.next_float()));
+        add(engine, T::Mycelium, p, [0.0; 3]);
+    }
     let facts = ctx.facts.get(state);
     if facts.fluid != Fluid::None {
         fluid_animate_tick(

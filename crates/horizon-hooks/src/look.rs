@@ -8,6 +8,8 @@
 //! look, each keeping to its fields. Nothing is asked of a crate per frame.
 use std::sync::Mutex;
 
+pub mod old;
+
 /// What the engine reads. Built from `Look::default()`, then its fields set.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq)]

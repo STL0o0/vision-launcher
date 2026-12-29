@@ -168,7 +168,8 @@ impl Game<'_> {
         let snap_eye_height =
             cfg!(feature = "horizon-extras") && self.settings.extras.pvp.tweaks.sneak_snap;
         horizon_client::mobs::anim::set_legacy_crouch_pose(
-            cfg!(feature = "horizon-extras") && self.settings.extras.pvp.tweaks.legacy_crouch_pose,
+            cfg!(feature = "horizon-extras") && self.settings.extras.pvp.tweaks.legacy_crouch_pose
+                || self.vision_crouches_as_1_7(),
         );
         // A server's spectator camera on another entity: its eye height,
         // and its own field-of-view modifier when it is a player (vanilla's
@@ -222,6 +223,9 @@ impl Game<'_> {
                 p.dimensions.eye_height
             }
         });
+        if !snap_eye_height && self.vision_sneak_tick(eye, target) {
+            return;
+        }
         self.view.tick_with_eye_height(eye, target, snap_eye_height);
     }
     /// The player's `deathTime` while dead or dying: whole ticks counted by
@@ -347,6 +351,7 @@ impl Game<'_> {
             hurt_dir: p.health.hurt_dir,
             death_time: self.death_time().map(|t| t as f32 + partial),
         };
+        self.vision_hurt_tilt(&mut hurt);
         let vanilla_strength = self.settings.file.double("damageTiltStrength");
         let mut strength = vanilla_strength;
         let mut canceled = false;
@@ -383,9 +388,11 @@ impl Game<'_> {
                 .flatten()
                 .any(|s| &*s.item == "minecraft:filled_map")
         };
+        let tilt = self.vision_view_tilt(partial);
         vision_client::mods::tweaks::steady_view::bobs(map).map(|on| {
             let bobbing = self.settings.view_bobbing && on;
-            glam::Mat4::from_cols_array(&bob_matrix(&state, strength, bobbing).m) * shake
+            let tilt = if bobbing { tilt } else { glam::Mat4::IDENTITY };
+            glam::Mat4::from_cols_array(&bob_matrix(&state, strength, bobbing).m) * tilt * shake
         })
     }
     /// `AbstractClientPlayer.tick` and `aiStep` (`ClientAvatarState.tick`,
@@ -404,13 +411,21 @@ impl Game<'_> {
             (p.position.z - start[2]) as f32,
         );
         self.avatar.tick(start);
+        self.avatar.moved([
+            p.position.x - start[0],
+            p.position.y - start[1],
+            p.position.z - start[2],
+        ]);
         self.avatar
             .update_bob(ground && alive && !swimming, velocity);
         if riding {
             self.avatar.reset_bob();
-        } else {
+        } else if !(vision_client::mods::old::on().is_some_and(|set| set.still_sneaks())
+            && (p.flying || p.ground.on_ground && p.shift_key_down))
+        {
             self.avatar.add_walked(dx, dz);
         }
+        self.vision_tilt_tick();
     }
     /// `SpyglassItem.use`: the sound, then start scoping (a mod's `Start`
     /// may refuse that, not the sound).

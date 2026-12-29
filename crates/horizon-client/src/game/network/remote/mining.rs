@@ -290,11 +290,10 @@ impl Game<'_> {
         let before = self.with_hand(hand, |g| g.held().map(|s| s.count));
         let swings = self.swings_asked;
         let done = self.remote_use_item_on(hand);
-        if done
-            && self.swings_asked != swings
-            && let Some(after) = self.with_hand(hand, |g| g.held().map(|s| s.count))
-            && (Some(after) != before || self.creative)
-        {
+        let after = self.with_hand(hand, |g| g.held().map(|s| s.count));
+        let taken = after.is_some() && after != before;
+        let lowers = self.swings_asked != swings && after.is_some() && (taken || self.creative);
+        if done && self.vision_use_lowers(lowers, taken, after.is_some()) {
             self.heights.item_used(hand);
         }
         done

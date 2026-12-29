@@ -211,6 +211,9 @@ its interface.
 - [Keyframe](https://github.com/Polyfrost/Keyframe) (`843882199d13c0dc5a986c3cad4dc356bc0fc053`), Copyright (C)
   Polyfrost Inc. and contributors, AGPL-3.0. Records what you play and turns it into videos: takes, clips of the
   last minutes, an editor with camera paths, titles and speed, and an exporter.
+- [OverflowAnimationsV2](https://github.com/Polyfrost/OverflowAnimationsV2) (`82141b6df19f876ba2103ea9fa63b068d44e1b8d`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Brings back how Minecraft 1.7 and 1.8 looked: held items, block hitting,
+  sneaking, glint, sky, fog and lists.
 
 ## Catnip / Ponder
 

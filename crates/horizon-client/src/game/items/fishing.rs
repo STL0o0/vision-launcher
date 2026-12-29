@@ -1747,7 +1747,9 @@ impl Game<'_> {
                     .is_some_and(|h| !self.render_canceled(h.id))
             })
             .zip(self.rod_hand_position(alpha, size));
-        let width = horizon_client::gfx::outline_width(size[0]);
+        let width = vision_client::mods::old::on()
+            .and_then(|set| set.line_width())
+            .unwrap_or_else(|| horizon_client::gfx::outline_width(size[0]));
         let mut lines = Vec::new();
         for (hook, hand) in own.into_iter().chain(self.remote_hook_ends(alpha)) {
             let offset = (hand - (hook + glam::DVec3::new(0.0, 0.25, 0.0))).as_vec3();
@@ -1768,13 +1770,16 @@ impl Game<'_> {
     /// person, beside the body otherwise.
     fn rod_hand_position(&self, alpha: f64, size: [u32; 2]) -> Option<glam::DVec3> {
         let p = self.player.as_ref()?;
-        let right_arm = self.main_hand_rod() != self.settings.main_hand_left;
+        let old = self.vision_line(alpha as f32);
+        let right_arm =
+            (self.main_hand_rod() || old.in_main_hand) != self.settings.main_hand_left;
         let invert: f32 = if right_arm { 1.0 } else { -1.0 };
         let swing = trig::sin(f64::from(
             self.swing.animation(alpha as f32).sqrt() * std::f32::consts::PI,
-        ));
+        )) * old.swing;
         let feet = self.previous_position.lerp(p.position, alpha);
-        let eye = glam::DVec3::new(feet.x, feet.y + f64::from(p.dimensions.eye_height), feet.z);
+        let eye_height = old.eye.unwrap_or(p.dimensions.eye_height);
+        let eye = glam::DVec3::new(feet.x, feet.y + f64::from(eye_height), feet.z);
         if self.camera_type.is_first_person() {
             let fov = self.settings.fov as i32 as f32;
             // Camera.getNearPlane(fov).getPointOnPlane(invert * 0.525, -0.1).
@@ -1784,9 +1789,9 @@ impl Game<'_> {
             let forward = glam::DVec3::from_array(view_vector(self.yaw, self.pitch));
             let left = -forward.cross(glam::DVec3::Y).normalize_or_zero();
             let up = forward.cross(left).normalize_or_zero();
-            let point = forward * 0.05 + up * (height * -0.1)
-                - left * (height * aspect * f64::from(invert * 0.525));
-            let point = point * (960.0 / f64::from(fov));
+            let point = forward * 0.05 + up * (height * f64::from(-0.1 + old.plane[1]))
+                - left * (height * aspect * f64::from(invert * 0.525 + old.plane[0]));
+            let point = point * (960.0 / f64::from(fov)) + old.moved(invert, self.yaw, self.pitch);
             // Vec3.yRot(swing * 0.5), then xRot(-swing * 0.7).
             let (s, c) = (
                 f64::from(trig::sin(f64::from(swing * 0.5))),
@@ -1830,17 +1835,19 @@ fn rod_hand_offset(invert: f32, body_yaw: f32, crouching: bool, scale: f32) -> g
     let angle = f64::from(body_yaw * (std::f64::consts::PI / 180.0) as f32);
     let (sin, cos) = (f64::from(trig::sin(angle)), f64::from(trig::cos(angle)));
     let right = f64::from(invert) * 0.35 * scale;
+    let as_1_7 = vision_client::mods::old::on().is_some_and(|set| set.casts_a_stick());
+    let ahead = if as_1_7 { 0.8 + 0.05 } else { 0.8 };
     // The dip approximates vanilla's arms sinking 3.2 model pixels; 1.8.9's crouch
     // pose leaves them where they are, so no dip applies.
-    let crouch = if crouching && !horizon_client::mobs::anim::legacy_crouch_pose() {
+    let crouch = if crouching && !as_1_7 && !horizon_client::mobs::anim::legacy_crouch_pose() {
         -0.1875
     } else {
         0.0
     };
     glam::DVec3::new(
-        -cos * right - sin * (0.8 * scale),
+        -cos * right - sin * (ahead * scale),
         crouch - 0.45 * scale,
-        -sin * right + cos * (0.8 * scale),
+        -sin * right + cos * (ahead * scale),
     )
 }
 impl Game<'_> {

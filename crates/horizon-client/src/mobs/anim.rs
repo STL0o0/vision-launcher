@@ -514,7 +514,10 @@ pub struct State {
 }
 /// `LivingEntityRenderer.isEntityUpsideDown`: named Dinnerbone or Grumm.
 pub fn upside_down(m: &Mob) -> bool {
+    let old = horizon_hooks::look::old::get();
     matches!(m.custom_name.as_deref(), Some("Dinnerbone" | "Grumm"))
+        || old.upside_all
+        || old.upside_players && super::render::avatar(m)
 }
 /// `WalkAnimationState.position(partial)`: babies' legs move 3 times as far.
 pub fn walk_position(m: &Mob, alpha: f32) -> f32 {
@@ -541,7 +544,8 @@ pub fn state(m: &Mob, alpha: f32) -> State {
     }
     let swing = m.anim.attack_anim_o + swing * alpha;
     // LivingEntityRenderer.extractRenderState: riding motion is not walking.
-    let walking = m.alive() && !m.extra.passenger;
+    let walking =
+        (m.alive() || horizon_hooks::look::old::get().death_limbs) && !m.extra.passenger;
     State {
         pos: if walking {
             walk_position(m, alpha)
@@ -720,6 +724,9 @@ pub struct Hum {
     /// The 1.8.9 crouch pose instead of vanilla's (off unless the game
     /// set it from the PvP & HUD option; see [`set_legacy_crouch_pose`]).
     pub legacy_crouch: bool,
+    /// Each arm (right, left) holds a shield.
+    pub shield: [bool; 2],
+    pub slim: bool,
     pub passenger: bool,
     pub fall_flying: bool,
     pub fly_speed_scale: f32,
@@ -755,6 +762,8 @@ impl Hum {
             left,
             crouching: false,
             legacy_crouch: false,
+            shield: [false; 2],
+            slim: false,
             passenger: false,
             fall_flying: false,
             fly_speed_scale: 1.0,
@@ -778,6 +787,9 @@ pub(super) fn humanoid_spears(m: &Mob, h: &mut Hum, partial: f32) {
     let main_side = usize::from(m.main_arm_left());
     h.spear[main_side] = m.extra.main_hand_id().and_then(crate::spear::Kinetic::of);
     h.spear[1 - main_side] = m.extra.off_hand_id().and_then(crate::spear::Kinetic::of);
+    h.shield[main_side] = m.extra.main_hand_id() == Some("minecraft:shield");
+    h.shield[1 - main_side] = m.extra.off_hand_id() == Some("minecraft:shield");
+    h.slim = m.slim;
     if m.extra.using_item > 0 {
         let using_side = if m.extra.using_off_hand {
             1 - main_side
@@ -844,12 +856,22 @@ fn pose_arm(p: &mut Poses, pose: ArmPose, right: bool, h: &Hum) {
             p.yrot(arm, 0.0);
         }
         ArmPose::Block => {
+            let old = horizon_hooks::look::old::get();
+            let (hx, hy) = if old.lock_block_arm {
+                (0.0, 0.0)
+            } else {
+                (hx, hy)
+            };
             let x = p.get(arm)[3] * 0.5 - 0.942_477_9 + hx.clamp(-1.396_263_4, 0.436_332_32);
             p.xrot(arm, x);
             p.yrot(
                 arm,
                 if right { -FRAC_PI_6 } else { FRAC_PI_6 } + hy.clamp(-FRAC_PI_6, FRAC_PI_6),
             );
+            if old.sword_block_arm && !h.shield[usize::from(!right)] {
+                p.xrot(arm, x * 0.5 - PI / 5.0);
+                p.yrot(arm, 0.0);
+            }
         }
         ArmPose::Bow => {
             p.yrot("right_arm", -0.1 + hy - if right { 0.0 } else { 0.4 });
@@ -934,7 +956,12 @@ pub(super) fn crouch_offsets(legacy: bool) -> CrouchOffsets {
 }
 /// `HumanoidModel.setupAnim` (and `ZombieModel.setupAttackAnimation`).
 pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
+    let old = horizon_hooks::look::old::get();
     head(p, s);
+    if old.slim_arms && h.slim {
+        p.get("right_arm")[1] += 0.5;
+        p.get("left_arm")[1] += 0.5;
+    }
     if h.fall_flying {
         p.xrot("head", -std::f32::consts::FRAC_PI_4);
     }
@@ -947,6 +974,12 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
     p.yrot("left_leg", -0.005);
     p.zrot("right_leg", 0.005);
     p.zrot("left_leg", -0.005);
+    if old.wavy_arms {
+        p.xrot("right_arm", (pos * 0.6662 + PI).mcos() * 2.0 * sp);
+        p.zrot("right_arm", ((pos * 0.2312).mcos() + 1.0) * sp);
+        p.xrot("left_arm", (pos * 0.6662).mcos() * 2.0 * sp);
+        p.zrot("left_arm", ((pos * 0.2812).mcos() - 1.0) * sp);
+    }
     if h.passenger {
         p.get("right_arm")[3] += -PI / 5.0;
         p.get("left_arm")[3] += -PI / 5.0;
@@ -995,7 +1028,12 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
         } else {
             p.get("right_arm")[4] += body_y;
             p.get("left_arm")[4] += body_y;
-            p.get("left_arm")[3] += body_y;
+            let mirrored = old.mirror_swing && swing_left;
+            if mirrored {
+                p.get("right_arm")[3] -= body_y;
+            } else {
+                p.get("left_arm")[3] += body_y;
+            }
             if !h.no_blow {
                 // Ease.outQuart
                 let eased = 1.0 - (1.0 - swing).powi(4);
@@ -1004,7 +1042,7 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
                 let r = p.get(arm);
                 r[3] -= aa * 1.2 + bb;
                 r[4] += body_y * 2.0;
-                r[5] += (swing * PI).msin() * -0.4;
+                r[5] += (swing * PI).msin() * if mirrored { 0.4 } else { -0.4 };
             }
         }
     }
@@ -1054,6 +1092,16 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
     }
     if h.left != ArmPose::Spyglass {
         bob(p, "left_arm", s.age, -1.0);
+    }
+    if old.bow_arms && (h.right == ArmPose::Bow || h.left == ArmPose::Bow) {
+        let (hx, hy) = (p.get("head")[3], p.get("head")[4]);
+        let right = h.right == ArmPose::Bow;
+        p.zrot("right_arm", 0.0);
+        p.zrot("left_arm", 0.0);
+        p.yrot("right_arm", -0.1 + hy - if right { 0.0 } else { 0.4 });
+        p.yrot("left_arm", 0.1 + hy + if right { 0.4 } else { 0.0 });
+        p.xrot("right_arm", -PI / 2.0 + hx);
+        p.xrot("left_arm", -PI / 2.0 + hx);
     }
     if h.swim > 0.0 {
         swim(p, s.pos, h);

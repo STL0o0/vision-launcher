@@ -66,7 +66,13 @@ impl Game<'_> {
         if kind == "minecraft:experience_orb" {
             // Its value (ExperienceOrb.DATA_VALUE) follows in SetEntityData.
             self.orbs.retain(|o| o.id != id as u32);
-            let mut orb = ExperienceOrb::new(id as u32, at, Vec3::ZERO, 1);
+            // 1.7's orbs began 32 times too far away, and jumped back with the first correction.
+            let from = if vision_client::mods::old::on().is_some_and(|set| set.xp_orb_position) {
+                Vec3::new(at.x * 32.0, at.y * 32.0, at.z * 32.0)
+            } else {
+                at
+            };
+            let mut orb = ExperienceOrb::new(id as u32, from, Vec3::ZERO, 1);
             orb.rotation = [yaw, pitch];
             self.orbs.push(orb);
         }
@@ -448,6 +454,16 @@ impl Game<'_> {
             // moving it.
             if let Some(o) = self.orbs.iter_mut().find(|o| o.id == id as u32) {
                 o.set_ground_with_support(&mut scene, on_ground);
+                let far = {
+                    let [x, y, z] = [o.position.x - at.x, o.position.y - at.y, o.position.z - at.z];
+                    x * x + y * y + z * z > 4096.0
+                };
+                if far && vision_client::mods::old::on().is_some_and(|set| set.xp_orb_position) {
+                    o.position = at;
+                    o.previous = at;
+                    r.lerps.remove(&id);
+                    return;
+                }
                 r.lerps.insert(
                     id,
                     Lerp {

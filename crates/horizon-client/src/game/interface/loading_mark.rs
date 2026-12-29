@@ -30,7 +30,18 @@ pub(in crate::game) fn brand(
     _dark: bool,
     [w, h, scale]: [f32; 3],
 ) -> Vec<LogoFill> {
+    let old = vision_client::mods::old::on().filter(|set| set.legacy_loading_screen);
+    let mut mark = 0x00FF_FFFF;
     style.background = BACKGROUND;
+    if let Some(old) = old {
+        (style.background, mark) = (0xFFFF_FFFF, 0);
+        let bar = if old.legacy_loading_screen_progress_bar {
+            0xFF00_0000
+        } else {
+            0
+        };
+        (style.bar_background, style.bar_fill, style.bar_border) = (None, bar, bar);
+    }
     let (_, _, _, logo_height) = logo_layout(w, h);
     // Window pixels to a unit of the drawing.
     let unit = (logo_height as f32 * scale / (2.0 * EYE.1)).max(0.25);
@@ -40,7 +51,7 @@ pub(in crate::game) fn brand(
     let mut fill = |from: f32, to: f32, y: f32, shows: f32| {
         let (from, to) = (cx + from * unit, cx + to * unit);
         let mut piece = |x0: f32, x1: f32, shows: f32| {
-            let color = ((shows * 255.0).round() as u32) << 24 | 0x00FF_FFFF;
+            let color = ((shows * 255.0).round() as u32) << 24 | mark;
             if x1 > x0 && color >> 24 > 0 {
                 fills.push(([x0 / scale, y / scale, (x1 - x0) / scale, 1.0 / scale], color));
             }

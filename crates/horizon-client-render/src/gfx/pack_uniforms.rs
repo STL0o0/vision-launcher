@@ -3201,6 +3201,7 @@ pub(super) mod initial_history_tests {
 
     pub(in crate::gfx) fn frame(hud: &HudBatch) -> Frame<'_> {
         Frame {
+            old_sky: (0, 0.0),
             eye: glam::DVec3::ZERO,
             eye_rotation: [0.0; 2],
             first_person: true,

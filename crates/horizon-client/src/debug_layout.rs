@@ -248,7 +248,7 @@ fn text(out: &mut Vec<GuiDraw>, text: Text, x: i32, y: i32, color: u32) {
         x,
         y,
         color,
-        shadow: false,
+        shadow: horizon_hooks::look::old::get().debug_shadow,
     });
 }
 
@@ -290,19 +290,24 @@ impl Column<'_> {
             Side::Right => self.width - 3 - full_width,
         };
         let right = left + full_width + 1;
+        let bare = horizon_hooks::look::old::get().bare_debug;
         let mut y = top;
         if title_width > 0 {
-            out.push(fill(left - 1, y - 1, right, y + 8, TITLE_BACKGROUND));
+            if !bare {
+                out.push(fill(left - 1, y - 1, right, y + 8, TITLE_BACKGROUND));
+            }
             text(out, Text::literal(title), left + 3, y, TITLE);
             y += LINE_HEIGHT;
         }
-        out.push(fill(
-            left - 1,
-            y - 1,
-            right,
-            top + full_height + 1,
-            BACKGROUND,
-        ));
+        if !bare {
+            out.push(fill(
+                left - 1,
+                y - 1,
+                right,
+                top + full_height + 1,
+                BACKGROUND,
+            ));
+        }
         for ((name, value), width) in c.facts.iter().zip(names) {
             text(
                 out,

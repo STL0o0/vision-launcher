@@ -351,7 +351,7 @@ impl Game<'_> {
             let strength = self.hand_strength.scale(0.0, self.main_hand_attack_speed());
             // The 3D crosshair (F3) takes the 2D one's place.
             // Hud.extractCrosshair: a spectator only sees it over something to open.
-            let own_place = self.camera_type.is_first_person()
+            let own_place = (self.camera_type.is_first_person() || Self::vision_old_crosshair())
                 && (!spectator || self.spectator_crosshair())
                 && !self.overlay_holds_view();
             let shown = own_place && (!self.debug_crosshair() || self.vision_axes());

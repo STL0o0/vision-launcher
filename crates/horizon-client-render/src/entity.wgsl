@@ -667,11 +667,13 @@ fn energy_swirl_base(in: Out) -> vec4<f32> {
     if overlay == 47u {
         if textureSample(atlas, atlas_sampler, uv).a < 0.1 { discard; }
         let alpha = globals.fog_ends.w;
-        let g = alpha * tinted_glint(
+        var g = (alpha * tinted_glint(
             textureSample(glint_armor_tex, glint_sampler, armor_glint_uv(in.uv_glint.zw)),
             armor_glint_paint(),
-        );
-        return vec4(g.rgb * g.rgb, 1.0);
+        )).rgb;
+        // Old Animations: half an alpha is a glint that turns red with its armour.
+        if in.color.a < 0.75 { g = mix(g, vec3(1.0, 0.0, 0.0), 0.3); }
+        return vec4(g * g, 1.0);
     }
     let bytes = round(in.color * 255.0);
     let size = vec2(bytes.x + bytes.y * 256.0, bytes.z + bytes.w * 256.0) / 65535.0;

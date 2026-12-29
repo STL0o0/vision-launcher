@@ -692,7 +692,9 @@ impl Game<'_> {
     }
     /// The `3d_crosshair` entry.
     pub(super) fn debug_crosshair(&self) -> bool {
+        use vision_client::mods::old::{DebugCrosshair, on};
         self.debug_entry("3d_crosshair")
+            && on().is_none_or(|set| set.debug_crosshair_style != DebugCrosshair::V1_7)
     }
     /// `Permissions.COMMANDS_GAMEMASTER` (`GameModeCommand.PERMISSION_CHECK`).
     pub(super) fn gamemaster(&self) -> bool {

@@ -4844,6 +4844,7 @@ impl ParticleEngine {
         quads: &mut Option<&mut ParticleQuads>,
     ) {
         let partial_f64 = f64::from(partial);
+        let smooth = horizon_hooks::look::old::get().smooth_particles;
         let mut last_named: Option<(&'s str, Option<(Rect, bool)>)> = None;
         let mut blended = Vec::new();
         let mut out_reserved = false;
@@ -4928,6 +4929,10 @@ impl ParticleEngine {
             // glass cannot hide the glass behind it (`getLayer`).
             let (r, sprite_translucent) = match &p.sprite {
                 Sprite::Index(i) => {
+                    let between = smooth
+                        .then(|| simple::sprite_between(&self.set_sprites, p, *i, partial))
+                        .flatten();
+                    let i = between.as_ref().unwrap_or(i);
                     let Some(rect) = self.rects.get(*i as usize).copied().flatten() else {
                         continue;
                     };

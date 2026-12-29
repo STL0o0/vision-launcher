@@ -3356,7 +3356,7 @@ impl Game<'_> {
         let eye = self.eye_position()?;
         // LivingEntity.drop: every drop swings the main hand, a menu's
         // THROW and a creative tab's drop included.
-        self.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
+        self.vision_dropping(Hand::Main, SwingAnimation::DEFAULT);
         // ServerPlayer.drop: the drop statistics, only when an item entity came of it.
         let (item, count) = (thrown.item.clone(), thrown.count as i32);
         let dropped = self.throw_from_eyes(thrown, eye, false, true)?;
@@ -3377,7 +3377,7 @@ impl Game<'_> {
         if stack.count == 0 || &*stack.item == "minecraft:air" {
             return None;
         }
-        self.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
+        self.vision_dropping(Hand::Main, SwingAnimation::DEFAULT);
         let eye = self.eye_position()?;
         self.throw_from_eyes(stack, eye, false, thrown_from_hand)
     }
@@ -9544,6 +9544,9 @@ impl Game<'_> {
         if let Some(moon) = self.look_moon() {
             sky.moon_phase = u32::from(moon % 8);
         }
+        if Self::vision_old_clouds() && !self.world.shape.has_ceiling {
+            sky.cloud_height = 128.0;
+        }
         self.end_flash_sky(&mut sky, alpha);
         // Shader pack uniforms can be absent, and use the world's weather rather than the
         // camera's. Resource pack lighting always follows the view, even without shaders.
@@ -9626,8 +9629,11 @@ impl Game<'_> {
             || spectator_hit.is_some_and(|h| self.block_outline_allowed(&h));
         let entity_targeted = self.entity_targeted();
         let panorama = self.shows_panorama();
-        let draw_outline =
-            block_outline_drawn(self.ui.hide_gui, entity_targeted, can_build, panorama);
+        let draw_outline = if Self::vision_old_outline() {
+            !panorama
+        } else {
+            block_outline_drawn(self.ui.hide_gui, entity_targeted, can_build, panorama)
+        };
         let block_hit = if draw_outline {
             spectator_hit.or_else(|| self.pick())
         } else {
@@ -10168,7 +10174,7 @@ impl Game<'_> {
                 self.potions.effects.get("blindness").is_some()
                     || self.potions.effects.get("darkness").is_some(),
                 self.boss_overlay.should_create_world_fog(),
-            ),
+            ) || self.vision_old_no_sky(),
             skybox: self.overworld_skybox() && self.settings.horizon.sky,
             end_sky: self.end_skybox() && self.settings.horizon.sky,
             end_sky_sprite: self
@@ -10182,7 +10188,8 @@ impl Game<'_> {
             cave_culling,
             water_fog,
             fog: Some(fog),
-            dark_disc: self.dark_disc(camera),
+            dark_disc: self.dark_disc(camera) || self.vision_old_sky(camera).0 & horizon_client::gfx::old_sky::BLUE != 0,
+            old_sky: self.vision_old_sky(camera),
             outline,
             outline_after_terrain,
             outline_high_contrast: self.settings.file.bool("highContrastBlockOutline"),

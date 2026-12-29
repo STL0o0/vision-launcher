@@ -831,6 +831,10 @@ impl StateModels {
         mut f: impl FnMut(u32),
     ) -> Result<()> {
         let (choice, selected) = self.state(state).ok_or("unbound gallery block state")?;
+        if horizon_hooks::look::old::blocks().first_variant {
+            self.choices[*choice].for_each_first(selected, |&model| f(model));
+            return Ok(());
+        }
         let mut random = LegacyRandom::new(seed);
         self.choices[*choice].for_each(selected, &mut random, |&model| {
             f(model);

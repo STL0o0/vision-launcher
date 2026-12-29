@@ -8324,8 +8324,15 @@ impl Game<'_> {
         let Some(stack) = p.thrown_stack() else {
             return;
         };
-        let options = self.item_particle(&stack);
         let egg = p.kind == ProjectileKind::Egg;
+        let stack = if egg
+            && vision_client::mods::old::on().is_some_and(|set| set.egg_snowball_particles)
+        {
+            ItemStack::new("minecraft:snowball", 1)
+        } else {
+            stack
+        };
+        let options = self.item_particle(&stack);
         for _ in 0..8 {
             let v = if egg {
                 let r = self.particles.random();
@@ -10899,7 +10906,8 @@ impl Game<'_> {
                 let state = self.resolve_item(stack, DisplayContext::Ground, Some(&owner), 0);
                 let pose = glam::Mat4::from_translation(c)
                     * glam::Mat4::from_quat(self.camera_orientation())
-                    * glam::Mat4::from_scale(glam::Vec3::splat(a.sprite_scale()));
+                    * glam::Mat4::from_scale(glam::Vec3::splat(a.sprite_scale()))
+                    * super::vision_old::thrown(a.kind.is_item_fireball());
                 self.submit_item_world(&state, pose, packed, out);
                 return;
             }
@@ -10910,7 +10918,14 @@ impl Game<'_> {
                 return;
             };
             let lift = is_item_billboard(&a.kind);
-            let quad = thrown_item_quad(c, right, up, a.sprite_scale(), lift);
+            let mut quad = thrown_item_quad(c, right, up, a.sprite_scale(), lift);
+            let old = super::vision_old::thrown(a.kind.is_item_fireball());
+            if old != glam::Mat4::IDENTITY {
+                let scale = a.sprite_scale().max(1e-3);
+                let axes = glam::Mat3::from_cols(right, up, right.cross(up)) * scale;
+                let back = axes.inverse();
+                quad = quad.map(|v| c + axes * old.transform_point3(back * (v - c)));
+            }
             for (v, uv) in quad
                 .iter()
                 .zip([[r.u0, r.v1], [r.u1, r.v1], [r.u1, r.v0], [r.u0, r.v0]])

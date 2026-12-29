@@ -293,7 +293,16 @@ impl ScreenEffects {
                     full,
                     uv,
                     rect,
-                    [brightness, brightness, brightness, 0.1],
+                    [
+                        brightness,
+                        brightness,
+                        brightness,
+                        if horizon_hooks::look::old::get().world.water_overlay {
+                            0.5
+                        } else {
+                            0.1
+                        },
+                    ],
                     texture_sampling("misc/underwater"),
                 )
             });

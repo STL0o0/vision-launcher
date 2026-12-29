@@ -384,7 +384,7 @@ impl Game<'_> {
             .as_ref()
             .is_none_or(|r| r.dimension.has_skylight);
         self.streaming.sky_light = has_sky;
-        self.streaming.nether_shading = self.nether_lighting();
+        self.streaming.nether_shading = self.nether_shading();
         // An older server's seed is already the hashed one its client's BiomeManager holds; a
         // 26.4 server's chunks hold a biome per block, which no zoom reads.
         self.streaming.biome_zoom = horizon_core::biome::BiomeZoom::new(biome_seed.unwrap_or(0));

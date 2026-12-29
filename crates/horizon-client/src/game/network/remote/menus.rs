@@ -200,7 +200,7 @@ impl Game<'_> {
         // LivingEntity.drop(.., Prediction.PREDICTED): the client swings its own
         // main hand; the server shows the swing only to the other players.
         if threw {
-            self.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
+            self.vision_dropping(Hand::Main, SwingAnimation::DEFAULT);
         }
         true
     }

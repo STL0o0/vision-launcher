@@ -142,7 +142,7 @@ impl Game<'_> {
         let flags = self.custom_book_settings(self.native_screen_book()?)?;
         Some((flags.open, flags.filtering))
     }
-    pub(super) fn mod_book_open(&self) -> bool {
+    pub(in crate::game) fn mod_book_open(&self) -> bool {
         self.mod_book_flags().is_some_and(|flags| flags.0)
     }
     fn refresh_mod_book(&mut self) {

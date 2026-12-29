@@ -4078,7 +4078,8 @@ impl HudBatch {
                 let x0 = if prepared.first { px - 1.0 } else { px };
                 let start = self.vertices.len();
                 if prepared.strike {
-                    self.rect_uv(x0, py + 3.5, px + prepared.advance - x0, 1.0, white, col);
+                    let up = if horizon_hooks::look::old::get().high_strike { 0.5 } else { 0.0 };
+                    self.rect_uv(x0, py + 3.5 - up, px + prepared.advance - x0, 1.0, white, col);
                 }
                 if prepared.underline {
                     self.rect_uv(x0, py + 8.0, px + prepared.advance - x0, 1.0, white, col);

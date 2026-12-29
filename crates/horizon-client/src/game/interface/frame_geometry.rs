@@ -23,7 +23,7 @@ impl Game<'_> {
             None => stages.push((pos, stage)),
         };
         if let Some(m) = &self.mining
-            && let Some(stage) = m.stage()
+            && let Some(stage) = m.stage().and_then(|stage| self.vision_crack(stage))
         {
             add(m.pos, u32::from(stage));
         }
@@ -212,16 +212,22 @@ impl Game<'_> {
         };
         let layers = self.vision_arm(arm, skin, slim);
         let arm = layers.as_deref().unwrap_or(arm);
+        let old = vision_client::mods::old::on();
+        let holds = left == self.settings.main_hand_left && self.inventory[self.selected].is_some()
+            || left != self.settings.main_hand_left && self.offhand.is_some();
+        let held = holds && old.as_ref().is_some_and(|set| set.held_item_arm_logic);
+        let overlay = self.vision_hand_tint(old.as_deref(), partial);
         let z_rot = if left { -0.1 } else { 0.1 };
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;
-            pose[3] = 0.0;
+            pose[3] = if held { -std::f32::consts::PI / 10.0 } else { 0.0 };
             pose[4] = 0.0;
             pose[5] = if p.name == arm.name { z_rot } else { 0.0 };
             pose
         };
         let arm_start = out.len();
-        horizon_client::mobs::render_model(arm, m, &pose, [r.u0, r.v0, r.u1, r.v1], light, 0, out);
+        let uv = [r.u0, r.v0, r.u1, r.v1];
+        horizon_client::mobs::render_model(arm, m, &pose, uv, light, overlay, out);
         if let Some(handle) = dynamic_handle {
             let glint_uv = horizon_client::gfx::encode_dynamic_texture_handle(handle);
             for v in &mut out[arm_start..] {
@@ -284,7 +290,11 @@ impl Game<'_> {
         });
         let heights = self.heights.interpolated(a);
         // The hand sway: both hands turn by a tenth of the bobs' lag.
-        let to_world = self.sway.to_world(a, &self.view);
+        let to_world = if vision_client::mods::old::on().is_some_and(|set| set.disable_hand_sway) {
+            crate::camera::view_matrix(self.view.y_rot, self.view.x_rot).inverse()
+        } else {
+            self.sway.to_world(a, &self.view)
+        };
         let eye = self.eye_position().unwrap_or_default();
         let light = self.world.light(
             eye[0].floor() as i32,
@@ -304,6 +314,8 @@ impl Game<'_> {
         // Combat feel Legacy: a sword is held up while use is held, as 1.8.9's block looked.
         // Only the picture changes: the clicks and what they send stay 26.3's.
         let legacy_block = self.legacy_sword_blocking(items[0].as_ref(), items[1].as_ref());
+        let old = vision_client::mods::old::on();
+        let shows_use = self.vision_shows_use();
         for (i, (hand, item)) in Hand::BOTH.into_iter().zip(items).enumerate() {
             if !shown[i] {
                 continue;
@@ -374,7 +386,11 @@ impl Game<'_> {
                     continue;
                 }
                 // renderPlayerArm
+                let moved = old.as_ref().map_or(glam::Mat4::IDENTITY, |set| {
+                    super::vision_old::arm_moved(set, left)
+                });
                 let m = to_world
+                    * moved
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
                 runs.push((out.len() as u32, 0));
                 self.mark_hand_material(out.len(), None);
@@ -426,7 +442,8 @@ impl Game<'_> {
             // The hand renderer's copy of the main hand stack.
             owner.fishing_cast_with_this_item =
                 self.main_hand_rod() && self.cast_rod() == Some(&stack);
-            let using = owner.using_this_item && owner.use_item_remaining_ticks > 0;
+            let using =
+                shows_use && owner.using_this_item && owner.use_item_remaining_ticks > 0;
             let ticks_used =
                 owner.use_duration as f32 - (owner.use_item_remaining_ticks as f32 - a + 1.0);
             use horizon_client::first_person::ItemPose;
@@ -504,8 +521,29 @@ impl Game<'_> {
                 horizon_client::cit::Hand::Main
             };
             let state = self.resolve_item_in_hand(&stack, context, Some(&owner), seed, cit_hand);
+            if let Some(set) = &old {
+                let item = vision_client::mods::old::items::name(&stack.item);
+                let held = super::vision_old::Holds::first(
+                    set,
+                    item,
+                    left,
+                    self.vision_block_item(&stack.item),
+                    &state,
+                );
+                // Combat feel Legacy's sword, held up while use is.
+                let pose = if hand == Hand::Main && legacy_block {
+                    ItemPose::Block
+                } else {
+                    pose
+                };
+                m = to_world * held.hand(inverse_height, attack, pose);
+                if shield_size != 100 && item == "shield" {
+                    m *= glam::Mat4::from_scale(glam::Vec3::splat(f32::from(shield_size) / 100.0));
+                }
+            }
             // Combat feel Legacy: 1.8.9's pose for a flat item drawn with vanilla's display.
-            if self.pvp_legacy_look()
+            if old.is_none()
+                && self.pvp_legacy_look()
                 && !state.layers.is_empty()
                 && state
                     .layers
@@ -523,12 +561,15 @@ impl Game<'_> {
             }
             runs.push((out.len() as u32, item_id));
             self.mark_hand_material(out.len(), Some(&stack.item));
+            let start = out.len();
             self.submit_item_world(
                 &state,
                 m,
                 block_entity_render::vertex_light(light),
                 &mut out,
             );
+            let overlay = self.vision_hand_tint(old.as_deref(), a);
+            super::vision_old::tint(&mut out[start..], overlay);
         }
         // The hand has its own submit storage, which never uses improved
         // transparency (`LevelRenderer` alone calls `setUseImprovedTransparency`):
@@ -723,13 +764,18 @@ impl Game<'_> {
         for m in &self.mobs {
             if m.is_on_fire_by_type() && !m.removed {
                 let at = m.previous.lerp(m.position, alpha);
+                let (width, height) = if horizon_client::mobs::render::avatar(m) {
+                    super::vision_old::flame_size(m.width(), m.height())
+                } else {
+                    (m.width(), m.height())
+                };
                 if !fire_view.is_none_or(|view| {
                     horizon_client::fire_render::in_view(
                         view,
                         camera,
                         [at.x, at.y, at.z],
-                        m.width(),
-                        m.height(),
+                        width,
+                        height,
                     )
                 }) {
                     continue;
@@ -744,8 +790,8 @@ impl Game<'_> {
                 self.mark_entity(out.len(), &m.kind.id);
                 horizon_client::fire_render::flames(
                     [at.x, at.y, at.z],
-                    m.width(),
-                    m.height(),
+                    width,
+                    height,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,
@@ -774,23 +820,25 @@ impl Game<'_> {
             && p.fire_ticks > 0
             && !p.spectator
         {
-            let feet = self
-                .previous_position
-                .lerp(p.position, self.clock.camera_fraction());
+            let partial = self.clock.camera_fraction();
+            let mut feet = self.previous_position.lerp(p.position, partial);
+            feet.y += f64::from(self.vision_flame_rise(partial as f32));
+            let (width, height) =
+                super::vision_old::flame_size(p.dimensions.width, p.dimensions.height);
             if fire_view.is_none_or(|view| {
                 horizon_client::fire_render::in_view(
                     view,
                     camera,
                     [feet.x, feet.y, feet.z],
-                    p.dimensions.width,
-                    p.dimensions.height,
+                    width,
+                    height,
                 )
             }) && !self.own_flames_hidden()
             {
                 horizon_client::fire_render::flames(
                     [feet.x, feet.y, feet.z],
-                    p.dimensions.width,
-                    p.dimensions.height,
+                    width,
+                    height,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,

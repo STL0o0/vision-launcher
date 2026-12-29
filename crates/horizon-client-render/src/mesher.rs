@@ -3039,6 +3039,27 @@ struct Layer {
     /// current section on this layer.
     vanilla_ready: u8,
 }
+/// The colour of a biome's water, or what it was before 1.13 (Vision's Old Animations): the
+/// texture's own but in swamps.
+fn old_water(water: u32) -> u32 {
+    match water & 0xFF_FFFF {
+        _ if !horizon_hooks::look::old::blocks().water => water,
+        0x61_7B64 => 0xE0_FFAE,
+        _ => 0xFF_FFFF,
+    }
+}
+/// Whether `face` is the tinted grass over the side of a block of grass: a tinted side with an
+/// untinted one in the same place.
+fn grass_overlay(model: &crate::models::catalog::BakedModel, face: &horizon_assets::bake::ModelQuad) -> bool {
+    face.tint_index >= 0
+        && face
+            .cull
+            .is_some_and(|d| !matches!(d, ModelDirection::Up | ModelDirection::Down))
+        && model
+            .faces
+            .iter()
+            .any(|other| other.quad.tint_index < 0 && other.quad.positions == face.positions)
+}
 impl Layer {
     /// The `cells` and `colors` caches of `resolver`. Takes the fields it lends, so `get` keeps
     /// the zoomed biomes and jitter while it holds them.
@@ -3464,7 +3485,7 @@ impl<'a> Tints<'a> {
                 Resolver::Grass | Resolver::Mod(_) => {}
                 Resolver::Foliage => return info.foliage & 0xFF_FFFF,
                 Resolver::Dry => return info.dry_foliage & 0xFF_FFFF,
-                Resolver::Water => return info.water & 0xFF_FFFF,
+                Resolver::Water => return old_water(info.water) & 0xFF_FFFF,
             }
         }
         let sampling = self.sampling();
@@ -3552,7 +3573,7 @@ impl<'a> Tints<'a> {
                 Resolver::Grass => self.biomes.grass(biome, f64::from(wx), f64::from(wz)),
                 Resolver::Foliage => self.biomes.get(biome).foliage,
                 Resolver::Dry => self.biomes.get(biome).dry_foliage,
-                Resolver::Water => self.biomes.get(biome).water,
+                Resolver::Water => old_water(self.biomes.get(biome).water),
                 Resolver::Mod(index) => {
                     mod_tint::resolve(index, self.biomes.get(biome), f64::from(wx), f64::from(wz))
                 }
@@ -3842,6 +3863,7 @@ impl Mesher<'_> {
             let mode = rules.resolve(scratch.better_grass_mode);
             (mode != horizon_optifine::better_grass::Mode::Off).then_some((rules, mode))
         });
+        let fast_grass = horizon_hooks::look::old::blocks().fast_grass;
         let cull_flags = catalog.cull_flags();
         let mut model_slots: smallvec::SmallVec<[u32; 8]> = smallvec::SmallVec::new();
         for y in 0..16 {
@@ -4097,6 +4119,9 @@ impl Mesher<'_> {
                                 .cull
                                 .is_some_and(|d| visible_mask & (1u8 << (d as u8)) == 0)
                             {
+                                continue;
+                            }
+                            if fast_grass && grass_overlay(model, &face.quad) {
                                 continue;
                             }
                             let side = ground.and_then(|(rules, mode, ground)| {

@@ -954,10 +954,16 @@ impl FileSprites {
         let frames = frames
             .into_iter()
             .map(|f| {
+                // Old Animations counts what can hardly be seen as not there.
+                let faint = if horizon_hooks::look::old::get().faint_pixels {
+                    25
+                } else {
+                    0
+                };
                 let (fx, fy) = (f % columns * w, f / columns * h);
                 (0..h)
                     .flat_map(|y| (0..w).map(move |x| (x, y)))
-                    .map(|(x, y)| alpha[(fy + y) * iw + fx + x] == 0)
+                    .map(|(x, y)| alpha[(fy + y) * iw + fx + x] <= faint)
                     .collect()
             })
             .collect();

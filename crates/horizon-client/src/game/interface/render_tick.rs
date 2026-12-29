@@ -125,6 +125,10 @@ fn rains_at(world: &World, biomes: &Biomes, x: i32, y: i32, z: i32) -> bool {
 impl Game<'_> {
     /// `GameRenderer`'s cardinal light: the level's type uses the Nether's diffuse lights.
     pub(super) fn nether_lighting(&self) -> bool {
+        self.nether_shading() && !horizon_hooks::look::old::get().world.shading
+    }
+    /// The level's blocks are shaded as the Nether's.
+    pub(super) fn nether_shading(&self) -> bool {
         self.dimension_type().cardinal_light == CardinalLight::Nether
     }
     /// `SkyRenderer`'s overworld skybox: sun, moon, stars and clouds.
@@ -191,7 +195,7 @@ impl Game<'_> {
             distant_terrain: self.lod.is_some(),
             cloud_range_chunks: self.settings.cloud_range,
             camera_y: camera.y,
-            min_y: self.level_min_y(),
+            min_y: Self::vision_old_bottom().unwrap_or_else(|| self.level_min_y()),
             flat: self.level_flat(),
             forward: forward.map(|c| c as f32),
             rain,
@@ -215,6 +219,7 @@ impl Game<'_> {
             night_vision: self.fog_night_vision(),
             environment: self.pack.polytone_colors.env,
             fluid_fog: self.pack.polytone_colors.fluid_fog,
+            old: self.vision_old_fog(),
         };
         let mut fog = horizon_client::fog::setup_fog(tables, &self.fog, &input);
         if !self.settings.horizon.fog {
@@ -286,7 +291,7 @@ impl Game<'_> {
         }
     }
     /// `ClientLevelData.isFlat`: on the server thread, the world-wide flag.
-    fn level_flat(&self) -> bool {
+    pub(super) fn level_flat(&self) -> bool {
         match self.remote.as_ref() {
             Some(r) => r.flat,
             None => self.world_flat,
@@ -302,12 +307,16 @@ impl Game<'_> {
     /// `SkyRenderer.shouldRenderDarkDisc`: eye below the horizon and not under
     /// water. `ClientLevelData.getHorizonHeight`: the bottom of a flat world,
     /// otherwise y 63.
-    pub(super) fn dark_disc(&self, camera: glam::DVec3) -> bool {
-        let horizon = if self.level_flat() {
-            f64::from(self.level_min_y())
+    /// The height below which the sky is dark.
+    pub(super) fn horizon_height(&self) -> f64 {
+        if self.level_flat() {
+            f64::from(Self::vision_old_bottom().unwrap_or_else(|| self.level_min_y()))
         } else {
             f64::from(self.pack.polytone_colors.env.horizon_height)
-        };
+        }
+    }
+    pub(super) fn dark_disc(&self, camera: glam::DVec3) -> bool {
+        let horizon = self.horizon_height();
         self.overworld_skybox()
             && camera.y < horizon
             && self.camera_submersion([camera.x, camera.y, camera.z]) != FogType::Water
@@ -676,6 +685,7 @@ impl Game<'_> {
         self.hold_fullbright();
         if running || !self.clock.still() {
             self.fog.tick_flicker();
+            self.vision_old_world();
             if let Some(e) = self.camera_eye_position() {
                 // Gui.tick eases the HUD vignette every client tick, including under /tick freeze,
                 // from the camera entity's eye (Hud.updateVignetteBrightness reads

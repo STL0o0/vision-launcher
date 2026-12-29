@@ -89,6 +89,20 @@ impl Gizmos {
     pub fn debug_crosshair(&mut self, camera: [f64; 3], x_rot: f32, y_rot: f32, gui_scale: f32) {
         let forward = view_vector(x_rot, y_rot);
         let center: [f64; 3] = std::array::from_fn(|i| camera[i] + forward[i]);
+        if horizon_hooks::look::old::get().thin_axes {
+            let axes = [(0, 0.05, 0xFFFF_0000), (1, 0.033, 0xFF00_FF00), (2, 0.05, 0xFF00_00FF)];
+            self.on_top.extend(axes.map(|(axis, length, color)| {
+                let mut end = center;
+                end[axis] += length;
+                Line {
+                    start: center,
+                    end,
+                    color,
+                    width: 1.0,
+                }
+            }));
+            return;
+        }
         let length = f64::from(0.01 * gui_scale);
         let axes = [(0, 0xFFFF_0000), (1, 0xFF00_FF00), (2, 0xFF7F_7FFF)];
         let end = |axis: usize| {

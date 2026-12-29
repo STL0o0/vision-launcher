@@ -1252,6 +1252,24 @@ fn disc_distance(d: vec3<f32>, y: f32) -> vec2<f32> {
     let rim = sqrt(512.0 * 512.0 + y * y);
     return vec2(ay + s * (rim - ay), ay + s * (512.0 - ay));
 }
+// Vision's old skies (gfx.rs `old_sky`): bit 1 fog by depth, 2 the blue plane below the horizon,
+// 4 the black box, 8 the dark disc; and the eye's height over the horizon.
+fn old_sky(bit: u32) -> bool {
+    return (globals.emissive_count.y & bit) != 0u;
+}
+// The ray's point on a square of `half` blocks at height y, or a zero w when it misses.
+fn old_plane(d: vec3<f32>, y: f32, half: f32) -> vec4<f32> {
+    if d.y * y <= 0.0 { return vec4(0.0); }
+    let p = d * (y / d.y);
+    if max(abs(p.x), abs(p.z)) > half { return vec4(0.0); }
+    return vec4(p, 1.0);
+}
+fn old_sky_fog(color: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
+    if !old_sky(1u) { return sky_fog(color, vec2(length(p), max(length(p.xz), abs(p.y)))); }
+    let forward = normalize((globals.inverse_view * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
+    let f = linear_fog(abs(dot(p, forward)), 0.0, globals.fog_ends.x);
+    return mix(color, globals.fog_color.rgb, f * globals.fog_color.a);
+}
 fn sky_fog(color: vec3<f32>, dist: vec2<f32>) -> vec3<f32> {
     let end = globals.fog_ends.x;
     let f = max(linear_fog(dist.x, 0.0, end), linear_fog(dist.y, end, end));
@@ -1338,6 +1356,11 @@ fn sky_along_ray(d: vec3<f32>) -> vec3<f32> {
 // triangles over this colour instead of testing them in every sky pixel.
 fn sky_along_ray_base(d: vec3<f32>) -> vec3<f32> {
     var color = globals.fog_color.rgb;
+    if old_sky(1u) {
+        let p = old_plane(d, 16.0, 384.0);
+        if p.w > 0.0 { color = old_sky_fog(globals.sky_color.rgb, p.xyz); }
+        return color;
+    }
     let dist = disc_distance(d, 16.0);
     if dist.x >= 0.0 {
         color = sky_fog(globals.sky_color.rgb, dist);
@@ -1385,8 +1408,20 @@ struct SunriseOut {
 }
 @fragment fn fs_dark_disc(in: SkyOut) -> @location(0) vec4<f32> {
     let d = view_ray(in.ndc);
+    let above = bitcast<f32>(globals.emissive_count.z);
+    if old_sky(2u) {
+        let p = old_plane(d, -max(above, 0.01), 384.0);
+        if p.w <= 0.0 { discard; }
+        let sky = globals.sky_color.rgb;
+        let blue = vec3(sky.rg * 0.2 + 0.04, sky.b * 0.6 + 0.1);
+        return frame_stored(vec4(old_sky_fog(blue, p.xyz), 1.0));
+    }
+    // A box a block around the eye, up to 65 blocks over the horizon's.
+    if old_sky(4u) && d.y <= max(-1.0, -(above + 65.0)) * max(abs(d.x), abs(d.z)) {
+        return frame_stored(vec4(0.0, 0.0, 0.0, 1.0));
+    }
     let dist = disc_distance(d, -4.0);
-    if dist.x < 0.0 { discard; }
+    if dist.x < 0.0 || !old_sky(8u) { discard; }
     return frame_stored(vec4(sky_fog(vec3(0.0), dist), 1.0));
 }
 

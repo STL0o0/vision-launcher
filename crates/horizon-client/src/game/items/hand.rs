@@ -355,12 +355,18 @@ impl Game<'_> {
             return false;
         }
         self.swings_asked += 1;
+        if self.vision_swings_unseen(hand, self.click_animations.is_some()) {
+            // What tells the others of the swing.
+            self.swings_started += 1;
+            return true;
+        }
         let effects = &self.potions.effects;
         let dig_speed = effects
             .amplifier("haste")
             .max(effects.amplifier("conduit_power"));
         let fatigue = effects.amplifier("mining_fatigue");
         let duration = swing_duration(animation, dig_speed, fatigue);
+        let duration = self.vision_swing_ticks(animation, duration, dig_speed, fatigue);
         if self.swing.start_if_able(hand, animation, duration) {
             self.sync_swing_mirror();
             self.swings_started += 1;
@@ -386,7 +392,11 @@ impl Game<'_> {
     pub(super) fn attack_animation(&self) -> SwingAnimation {
         self.swing_animation(self.held(), "minecraft:attack_animation")
     }
-    fn swing_animation(&self, stack: Option<&ItemStack>, component: &str) -> SwingAnimation {
+    pub(super) fn swing_animation(
+        &self,
+        stack: Option<&ItemStack>,
+        component: &str,
+    ) -> SwingAnimation {
         stack.map_or(SwingAnimation::DEFAULT, |stack| {
             SwingAnimation::of(&self.pack.item_renderer.models, stack, component)
         })
@@ -396,6 +406,7 @@ impl Game<'_> {
     pub(super) fn with_use_animations<T>(&mut self, click: impl FnOnce(&mut Self) -> T) -> T {
         let own = [self.stack_in(self.selected), self.offhand.as_ref()]
             .map(|stack| self.swing_animation(stack, "minecraft:interact_animation"));
+        self.vision_use_begins();
         let prior = self.click_animations.replace(own);
         let out = click(self);
         self.click_animations = prior;
@@ -1022,7 +1033,9 @@ impl Game<'_> {
             (Some(a), Some(b)) => a.count != b.count || a.item != b.item || self.creative,
             _ => false,
         };
-        if (swung && spent) || (!using && self.using.is_some() && after.is_some()) {
+        let lowers = (swung && spent) || (!using && self.using.is_some() && after.is_some());
+        let taken = matches!((before, &after), (Some(a), Some(b)) if a.count != b.count);
+        if self.vision_use_lowers(lowers, taken, after.is_some()) {
             self.heights.item_used(hand);
         }
         Ok(())
@@ -1037,6 +1050,7 @@ impl Game<'_> {
         if self.player.is_some() && self.controls_camera() {
             self.sway.tick_wrapped(self.pitch, self.yaw);
         }
+        self.vision_old_swing_tick();
         self.swing.tick();
         self.sync_swing_mirror();
         if self
@@ -1082,6 +1096,7 @@ impl Game<'_> {
                 same = true;
             }
             self.reequip_part(h, &next[h], &mut same);
+            same = self.vision_swaps_at_once(h, &self.visible_hands[h], &next[h], same);
             if same {
                 self.visible_hands[h] = next[h].clone();
                 self.hands_replaced[h] = false;
@@ -1089,11 +1104,14 @@ impl Game<'_> {
             changed[h] = !same;
         }
         let speed = self.main_hand_attack_speed();
-        let replace = self.heights.tick_with(
-            self.hands_busy(),
+        let old = vision_client::mods::old::on();
+        let old = old.as_ref();
+        let replace = self.heights.tick_by(
+            self.hands_busy() && !old.is_some_and(|set| set.held_item_visibility_in_boat),
             self.hand_strength.swap_scale(1.0, speed),
             changed,
-            self.pvp_legacy_look(),
+            self.pvp_legacy_look() || old.is_some_and(|set| set.legacy_swing_animation),
+            old.map_or(0.4, |set| set.reequip_speed),
         );
         for h in 0..2 {
             if replace[h] {
@@ -1101,6 +1119,7 @@ impl Game<'_> {
                 self.hands_replaced[h] = false;
             }
         }
+        self.vision_block_hit_tick();
     }
 
     /// `IItemExtension.shouldCauseReequipAnimation` for hand `h` (0 main, 1
@@ -1627,6 +1646,9 @@ impl HandWorld for GameHands<'_, '_> {
     fn destroy_stage(&mut self, _: [i32; 3], _: Option<i32>) {}
     fn swing(&mut self, hand: Hand, animation: SwingAnimation) {
         self.game.swing_hand(hand, animation);
+    }
+    fn missed(&mut self, wait: i32) {
+        self.game.vision_missed(wait);
     }
     fn reset_attack_strength(&mut self) {
         self.game.reset_attack_strength();

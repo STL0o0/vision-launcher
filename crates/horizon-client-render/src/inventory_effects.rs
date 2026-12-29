@@ -51,6 +51,18 @@ pub struct EffectsLayout {
     pub compact: bool,
     pub offset: i32,
     pub hidden: bool,
+    pub old: OldEffects,
+}
+
+/// Where Vision's Old Animations puts the panels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OldEffects {
+    #[default]
+    No,
+    /// All as wide as before 26.1.
+    Wide,
+    /// And left of the container, as in 1.8.
+    Left,
 }
 
 impl EffectsLayout {
@@ -60,6 +72,7 @@ impl EffectsLayout {
             compact: available < 120,
             offset: 0,
             hidden: false,
+            old: OldEffects::No,
         }
     }
 }
@@ -75,12 +88,17 @@ pub fn panels<'a>(
     text_width: &dyn Fn(&str) -> i32,
 ) -> Vec<EffectPanel<'a>> {
     let available = space.available();
-    if effects.is_empty() || available < 32 || layout.hidden {
+    let left = layout.old == OldEffects::Left;
+    if effects.is_empty() || (available < 32 && !left) || layout.hidden {
         return Vec::new();
     }
-    let x = space.left() + layout.offset;
+    let x = if left {
+        space.origin[0] - 124
+    } else {
+        space.left() + layout.offset
+    };
     let origin = space.origin;
-    let max_width = if layout.compact { 32 } else { available - 7 };
+    let max_width = if layout.compact && !left { 32 } else { available - 7 };
     let spacing = if effects.len() > 5 {
         132 / (effects.len() as i32 - 1)
     } else {
@@ -106,7 +124,11 @@ pub fn panels<'a>(
                 // StringUtil.formatTickDuration uses the level's current rate.
                 crate::brewing::format_tick_duration(effect.duration, tick_rate)
             };
-            let width = max_width.min(39 + text_width(&name).max(text_width(&duration)));
+            let width = match layout.old {
+                OldEffects::No => max_width.min(39 + text_width(&name).max(text_width(&duration))),
+                _ if layout.compact && !left => 32,
+                _ => 120,
+            };
             EffectPanel {
                 effect,
                 icon,
@@ -333,6 +355,7 @@ mod tests {
             compact: true,
             offset: 5,
             hidden: false,
+            old: OldEffects::No,
         };
         let p = panels(&space, &moved, &effects, 20.0, &|_| None, &|_| 150);
         assert_eq!((p[0].x, p[0].width), (332, 32));

@@ -2022,7 +2022,9 @@ impl Game<'_> {
             if state.is_empty() {
                 return;
             }
-            let pose = glam::Mat4::from_translation((p - camera).as_vec3()) * orientation;
+            let pose = glam::Mat4::from_translation((p - camera).as_vec3())
+                * orientation
+                * super::vision_old::thrown(false);
             self.submit_item_world(&state, pose, light, out);
         }
     }

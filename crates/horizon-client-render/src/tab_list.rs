@@ -12,6 +12,7 @@ use crate::{
     text::Text,
 };
 use horizon_core::java_number::float_to_string;
+use horizon_hooks::look::old::Tab;
 use std::{
     borrow::Cow,
     cmp::Ordering,
@@ -556,7 +557,11 @@ impl TabList {
         );
         let language = crate::lang::current();
         let dimensions = (i.screen_width, i.online_mode, i.background, font.epoch());
-        let flags: Vec<_> = i.players.iter().map(|p| (i.upside_down)(p.uuid)).collect();
+        // Who is upside down, and then how old the list looks.
+        let old = horizon_hooks::look::old::get().tab;
+        let flags: Vec<_> = (i.players.iter().map(|p| (i.upside_down)(p.uuid)))
+            .chain([Tab::Rows, Tab::NoHeads].map(|tab| old == tab))
+            .collect();
         let valid = self.cache.as_ref().is_some_and(|c| {
             c.players == i.players
                 && c.board == *i.board
@@ -725,7 +730,8 @@ impl TabList {
             cols += 1;
             rows = (slots + cols - 1) / cols;
         }
-        let show_head = i.online_mode && i.style.is_none_or(|s| s.heads);
+        let old = horizon_hooks::look::old::get().tab;
+        let show_head = i.online_mode && old == Tab::Now && i.style.is_none_or(|s| s.heads);
         let width_for_score = match i.objective {
             Some(o) if o.render_type == RenderType::Hearts => 90,
             Some(_) => max_score,
@@ -773,7 +779,14 @@ impl TabList {
             .min(max_slot_width);
         let xxo = sw / 2 - (slot_width * cols + (cols - 1) * 5) / 2;
         let mut yyo = 10;
-        let mut max_line = slot_width * cols + (cols - 1) * 5;
+        // 1.7's columns.
+        let old_width = (300 / cols).min(150);
+        let old_left = (sw - cols * old_width) / 2;
+        let mut max_line = if old == Tab::Rows {
+            cols * old_width
+        } else {
+            slot_width * cols + (cols - 1) * 5
+        };
         let split = |t: &Option<Text>| {
             t.as_ref().map(|t| {
                 font.split_lines(t, (sw - 50) as f32)
@@ -812,8 +825,54 @@ impl TabList {
             }
             yyo += 1;
         }
-        out.push(band(yyo - 1, yyo + rows * 9, bands[1]));
+        if old == Tab::Rows {
+            out.push(GuiDraw::Fill {
+                x0: old_left - 1,
+                y0: yyo - 1,
+                x1: old_left + old_width * cols,
+                y1: yyo + rows * 9,
+                color: bands[1],
+            });
+        } else {
+            out.push(band(yyo - 1, yyo + rows * 9, bands[1]));
+        }
         for (n, (p, entry)) in players.iter().zip(&entries).enumerate() {
+            if old == Tab::Rows {
+                let n = n as i32;
+                let (x, y) = (old_left + n % cols * old_width, yyo + n / cols * 9);
+                let spectator = p.game_mode == SPECTATOR;
+                out.push(GuiDraw::Fill {
+                    x0: x,
+                    y0: y,
+                    x1: x + old_width - 1,
+                    y1: y + 8,
+                    color: i.background,
+                });
+                out.push(GuiDraw::Text {
+                    text: entry.name.clone(),
+                    x,
+                    y,
+                    color: if spectator { 0x90FF_FFFF } else { 0xFFFF_FFFF },
+                    shadow,
+                });
+                let score = i.objective.filter(|_| !spectator).and_then(|objective| {
+                    let score = i.board.score(&p.name, &objective.name)?.value;
+                    let plain = || Text::literal(score.to_string());
+                    Some(entry.formatted.clone().unwrap_or_else(plain))
+                });
+                let right = x + old_width - 17;
+                if let Some(text) = score.filter(|_| right - (x + width(&entry.name) + 5) > 5) {
+                    out.push(GuiDraw::Text {
+                        x: right - width(&text),
+                        text,
+                        y,
+                        color: 0xFFFF_FFFF,
+                        shadow,
+                    });
+                }
+                out.push(sprite(ping_sprite(p.latency), x + old_width - 12, y, 10, 8));
+                continue;
+            }
             let n = n as i32;
             let (col, row) = (n / rows, n % rows);
             let mut xo = xxo + col * slot_width + col * 5;

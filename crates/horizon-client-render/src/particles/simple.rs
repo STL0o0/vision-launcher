@@ -30,6 +30,26 @@ pub(super) fn sprite_from_age_in(set_sprites: &[Vec<u32>], p: &mut Particle) {
         p.sprite = Sprite::Index(sprites[index as usize]);
     }
 }
+/// The sprite of a particle `partial` ticks on, where `now` is the one its age gave it.
+pub(super) fn sprite_between(
+    set_sprites: &[Vec<u32>],
+    p: &Particle,
+    now: u32,
+    partial: f32,
+) -> Option<u32> {
+    let sprites = set_sprites.get(p.set? as usize)?;
+    if p.frame_ticks > 0 || sprites.len() < 2 {
+        return None;
+    }
+    let last = sprites.len() - 1;
+    let (age, lifetime) = (i64::from(p.age.max(0)), i64::from(p.lifetime.max(1)));
+    let by_age = (age * last as i64 / lifetime).clamp(0, last as i64) as usize;
+    if sprites[by_age] != now {
+        return None;
+    }
+    let index = (age as f32 + partial) * last as f32 / lifetime as f32;
+    Some(sprites[(index as usize).min(last)])
+}
 /// The tick of the behaviours that read and write only their own particle, the world and the engine's
 /// sprite sets: no particle spawned, no sound, nothing drawn from the engine's random. Those are the
 /// bulk of a busy scene (flames, smoke, poofs, dust, crits), and `ParticleEngine::tick` runs them on

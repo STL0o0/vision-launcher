@@ -1735,7 +1735,7 @@ impl Game<'_> {
             stack,
             props.map_or("common", |p| p.rarity.as_str()),
         );
-        match rarity {
+        match super::vision_old::rarity(stack, rarity) {
             "uncommon" => rgba(255, 255, 85, 255),
             "rare" => rgba(85, 255, 255, 255),
             "epic" => rgba(255, 85, 255, 255),

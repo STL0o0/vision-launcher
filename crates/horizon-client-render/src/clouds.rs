@@ -236,6 +236,8 @@ impl Input<'_> {
     /// `CloudRenderer.prepare`: offset the sampled layer by the camera's double-precision
     /// position before narrowing it to a float for both the mesh and the shader.
     fn state(&self) -> (MeshKey, Uniform) {
+        // Vision's Old Animations: 384 blocks around, at 0.8 of today's strength.
+        let old = horizon_hooks::look::old::get().world.clouds;
         let (w, h, _) = self.texture;
         let offset = drift(self.time, self.partial_tick, *w);
         let mut x = self.camera.x + offset * 0.030_000_001;
@@ -269,7 +271,7 @@ impl Input<'_> {
             cell_x,
             cell_z,
             // More than the range, for the cells the snapped origin can uncover.
-            radius: radius_cells(self.range) + MARGIN_CELLS,
+            radius: if old { 32 } else { radius_cells(self.range) } + MARGIN_CELLS,
             fast: self.fast,
             top,
             bottom: bottom_face,
@@ -278,7 +280,7 @@ impl Input<'_> {
         };
         let colors = [1.0, 0.7, 0.8, 0.9].map(|shade| {
             let [r, g, b, a] = self.color;
-            [r * shade, g * shade, b * shade, a]
+            [r * shade, g * shade, b * shade, if old { a * 0.8 } else { a }]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8 as f32 / 255.0)
         });
         (

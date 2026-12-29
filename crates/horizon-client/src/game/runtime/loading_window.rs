@@ -249,6 +249,7 @@ pub(super) fn loading_frame(hud: &HudBatch) -> Frame<'_> {
         water_fog: [0.0; 3],
         fog: None,
         dark_disc: false,
+        old_sky: (0, 0.0),
         outline: Vec::new(),
         outline_after_terrain: false,
         outline_high_contrast: false,

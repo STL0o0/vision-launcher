@@ -644,8 +644,9 @@ impl Game<'_> {
             self.native_right_click_empty(Hand::Main);
         }
         // A successful Item.use always drops the hand (LocalPlayer.itemUsed).
+        let before = self.held().map(|s| s.count);
         if self.remote_use_item(Hand::Main) {
-            self.heights.item_used(Hand::Main);
+            self.vision_item_used(Hand::Main, before);
             self.suppress_legacy_block();
             return;
         }
@@ -672,8 +673,9 @@ impl Game<'_> {
         if miss && self.offhand.is_none() {
             self.native_right_click_empty(Hand::Off);
         }
+        let before = self.offhand.as_ref().map(|s| s.count);
         if self.remote_use_item(Hand::Off) {
-            self.heights.item_used(Hand::Off);
+            self.vision_item_used(Hand::Off, before);
             if !self.is_using_offhand_shield() {
                 self.suppress_legacy_block();
             }

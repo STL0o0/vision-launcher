@@ -1167,6 +1167,7 @@ mod tests {
             compact: true,
             offset: 5,
             hidden: false,
+            old: Default::default(),
         };
         state.sync(
             Screen::Inventory,

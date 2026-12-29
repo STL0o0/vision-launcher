@@ -30,13 +30,22 @@ impl Game<'_> {
     }
 
     /// `/vision` opens the settings, `/vision hud` the HUD editor and `/vision` with a mod's name
-    /// that mod's page. Whether `line` was one of them.
+    /// that mod's page; `/oldanimations on`, `off`, `1.7`, `1.8` or `today`. Whether `line` was one of them.
     pub(super) fn vision_says(&mut self, line: &str) -> bool {
         let mut words = line.split_whitespace();
         let first = words.next().unwrap_or_default();
         let name: String = match first {
             "/vision" => words.collect(),
             "/autotext" => "autotext".into(),
+            "/oldanimations" => match words.next() {
+                None => "oldanimations".into(),
+                Some(word) => {
+                    let says = vision_client::mods::old::command(word)
+                        .unwrap_or("Use on, off, 1.7, 1.8 or today.");
+                    with(|v| v.tell("Old Animations", says));
+                    return true;
+                }
+            },
             _ => return false,
         };
         let name = name.to_lowercase();

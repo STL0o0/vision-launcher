@@ -1467,7 +1467,8 @@ impl Game<'_> {
             return wrapped;
         }
         let default_rarity = self.item_rarity(item);
-        let color = match horizon_client::item_tooltip::rarity(s, &default_rarity) {
+        let rarity = horizon_client::item_tooltip::rarity(s, &default_rarity);
+        let color = match super::vision_old::rarity(s, rarity) {
             "uncommon" => text::YELLOW,
             "rare" => text::AQUA,
             "epic" => text::LIGHT_PURPLE,

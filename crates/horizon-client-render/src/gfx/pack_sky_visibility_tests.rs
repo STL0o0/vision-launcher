@@ -317,6 +317,7 @@ fn frame<'a>(
         water_fog: Default::default(),
         fog: Default::default(),
         dark_disc: Default::default(),
+        old_sky: Default::default(),
         outline: Default::default(),
         outline_after_terrain: Default::default(),
         outline_high_contrast: Default::default(),

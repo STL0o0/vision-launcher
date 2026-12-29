@@ -23,6 +23,7 @@ mod mix;
 pub mod motion_blur;
 pub mod nametags;
 pub mod nick_hider;
+pub mod old;
 pub mod particles;
 pub mod skin_layers;
 pub mod slow;
@@ -65,6 +66,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &fullbright::FULL_BRIGHT,
         &zoom::ZOOM,
         &views::VIEWS,
+        &old::OLD_ANIMATIONS,
         &fov::FOV_CHANGER,
         &hand::HAND_VIEW,
         &black_bar::BLACK_BAR,
@@ -97,6 +99,7 @@ pub fn frame() {
     tweaks::overlays::frame();
     tweaks::entity_limits::frame();
     chat_tweaks::frame();
+    old::frame();
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);
         glint::dress(look);
@@ -124,6 +127,7 @@ pub fn press(module: &str, key: &str) -> bool {
         ("particles", _) => particles::press(key),
         ("zoom", _) => zoom::press(key),
         ("nick_hider", _) => nick_hider::press(key),
+        ("old_animations", _) => old::press(key),
         ("better_chat", _) => chat::press(key),
         ("smart_search", _) => smart_search::press(key),
         ("chat_tweaks", _) => chat_tweaks::press(key),

@@ -1056,7 +1056,9 @@ impl Game<'_> {
             .with_user(|| self.options.player_name());
         title.last_server = self.settings.file.string("lastServer");
         title.skip_multiplayer_warning = self.settings.file.bool("skipMultiplayerWarning");
-        if single_player && reason.is_none() {
+        let to_title = vision_client::mods::old::on()
+            .is_some_and(|set| set.disconnect_server_to_title_screen);
+        if (single_player || to_title) && reason.is_none() {
             self.show_title(title);
             self.capture(false);
             return Ok(());

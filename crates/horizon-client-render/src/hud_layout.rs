@@ -432,6 +432,15 @@ pub fn full_attack_indicator(scale: f32, delay: f32, target: Option<bool>) -> bo
 
 /// `Hud.extractCrosshair` (first person, not hidden for spectators), every
 /// sprite through the inverting `CROSSHAIR` pipeline: `attack` is
+/// How far over the window's bottom the chat ends.
+pub fn chat_foot() -> i32 {
+    if horizon_hooks::look::old::get().low_chat {
+        28
+    } else {
+        40
+    }
+}
+
 /// `getAttackStrengthScale(0)` in CROSSHAIR indicator mode and `full`
 /// whether the full indicator shows ([`full_attack_indicator`]).
 pub fn crosshair(w: i32, h: i32, attack: Option<f32>, full: bool) -> Vec<GuiDraw> {
@@ -442,9 +451,10 @@ pub fn crosshair(w: i32, h: i32, attack: Option<f32>, full: bool) -> Vec<GuiDraw
 
 /// Appends [`crosshair`] draws to `out` without allocating a new buffer.
 pub fn crosshair_into(w: i32, h: i32, attack: Option<f32>, full: bool, out: &mut Vec<GuiDraw>) {
+    let old = horizon_hooks::look::old::get();
     out.push(crosshair_blend(sprite(
         "hud/crosshair",
-        (w - 15) / 2,
+        (w - 15) / 2 + i32::from(old.right_crosshair),
         (h - 15) / 2,
         15,
         15,
@@ -459,7 +469,7 @@ pub fn crosshair_into(w: i32, h: i32, attack: Option<f32>, full: bool, out: &mut
                 16,
                 16,
             )));
-        } else if scale < 1.0 {
+        } else if scale < 1.0 && !(old.calm_attack && (scale * 17.0) as i32 == 0) {
             let progress = (scale * 17.0) as i32;
             out.push(crosshair_blend(sprite(
                 "hud/crosshair_attack_indicator_background",
@@ -894,6 +904,7 @@ impl HealthHud {
                 }
             }
         }
+        let steady = horizon_hooks::look::old::get().steady_hearts;
         let containers = f64::from(max_health / 2.0).ceil() as i32;
         let absorb_containers = (f64::from(absorption) / 2.0).ceil() as i32;
         for c in (0..containers + absorb_containers).rev() {
@@ -928,7 +939,7 @@ impl HealthHud {
                     out.push(sprite(name, x, y, 9, 9));
                 }
             }
-            if blink && halves < old {
+            if blink && halves < old && !steady {
                 let name = heart(Some(i.kind), false, i.hardcore, halves + 1 == old, true);
                 out.push(sprite(name, x, y, 9, 9));
             }

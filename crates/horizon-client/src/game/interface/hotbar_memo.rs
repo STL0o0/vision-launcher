@@ -12,6 +12,8 @@ struct Inputs {
     sprites: usize,
     font: u64,
     baked: u64,
+    /// Old Animations' options.
+    old: u64,
 }
 
 struct Slot {
@@ -33,6 +35,7 @@ impl Game<'_> {
             sprites: atlas.sprites.len(),
             font: atlas.font.epoch(),
             baked: self.pack.item_renderer.baked_epoch(),
+            old: vision_client::mods::old::OLD_ANIMATIONS.version(),
         }
     }
 
@@ -57,6 +60,9 @@ impl Game<'_> {
     /// Whether `stack`'s icon comes from the item renderer's cache of drawn vertices, which is
     /// what makes it the same each time (no glint, animation or special renderer).
     fn icon_is_static(&self, stack: &ItemStack) -> bool {
+        if super::vision_old::restyles(stack, DisplayContext::Gui) {
+            return false;
+        }
         let renderer = &self.pack.item_renderer;
         renderer
             .resolve_static_stack(stack, DisplayContext::Gui)

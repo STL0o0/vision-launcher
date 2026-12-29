@@ -647,6 +647,9 @@ impl Game<'_> {
             if let Some((yaw, steps)) = head_lerps.get_mut(&(m.id as i32))
                 && *steps > 0
             {
+                if vision_client::mods::old::on().is_some_and(|set| set.heads_snap()) {
+                    *steps = 1;
+                }
                 m.head_yaw += wrap_degrees(*yaw - m.head_yaw) / *steps as f32;
                 *steps -= 1;
             }

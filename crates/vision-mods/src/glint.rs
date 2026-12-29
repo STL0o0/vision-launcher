@@ -156,11 +156,45 @@ impl Glint {
     }
 }
 
+/// The glint 1.7 and 1.8 had, for Old Animations.
+fn old() -> Option<Glints> {
+    use crate::old::{ArmorGlint, ItemGlint};
+    let set = crate::old::on()?;
+    let world = match set.item_glint {
+        ItemGlint::V1_7 => OLD,
+        ItemGlint::V1_8 => PURPLE,
+        _ => return None,
+    };
+    let at = {
+        let mut clock = CLOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clock.turn([1.0; 5]);
+        clock.rounds[0]
+    };
+    let strokes = |colour| {
+        Glint {
+            colour,
+            ..Glint::default()
+        }
+        .strokes(at)
+    };
+    let gui = strokes(PURPLE);
+    Some(Glints {
+        world: [strokes(world); 3],
+        inventory: gui,
+        potion: gui,
+        armour: if set.armor_glint == ArmorGlint::V1_8 {
+            u32::from_le_bytes([0x80, 0x40, 0xCC, 0xFF])
+        } else {
+            0
+        },
+    })
+}
+
 /// The settings as the renderer has them.
 pub(crate) fn dress(look: &mut Look) {
     let g = GLINT.get();
     if !g.general.enabled {
-        look.glints = None;
+        look.glints = old();
         return;
     }
     let rounds = {

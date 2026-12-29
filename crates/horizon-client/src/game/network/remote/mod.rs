@@ -1974,12 +1974,13 @@ fn wrap_degrees(a: f32) -> f32 {
 /// the body turns toward where it walks (backwards when walking back), or to
 /// the look while the arm swings, and stays within 50 degrees of the look.
 fn remote_player_head_turn(m: &mut Mob) {
+    let faces_walk = vision_client::mods::old::on().is_some_and(|set| set.faces_walk());
     let (dx, dz) = (m.position.x - m.previous.x, m.position.z - m.previous.z);
     let mut target = m.body_yaw;
     if (dx * dx + dz * dz) as f32 > 0.002_500_000_2 {
         let walk = (dz.atan2(dx) as f32).to_degrees() - 90.0;
         let facing = (wrap_degrees(m.yaw) - walk).abs();
-        target = if 95.0 < facing && facing < 265.0 {
+        target = if 95.0 < facing && facing < 265.0 && !faces_walk {
             walk - 180.0
         } else {
             walk
@@ -1990,7 +1991,9 @@ fn remote_player_head_turn(m: &mut Mob) {
     }
     m.body_yaw += wrap_degrees(target - m.body_yaw) * 0.3;
     let head = wrap_degrees(m.yaw - m.body_yaw);
-    if head.abs() > 50.0 {
+    if faces_walk {
+        m.body_yaw = vision_client::mods::old::body_1_8(m.yaw, head);
+    } else if head.abs() > 50.0 {
         m.body_yaw += head - head.signum() * 50.0;
     }
 }

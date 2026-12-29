@@ -1441,8 +1441,17 @@ impl Game<'_> {
             }
             // `GlowItemFrame` items render full bright (15728880).
             let item_light = if f.glow { 0xFF } else { light };
-            let use_static = stack.count > 0 && stack.damage == 0 && stack.data().is_none();
-            let matrix = frame_item_pose(origin, facing_idx, f.rotation, f.invisible);
+            let use_static = stack.count > 0
+                && stack.damage == 0
+                && stack.data().is_none()
+                && !super::vision_old::restyles(
+                    stack,
+                    horizon_assets::item_model::DisplayContext::Fixed,
+                );
+            let mut matrix = frame_item_pose(origin, facing_idx, f.rotation, f.invisible);
+            if vision_client::mods::old::on().is_some_and(|set| set.item_framed_2d) {
+                matrix *= glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.0, 0.0625));
+            }
             let entity_start = out.len();
             self.mark_entity(entity_start, f.kind());
             self.mark_motion(entity_start, Self::MOTION_FRAME_ITEM | u64::from(f.id));

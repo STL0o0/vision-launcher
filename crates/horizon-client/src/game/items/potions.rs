@@ -2831,7 +2831,10 @@ impl Game<'_> {
             let position = glam::DVec3::new(t.position.x, t.position.y, t.position.z);
             // ThrowableProjectile.shouldRenderAtSqrDistance: hidden for its
             // first two ticks within 3.5 blocks (not in the thrower's face).
-            if t.age < 2 && position.distance_squared(camera) < 12.25 {
+            if t.age < 2
+                && position.distance_squared(camera) < 12.25
+                && vision_client::mods::old::on().is_none_or(|set| !set.projectile_age_check)
+            {
                 return;
             }
             if !self.standing_entity_in_view(
@@ -2865,7 +2868,9 @@ impl Game<'_> {
             if state.is_empty() {
                 return;
             }
-            let pose = glam::Mat4::from_translation((p - camera).as_vec3()) * orientation;
+            let pose = glam::Mat4::from_translation((p - camera).as_vec3())
+                * orientation
+                * super::vision_old::thrown(false);
             // Frame generation and temporal upscaling follow its own flight; one not yet
             // given an id (0) can't be told apart from another, so it keeps the camera's.
             self.mark_entity(out.len(), t.kind);
@@ -3412,6 +3417,7 @@ impl Game<'_> {
         rect: [f32; 4],
     ) -> inventory_effects::EffectsLayout {
         let mut layout = inventory_effects::EffectsLayout::vanilla(space.available());
+        layout.old = self.vision_old_effects();
         if self.potions.effects.list.is_empty()
             || space.available() < 32
             || !mod_api::__private::listened(mod_api::HookId::ScreenRenderInventoryMobEffects)

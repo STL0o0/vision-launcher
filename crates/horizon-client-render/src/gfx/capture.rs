@@ -542,6 +542,7 @@ impl Scene {
             water_fog: f.water_fog,
             fog: f.fog,
             dark_disc: f.dark_disc,
+            old_sky: (0, 0.0),
             outline: Vec::new(),
             outline_after_terrain: false,
             outline_high_contrast: false,
