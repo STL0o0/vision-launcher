@@ -10,6 +10,8 @@ param(
     [string]$Repo = 'STL0o0/vision-launcher',
     [string]$Notes = '',
     [switch]$SkipBuild,
+    # The engine is the one of the last release: packs that same file again, so that nobody downloads it twice
+    [string]$SameEngine = '',
     [switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
@@ -67,9 +69,18 @@ if ($minecraft) { throw "Minecraft's own files would be in the release: $($minec
 
 $zip = Join-Path $Out 'vision-engine-windows-x64.zip'
 $exe = Join-Path $Out 'vision-windows-x64.exe'
-if (Test-Path $zip) { Remove-Item $zip }
-& "$env:SystemRoot\System32\tar.exe" -a -cf $zip -C $pack $inside.Name
-if ($LASTEXITCODE -ne 0) { throw 'The engine could not be packed.' }
+if ($SameEngine) {
+    if ((Resolve-Path $SameEngine).Path -ne $zip) { Copy-Item $SameEngine $zip -Force }
+    # Its files, not the ones from above, so that the installer has the same engine
+    Remove-Item $pack -Recurse -Force
+    New-Item $pack -ItemType Directory | Out-Null
+    & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $pack
+    if ($LASTEXITCODE -ne 0) { throw 'The engine could not be unpacked.' }
+} else {
+    if (Test-Path $zip) { Remove-Item $zip }
+    & "$env:SystemRoot\System32\tar.exe" -a -cf $zip -C $pack $inside.Name
+    if ($LASTEXITCODE -ne 0) { throw 'The engine could not be packed.' }
+}
 Copy-Item $launcher $exe -Force
 
 $record = Join-Path $Out 'vision-release.json'

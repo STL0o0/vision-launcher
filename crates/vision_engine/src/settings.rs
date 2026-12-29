@@ -44,6 +44,8 @@ pub struct Settings {
     pub start_maximized: bool,
     /// Looks for a newer Vision when the launcher opens, and installs it
     pub auto_update: bool,
+    /// Pages glide in and buttons move
+    pub animations: bool,
     pub while_playing: WhilePlaying,
     pub mode: Mode,
     /// `#RRGGBB`
@@ -65,6 +67,7 @@ impl Default for Settings {
         Self {
             start_maximized: false,
             auto_update: true,
+            animations: true,
             while_playing: WhilePlaying::default(),
             mode: Mode::default(),
             accent: "#2B4BFF".to_owned(),

@@ -1,10 +1,10 @@
 //! Colors, type and the few widgets every screen shares
 use iced::border::Radius;
-use iced::widget::{button, container, pick_list, progress_bar, svg, text, text_input, toggler};
+use iced::widget::{button, container, pick_list, space, svg, text, text_input, toggler};
 use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme, font};
 use vision_engine::settings::{Mode, Settings};
 
-use crate::Message;
+use crate::{Message, motion};
 
 pub const REGULAR: Font = Font::with_name("Poppins");
 pub const MEDIUM: Font = Font {
@@ -29,6 +29,9 @@ pub struct Colors {
     pub accent: Color,
     pub on_accent: Color,
     pub danger: Color,
+    /// How much of a page that comes in is there, for its pictures. The colors have it already
+    pub alpha: f32,
+    pub motion: bool,
 }
 
 impl Colors {
@@ -39,6 +42,7 @@ impl Colors {
         } else {
             Color::WHITE
         };
+        let motion = settings.animations;
         match settings.mode {
             Mode::Dark => Self {
                 page: Color::from_rgb8(0x11, 0x17, 0x1C),
@@ -50,6 +54,8 @@ impl Colors {
                 accent,
                 on_accent,
                 danger: Color::from_rgb8(0xFF, 0x6B, 0x6B),
+                alpha: 1.0,
+                motion,
             },
             Mode::Light => Self {
                 page: Color::from_rgb8(0xF3, 0xF5, 0xF9),
@@ -61,7 +67,27 @@ impl Colors {
                 accent,
                 on_accent,
                 danger: Color::from_rgb8(0xC2, 0x2F, 0x2F),
+                alpha: 1.0,
+                motion,
             },
+        }
+    }
+
+    /// The same colors for something that is only partly there
+    pub fn seen(self, alpha: f32) -> Self {
+        let dim = |color| fade(color, alpha);
+        Self {
+            page: dim(self.page),
+            elevated: dim(self.elevated),
+            component: dim(self.component),
+            border: dim(self.border),
+            text: dim(self.text),
+            muted: dim(self.muted),
+            accent: dim(self.accent),
+            on_accent: dim(self.on_accent),
+            danger: dim(self.danger),
+            alpha: self.alpha * alpha,
+            motion: self.motion,
         }
     }
 
@@ -103,6 +129,17 @@ pub fn fade(color: Color, alpha: f32) -> Color {
     Color {
         a: color.a * alpha,
         ..color
+    }
+}
+
+/// From `a` to `b`
+pub fn mix(a: Color, b: Color, t: f32) -> Color {
+    let mid = |a: f32, b: f32| a + (b - a) * t;
+    Color {
+        r: mid(a.r, b.r),
+        g: mid(a.g, b.g),
+        b: mid(a.b, b.b),
+        a: mid(a.a, b.a),
     }
 }
 
@@ -293,29 +330,7 @@ pub fn toggle<'a>(
     on: bool,
     change: impl Fn(bool) -> Message + 'a,
 ) -> Element<'a, Message> {
-    toggler(on)
-        .size(22)
-        .on_toggle(change)
-        .style(move |_, status| {
-            let on = matches!(
-                status,
-                toggler::Status::Active { is_toggled: true }
-                    | toggler::Status::Hovered { is_toggled: true }
-                    | toggler::Status::Disabled { is_toggled: true }
-            );
-            toggler::Style {
-                background: if on { c.accent } else { c.component }.into(),
-                background_border_width: 1.0,
-                background_border_color: if on { c.accent } else { c.border },
-                foreground: if on { c.on_accent } else { c.muted }.into(),
-                foreground_border_width: 0.0,
-                foreground_border_color: Color::TRANSPARENT,
-                text_color: None,
-                border_radius: None,
-                padding_ratio: 0.15,
-            }
-        })
-        .into()
+    motion::switch(c, on, toggler(on).size(22).on_toggle(change))
 }
 
 pub fn dropdown<'a, T: ToString + PartialEq + Clone + 'a>(
@@ -352,18 +367,8 @@ pub fn dropdown<'a, T: ToString + PartialEq + Clone + 'a>(
         .into()
 }
 
-pub fn bar<'a>(track: Color, fill: Color, fraction: f32) -> Element<'a, Message> {
-    progress_bar(0.0..=1.0, fraction)
-        .girth(6)
-        .style(move |_| progress_bar::Style {
-            background: track.into(),
-            bar: fill.into(),
-            border: Border {
-                radius: 3.0.into(),
-                ..Border::default()
-            },
-        })
-        .into()
+pub fn bar<'a>(c: Colors, track: Color, fraction: f32) -> Element<'a, Message> {
+    motion::bar(c, fraction, track, c.accent, space().width(Length::Fill).height(6))
 }
 
 #[cfg(test)]

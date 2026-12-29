@@ -11,7 +11,7 @@ use iced::{
 use vision_engine::settings::Mode;
 
 use crate::ui::{Colors, Icon, Kind, MEDIUM, REGULAR, SEMIBOLD, action, border, button_style, fade, icon};
-use crate::{App, Message, News, Page, Tab, WindowAction, art};
+use crate::{App, Message, News, Page, Scene, Tab, WindowAction, art, motion};
 
 /// The space beside the page's content
 pub const SIDE: f32 = 40.0;
@@ -36,13 +36,22 @@ fn shade<'a>(degrees: f32, stops: &[(f32, Color)]) -> Element<'a, Message> {
 
 /// The chosen world's picture: the whole window on Home, only behind the bar on other pages
 fn backdrop(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
-    let picture = image(app.picked().map_or_else(art::game, |world| art::world(&world.folder)))
+    let seen = app.coming.scene.seen(app.now, 0);
+    let now = scene(app, &app.scene(), seen);
+    if seen < 1.0 { stack![scene(app, &app.coming.old, 1.0), now].into() } else { now }
+}
+
+fn scene<'a>(app: &App, (home, world): &Scene, seen: f32) -> Element<'a, Message> {
+    let c = app.colors().seen(seen);
+    let picture = image(world.as_deref().map_or_else(art::game, art::world))
+        .opacity(seen)
+        // Settles as it comes in
+        .scale(1.0 + (1.0 - seen) * 0.05)
         .content_fit(ContentFit::Cover)
         .width(Fill)
         .height(Fill);
-    if app.page == Page::Home {
-        let dark = |alpha| fade(Color::BLACK, alpha);
+    if *home {
+        let dark = |alpha| fade(Color::BLACK, alpha * seen);
         return stack![
             picture,
             shade(90.0, &[(0.0, dark(0.6)), (0.55, dark(0.0))]),
@@ -138,14 +147,16 @@ fn bar(app: &App) -> Element<'_, Message> {
             .style(move |_, status| {
                 let lit = status == button::Status::Hovered;
                 button::Style {
-                    background: (on || lit)
-                        .then(|| fade(c.component, if on { 0.85 } else { 0.4 }).into()),
-                    border: border(if on { c.border } else { Color::TRANSPARENT }, 10.0),
+                    background: (lit && !on).then(|| fade(c.component, 0.4).into()),
+                    border: Border::default().rounded(10),
                     ..button::Style::default()
                 }
             }),
         );
     }
+
+    let at = TABS.iter().position(|(_, page)| app.page == *page);
+    let tabs = motion::mark(c, at, fade(c.component, 0.85), border(c.border, 10.0), tabs);
 
     let bell = window_button(Icon::Bell, ink, Message::ToggleBell);
     let dot = container(space().width(7).height(7)).style(move |_| container::Style {
@@ -188,7 +199,7 @@ fn bar(app: &App) -> Element<'_, Message> {
 
 /// The last things that went wrong, under the bell
 fn notifications(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
+    let (c, seen) = app.coming(app.coming.bell, 0);
     let mut list = column![text("Notifications").size(16).font(SEMIBOLD).color(c.text)].spacing(10);
     if app.notes.is_empty() {
         list = list.push(text("Nothing new.").size(13).color(c.muted));
@@ -211,7 +222,7 @@ fn notifications(app: &App) -> Element<'_, Message> {
             ..container::Style::default()
         });
     mouse_area(
-        container(opaque(panel))
+        container(motion::fall(c, seen, opaque(panel)))
             .align_x(Right)
             .align_y(Top)
             .padding(Padding::ZERO.top(72).right(SIDE + 60.0))
@@ -288,12 +299,13 @@ pub fn picture_card<'a>(
 ) -> Element<'a, Message> {
     let radius = 14.0;
     let foot = Linear::new(Degrees(180.0))
-        .add_stop(0.0, fade(Color::BLACK, 0.12))
-        .add_stop(0.45, fade(Color::BLACK, 0.25))
-        .add_stop(1.0, fade(Color::BLACK, 0.8));
-    button(
+        .add_stop(0.0, fade(Color::BLACK, 0.12 * c.alpha))
+        .add_stop(0.45, fade(Color::BLACK, 0.25 * c.alpha))
+        .add_stop(1.0, fade(Color::BLACK, 0.8 * c.alpha));
+    let card = button(
         stack![
             image(picture)
+                .opacity(c.alpha)
                 .content_fit(ContentFit::Cover)
                 .width(Fill)
                 .height(Fill)
@@ -319,15 +331,15 @@ pub fn picture_card<'a>(
         background: Some(
             match status {
                 _ if chosen => c.accent,
-                button::Status::Hovered => fade(Color::WHITE, 0.45),
-                _ => fade(Color::WHITE, 0.14),
+                button::Status::Hovered => fade(Color::WHITE, 0.45 * c.alpha),
+                _ => fade(Color::WHITE, 0.14 * c.alpha),
             }
             .into(),
         ),
         border: Border::default().rounded(radius + 1.0),
         ..button::Style::default()
-    })
-    .into()
+    });
+    motion::lift(c, card)
 }
 
 pub fn empty<'a>(c: Colors, image: Icon, title: &'a str, words: &'a str) -> Element<'a, Message> {

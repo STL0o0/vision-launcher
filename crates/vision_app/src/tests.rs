@@ -40,6 +40,11 @@ fn click(app: &mut App, label: &str) {
     for message in messages {
         let _ = app.update(message);
     }
+    // Lets everything come in
+    let start = Instant::now();
+    for seconds in [0, 5] {
+        let _ = app.update(Message::Frame(start + std::time::Duration::from_secs(seconds)));
+    }
 }
 
 fn shot(app: &App, name: &str) {
@@ -276,4 +281,49 @@ fn updates_are_found_and_wait_for_a_restart() {
     app.stage = Some(LaunchStage::Running);
     let _ = app.update(Message::Restart);
     assert!(app.error.is_none(), "not while a game runs");
+}
+
+#[test]
+fn pages_glide_in_and_then_nothing_moves() {
+    use std::time::Duration;
+    let mut app = app();
+    app.worlds = vec![world("Sky Islands", worlds::GameMode::Creative)];
+    let start = Instant::now();
+    let frame = |app: &mut App, millis| {
+        let _ = app.update(Message::Frame(start + Duration::from_millis(millis)));
+    };
+    let _ = app.update(Message::Open(Page::Screenshots));
+    let _ = app.update(Message::Open(Page::Home));
+    app.worlds = vec![world("Sky Islands", worlds::GameMode::Creative)];
+    assert_eq!(app.coming.page, Cue::Armed);
+    frame(&mut app, 0);
+    frame(&mut app, 110);
+    shot(&app, "glide-home");
+    assert!(app.coming(app.coming.page, 0).1 > app.coming(app.coming.page, 2).1);
+    frame(&mut app, 900);
+    assert_eq!(app.coming.page, Cue::Rest);
+    assert_eq!(app.coming.scene, Cue::Rest);
+
+    // Another world only changes the picture and its words
+    let _ = app.update(Message::Pick(Some("Sky Islands".to_owned())));
+    assert_eq!((app.coming.page, app.coming.scene), (Cue::Rest, Cue::Armed));
+    frame(&mut app, 1000);
+    frame(&mut app, 1080);
+    shot(&app, "glide-world");
+    frame(&mut app, 2000);
+
+    let _ = app.update(Message::Open(Page::Settings(Tab::Launcher)));
+    frame(&mut app, 2100);
+    frame(&mut app, 2200);
+    shot(&app, "glide-settings");
+    frame(&mut app, 3000);
+    let _ = app.update(Message::Open(Page::Settings(Tab::Appearance)));
+    assert_eq!((app.coming.page, app.coming.part), (Cue::Rest, Cue::Armed));
+
+    frame(&mut app, 3100);
+    frame(&mut app, 4000);
+    app.settings.animations = false;
+    let _ = app.update(Message::Open(Page::Home));
+    assert_eq!(app.coming.page, Cue::Rest);
+    assert_eq!(app.coming.scene, Cue::Rest);
 }

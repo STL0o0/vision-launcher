@@ -7,9 +7,9 @@ use vision_engine::worlds::{GameMode, World};
 
 use crate::chrome::{empty, picture_card};
 use crate::ui::{
-    Colors, Icon, Kind, MEDIUM, REGULAR, SEMIBOLD, border, button_style, icon, notice, search_input,
+    Colors, Icon, Kind, MEDIUM, REGULAR, SEMIBOLD, border, button_style, fade, icon, notice, search_input,
 };
-use crate::{App, Folder, Message, Page, Tab, WorldFilter, art, home};
+use crate::{App, Folder, Message, Page, Tab, WorldFilter, art, home, motion};
 
 const INK: Color = Color::WHITE;
 
@@ -37,15 +37,13 @@ fn ago(then: i64) -> String {
 
 /// Everything under the bar, with an error over it if there is one
 fn page<'a>(app: &'a App, content: Element<'a, Message>) -> Element<'a, Message> {
-    let c = app.colors();
+    let (c, seen) = app.coming(app.coming.page, 0);
     let mut page = column![].spacing(12);
     if let Some(error) = &app.error {
         page = page.push(notice(c, error, c.danger));
     }
-    page.push(content)
-        .padding(Padding::from([0, 28]).bottom(28))
-        .height(Fill)
-        .into()
+    let page = page.push(content).padding(Padding::from([0, 28]).bottom(28)).height(Fill);
+    motion::rise(c, seen, page)
 }
 
 fn heading<'a>(c: Colors, title: &'a str, about: &'a str) -> Element<'a, Message> {
@@ -66,7 +64,7 @@ fn line<'a>(color: Color) -> Element<'a, Message> {
 }
 
 fn filters(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
+    let (c, _) = app.coming(app.coming.page, 0);
     let mut tabs = row![].spacing(10);
     for filter in WorldFilter::ALL {
         let on = app.filter == filter;
@@ -76,11 +74,8 @@ fn filters(app: &App) -> Element<'_, Message> {
                 .size(14)
                 .font(if on { MEDIUM } else { REGULAR })
                 .color(ink),
-            container(space().width(14).height(2)).style(move |_| container::Style {
-                background: on.then(|| c.text.into()),
-                border: Border::default().rounded(1),
-                ..container::Style::default()
-            }),
+            // Where the line under the chosen one goes
+            space().width(14).height(2),
         ]
         .spacing(5)
         .align_x(Center);
@@ -91,9 +86,10 @@ fn filters(app: &App) -> Element<'_, Message> {
                 .style(|_, _| button::Style::default()),
         );
     }
+    let at = WorldFilter::ALL.iter().position(|filter| *filter == app.filter);
     column![
         row![
-            container(tabs).width(Fill),
+            container(motion::underline(c, at, tabs)).width(Fill),
             search_input(c, "Search worlds", &app.search, 220),
         ]
         .align_y(Center),
@@ -115,9 +111,9 @@ fn card<'a>(
         text(title.to_owned())
             .size(20)
             .font(SEMIBOLD)
-            .color(INK)
+            .color(fade(INK, c.alpha))
             .wrapping(text::Wrapping::None),
-        text(about).size(11).color(Color { a: 0.75, ..INK }),
+        text(about).size(11).color(fade(INK, 0.75 * c.alpha)),
     ]
     .spacing(6);
     picture_card(c, picture, words.into(), 150.0, chosen, Message::Pick(pick))
@@ -134,16 +130,19 @@ fn details<'a>(
     words: &'a str,
     folder: Folder,
 ) -> Element<'a, Message> {
-    let c = app.colors();
-    let badge = container(text(badge).size(11).font(MEDIUM).color(INK))
+    // Comes in with the page, and again for another world
+    let cue = if app.coming.page == motion::Cue::Rest { app.coming.scene } else { app.coming.page };
+    let (c, seen) = app.coming(cue, 0);
+    let badge = container(text(badge).size(11).font(MEDIUM).color(fade(INK, seen)))
         .padding([4, 10])
-        .style(|_| container::Style {
-            background: Some(Color::from_rgba8(0, 0, 0, 0.55).into()),
+        .style(move |_| container::Style {
+            background: Some(fade(Color::BLACK, 0.55 * seen).into()),
             border: Border::default().rounded(7),
             ..container::Style::default()
         });
     let picture = stack![
         image(picture)
+            .opacity(seen)
             .content_fit(ContentFit::Cover)
             .width(Fill)
             .height(200)
@@ -184,19 +183,19 @@ fn details<'a>(
             .style(move |_, status| button_style(c, Kind::Secondary, status))
     };
     let mut foot = column![].spacing(12);
-    if let Some(progress) = home::progress(app, c.text) {
+    if let Some(progress) = home::progress(app, c, c.text) {
         foot = foot.push(progress);
     }
     let foot = foot.push(
         row![
-            home::launch_button(app, true),
+            home::launch_button(app, c, true),
             side(Icon::Settings, Message::Open(Page::Settings(Tab::Minecraft))),
             side(Icon::Folder, Message::OpenFolder(folder)),
         ]
         .spacing(8)
         .align_y(Center),
     );
-    container(column![
+    let panel = container(column![
         picture,
         container(scrollable(list).height(Fill)).padding([8, 21]).height(Fill),
         container(foot).padding(Padding::from([14, 21]).bottom(21)),
@@ -208,8 +207,8 @@ fn details<'a>(
         background: Some(c.elevated.into()),
         border: border(c.border, 16.0),
         ..container::Style::default()
-    })
-    .into()
+    });
+    motion::rise(c, seen, panel)
 }
 
 fn cards<'a>(cards: Vec<Element<'a, Message>>, height: iced::Length) -> Element<'a, Message> {
@@ -220,14 +219,14 @@ fn cards<'a>(cards: Vec<Element<'a, Message>>, height: iced::Length) -> Element<
                 .spacing(10)
                 .height(grid::Sizing::EvenlyDistribute(iced::Shrink)),
         )
-        .padding(Padding::ZERO.right(4)),
+        .padding(Padding::ZERO.right(4).top(5)),
     )
     .height(height)
     .into()
 }
 
 pub fn versions(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
+    let (c, _) = app.coming(app.coming.page, 0);
     let version = vision_engine::horizon::minecraft_version()
         .map_or_else(|| "Newest".to_owned(), |version| version.to_string());
     let left = column![
@@ -267,7 +266,8 @@ pub fn versions(app: &App) -> Element<'_, Message> {
 }
 
 pub fn worlds(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
+    let (c, _) = app.coming(app.coming.page, 0);
+    let coming = |order| app.coming(app.coming.page, order + 1);
     let query = app.search.trim().to_lowercase();
     let shown: Vec<&World> = app
         .worlds
@@ -283,15 +283,17 @@ pub fn worlds(app: &App) -> Element<'_, Message> {
         cards(
             shown
                 .iter()
-                .map(|world| {
-                    card(
+                .enumerate()
+                .map(|(order, world)| {
+                    let (c, seen) = coming(order);
+                    motion::rise(c, seen, card(
                         c,
                         art::world(&world.folder),
                         &world.name,
                         format!("{} · {}", world.version, world.mode.label()),
                         app.pick.as_ref() == Some(&world.folder),
                         Some(world.folder.clone()),
-                    )
+                    ))
                 })
                 .collect(),
             Fill,
@@ -327,23 +329,25 @@ pub fn worlds(app: &App) -> Element<'_, Message> {
 }
 
 pub fn screenshots(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
+    let (c, _) = app.coming(app.coming.page, 0);
     let list = if app.shots.is_empty() {
         empty(c, Icon::Eye, "No screenshots yet", "Press F2 in the game to take one.")
     } else {
         cards(
             app.shots
                 .iter()
-                .map(|(path, picture)| {
+                .enumerate()
+                .map(|(order, (path, picture))| {
+                    let (c, seen) = app.coming(app.coming.page, order + 1);
                     let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                    picture_card(
+                    motion::rise(c, seen, picture_card(
                         c,
                         picture.clone(),
-                        text(name).size(12).color(INK).into(),
+                        text(name).size(12).color(fade(INK, seen)).into(),
                         190.0,
                         false,
                         Message::OpenShot(path.clone()),
-                    )
+                    ))
                 })
                 .collect(),
             Fill,

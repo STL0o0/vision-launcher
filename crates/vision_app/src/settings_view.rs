@@ -12,7 +12,7 @@ use crate::ui::{
     Colors, Icon, Kind, MEDIUM, SEMIBOLD, action, border, button_style, card, dropdown, icon,
     fade, icon_button, input, notice, parse_hex, search_input, toggle,
 };
-use crate::{App, Folder, Message, News, Page, Tab};
+use crate::{App, Folder, Message, News, Page, Tab, motion};
 
 const GROUPS: [(&str, &[Tab]); 2] = [
     (
@@ -60,7 +60,7 @@ struct Row<'a> {
 }
 
 pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
-    let c = app.colors();
+    let c = app.part();
     let query = app.search.trim().to_lowercase();
     let searching = !query.is_empty();
 
@@ -77,7 +77,8 @@ pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
 
     let mut list = column![].spacing(6).width(Fill);
     if tab == Tab::Accounts && !searching {
-        list = list.push(accounts_page(app));
+        let (_, seen) = app.coming(app.coming.part, 0);
+        list = list.push(motion::rise(c, seen, accounts_page(app)));
     } else {
         let mut section = None;
         let mut shown = 0;
@@ -91,13 +92,15 @@ pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
             if !keep {
                 continue;
             }
+            // One after another; the colors come in together
+            let (_, seen) = app.coming(app.coming.part, shown);
             shown += 1;
             let heading = if searching { row.tab.title() } else { row.section };
             if section != Some(heading) {
-                list = list.push(section_header(c, heading));
+                list = list.push(motion::rise(c, seen, section_header(c, heading)));
                 section = Some(heading);
             }
-            list = list.push(card_row(c, row));
+            list = list.push(motion::rise(c, seen, card_row(c, row)));
         }
         if shown == 0 {
             list = list.push(text("No setting matches your search.").size(14).color(c.muted));
@@ -120,13 +123,20 @@ pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
 }
 
 fn sidebar(app: &App, active: Tab) -> Element<'_, Message> {
-    let c = app.colors();
+    let (c, _) = app.coming(app.coming.page, 0);
     let label = format!("Back to {}", app.before.label());
     let mut list = column![back(c, label, app.before)].spacing(3).width(225).height(Fill);
+    // The child of the column that is the chosen tab: the way back is the first
+    let (mut at, mut count) = (None, 1);
     for (label, tabs) in GROUPS {
         list = list.push(section_header(c, label));
+        count += 1;
         for &tab in tabs {
             let on = tab == active;
+            if on {
+                at = Some(count);
+            }
+            count += 1;
             list = list.push(
                 button(
                     row![
@@ -142,17 +152,18 @@ fn sidebar(app: &App, active: Tab) -> Element<'_, Message> {
                 .style(move |_, status| {
                     let mut style = button_style(c, Kind::Ghost, status);
                     if on {
-                        style.background = Some(c.elevated.into());
+                        style.background = None;
                     }
                     style
                 }),
             );
         }
     }
-    list.push(space::vertical())
+    let list = list
+        .push(space::vertical())
         .push(text(about_computer()).size(12).color(c.muted).line_height(1.75))
-        .push(space().height(24))
-        .into()
+        .push(space().height(24));
+    motion::mark(c, at, c.elevated, Border::default().rounded(8), list)
 }
 
 /// The lines at the sidebar's foot: this launcher and this computer
@@ -189,7 +200,7 @@ fn card_row(c: Colors, item: Row<'_>) -> Element<'_, Message> {
         row![
             icon(item.icon, 20.0, c.text),
             column![
-                text(item.title).size(15).font(MEDIUM),
+                text(item.title).size(15).font(MEDIUM).color(c.text),
                 text(item.description).size(12).color(c.muted),
             ]
             .spacing(2)
@@ -214,7 +225,7 @@ fn resettable<'a>(
     let mut back = app.settings.clone();
     reset(&mut back, Settings::default());
     let message = (back != app.settings).then(|| Message::Change(Box::new(back)));
-    row![control, icon_button(app.colors(), Icon::Reset, message)]
+    row![control, icon_button(app.part(), Icon::Reset, message)]
         .spacing(8)
         .align_y(Center)
         .into()
@@ -244,7 +255,7 @@ fn rows(app: &App) -> Vec<Row<'_>> {
 }
 
 fn launcher(app: &App) -> Vec<Row<'_>> {
-    let (c, s) = (app.colors(), &app.settings);
+    let (c, s) = (app.part(), &app.settings);
     let row = |section, icon, title: &str, description: String, control| Row {
         tab: Tab::Launcher,
         section,
@@ -355,7 +366,7 @@ fn launcher(app: &App) -> Vec<Row<'_>> {
 }
 
 fn java(app: &App) -> Vec<Row<'_>> {
-    let c = app.colors();
+    let c = app.part();
     let mut rows = vec![Row {
         tab: Tab::Java,
         section: "Add runtime",
@@ -417,7 +428,7 @@ fn java(app: &App) -> Vec<Row<'_>> {
 }
 
 fn storage(app: &App) -> Vec<Row<'_>> {
-    let c = app.colors();
+    let c = app.part();
     let row = |section, icon, title: &str, description: String, control| Row {
         tab: Tab::Storage,
         section,
@@ -473,7 +484,7 @@ fn storage(app: &App) -> Vec<Row<'_>> {
 }
 
 fn appearance(app: &App) -> Vec<Row<'_>> {
-    let (c, s) = (app.colors(), &app.settings);
+    let (c, s) = (app.part(), &app.settings);
     let mode = |label, mode| {
         let kind = if s.mode == mode {
             Kind::Primary
@@ -491,7 +502,7 @@ fn appearance(app: &App) -> Vec<Row<'_>> {
                 .padding(6)
                 .on_press(change(s, |s, hex: &str| s.accent = hex.to_owned())(hex))
                 .style(move |_, _| button::Style {
-                    background: Some(color.into()),
+                    background: Some(fade(color, c.alpha).into()),
                     border: Border {
                         width: if on { 2.0 } else { 0.0 },
                         ..border(c.text, 12.0)
@@ -538,11 +549,23 @@ fn appearance(app: &App) -> Vec<Row<'_>> {
                 |s, d| s.accent = d.accent,
             ),
         },
+        Row {
+            tab: Tab::Appearance,
+            section: "Theme",
+            icon: Icon::Layout,
+            title: "Animations".to_owned(),
+            description: "Pages glide in, and buttons and switches move.".to_owned(),
+            control: resettable(
+                app,
+                toggle(c, s.animations, change(s, |s, on| s.animations = on)),
+                |s, d| s.animations = d.animations,
+            ),
+        },
     ]
 }
 
 fn minecraft(app: &App) -> Vec<Row<'_>> {
-    let (c, s) = (app.colors(), &app.settings);
+    let (c, s) = (app.part(), &app.settings);
     let row = |section, icon, title: &str, description: &str, control| Row {
         tab: Tab::Minecraft,
         section,
@@ -666,7 +689,7 @@ fn accounts(app: &App) -> Vec<Row<'_>> {
         title: "Accounts".to_owned(),
         description: "Add a Microsoft account, or choose which one plays.".to_owned(),
         control: action(
-            app.colors(),
+            app.part(),
             "Open",
             Kind::Secondary,
             Some(Message::Open(Page::Settings(Tab::Accounts))),
@@ -676,10 +699,10 @@ fn accounts(app: &App) -> Vec<Row<'_>> {
 
 /// The active account with its skin, and the list of all of them
 fn accounts_page(app: &App) -> Element<'_, Message> {
-    let c = app.colors();
+    let c = app.part();
     let active = app.active_account();
     let body: Element<'_, Message> = match &app.body {
-        Some(body) => mouse_area(image(body.clone()).width(160).height(260))
+        Some(body) => mouse_area(image(body.clone()).opacity(c.alpha).width(160).height(260))
             .on_press(Message::SkinGrabbed)
             .on_move(Message::SkinMoved)
             .on_release(Message::SkinDropped)
@@ -783,9 +806,9 @@ fn account_row<'a>(
     account: &'a vision_auth::MinecraftAccount,
     active: bool,
 ) -> Element<'a, Message> {
-    let c = app.colors();
+    let c = app.part();
     let face: Element<'_, Message> = match app.skins.get(&account.id) {
-        Some(skin) => image(skin.face.clone()).width(32).height(32).border_radius(6).into(),
+        Some(skin) => image(skin.face.clone()).opacity(c.alpha).width(32).height(32).border_radius(6).into(),
         None => container(icon(Icon::Users, 18.0, c.muted)).center(32).into(),
     };
     let mut name = row![text(&account.username).size(15).font(MEDIUM).color(c.text)]

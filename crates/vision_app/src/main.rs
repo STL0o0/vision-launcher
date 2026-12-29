@@ -4,6 +4,7 @@ mod activity;
 mod art;
 mod chrome;
 mod home;
+mod motion;
 mod pages;
 mod settings_view;
 mod skin;
@@ -12,9 +13,10 @@ mod ui;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use iced::widget::image;
-use iced::{Element, Point, Task, Theme, window};
+use iced::{Element, Point, Subscription, Task, Theme, window};
 use uuid::Uuid;
 use vision_auth::{LoginPageCopy, MicrosoftLoginSession, MinecraftAccount};
 use vision_common::paths;
@@ -27,6 +29,7 @@ use vision_events::{EventReceiver, LaunchStage};
 use vision_java::JavaRuntime;
 
 use activity::{Activity, Step};
+use motion::Cue;
 use skin::Skin;
 use ui::Colors;
 
@@ -111,6 +114,8 @@ pub enum SignIn {
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// While something comes in
+    Frame(Instant),
     Open(Page),
     Search(String),
     Change(Box<Settings>),
@@ -171,7 +176,24 @@ pub enum News {
 /// The body starts turned a little, so that it looks solid
 const START_YAW: f32 = 0.45;
 
+/// The picture behind everything: whether it is Home's, and the chosen world
+pub type Scene = (bool, Option<String>);
+
+/// What is coming in at the moment
+#[derive(Default)]
+pub struct Coming {
+    pub scene: Cue,
+    /// The scene before, still behind the new one
+    pub old: Scene,
+    pub page: Cue,
+    /// What a tab of the settings shows
+    pub part: Cue,
+    pub bell: Cue,
+}
+
 pub struct App {
+    now: Instant,
+    coming: Coming,
     launcher: Arc<Launcher>,
     settings: Settings,
     data_dir: String,
@@ -219,6 +241,8 @@ pub struct App {
 impl App {
     fn new(launcher: Arc<Launcher>, settings: Settings) -> Self {
         Self {
+            now: Instant::now(),
+            coming: Coming::default(),
             launcher,
             settings,
             data_dir: paths::data_dir()
@@ -257,6 +281,21 @@ impl App {
 
     pub fn colors(&self) -> Colors {
         Colors::of(&self.settings)
+    }
+
+    /// The colors for the `order`th thing of a page that may be coming in, and how far it is
+    pub fn coming(&self, cue: Cue, order: usize) -> (Colors, f32) {
+        let seen = cue.seen(self.now, order);
+        (self.colors().seen(seen), seen)
+    }
+
+    /// The colors of what a tab of the settings shows
+    pub fn part(&self) -> Colors {
+        self.coming(self.coming.part, 0).0
+    }
+
+    pub fn scene(&self) -> Scene {
+        (self.page == Page::Home, self.picked().map(|world| world.folder.clone()))
     }
 
     pub fn active_account(&self) -> Option<&MinecraftAccount> {
@@ -350,7 +389,47 @@ impl App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
+        if let Message::Frame(now) = message {
+            self.now = now;
+            let Coming { scene, page, part, bell, .. } = &mut self.coming;
+            for cue in [scene, page, part, bell] {
+                cue.tick(now);
+            }
+            return Task::none();
+        }
+        let (scene, page, bell) = (self.scene(), self.page, self.bell_open);
+        let task = self.handle(message);
+        if self.settings.animations {
+            if self.scene() != scene {
+                self.coming.old = scene;
+                self.coming.scene = Cue::Armed;
+            }
+            if self.page != page {
+                self.coming.part = Cue::Armed;
+                if !matches!((self.page, page), (Page::Settings(_), Page::Settings(_))) {
+                    self.coming.page = Cue::Armed;
+                }
+            }
+            if self.bell_open && !bell {
+                self.coming.bell = Cue::Armed;
+            }
+        }
+        task
+    }
+
+    /// Frames are only asked for while something comes in
+    fn subscription(&self) -> Subscription<Message> {
+        let Coming { scene, page, part, bell, .. } = &self.coming;
+        let resized = window::resize_events().map(|_| Message::Resized);
+        if [scene, page, part, bell].into_iter().all(|cue| *cue == Cue::Rest) {
+            return resized;
+        }
+        Subscription::batch([resized, window::frames().map(Message::Frame)])
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Frame(_) => {}
             Message::Open(page) => {
                 if !matches!(self.page, Page::Settings(_)) {
                     self.before = self.page;
@@ -767,6 +846,17 @@ const FONTS: [&[u8]; 3] = [
     include_bytes!("../assets/fonts/Poppins/Poppins-SemiBold.ttf"),
 ];
 
+/// Windows 11 rounds the corners of a window without a frame only when asked
+fn smooth_corners() -> window::settings::PlatformSpecific {
+    #[cfg(windows)]
+    return window::settings::PlatformSpecific {
+        corner_preference: window::settings::platform::CornerPreference::Round,
+        ..Default::default()
+    };
+    #[cfg(not(windows))]
+    Default::default()
+}
+
 fn app_icon() -> Option<window::Icon> {
     let picture = ::image::load_from_memory(include_bytes!("../assets/icon.png")).ok()?;
     let (width, height) = (picture.width(), picture.height());
@@ -806,7 +896,10 @@ fn main() -> iced::Result {
     let receiver: Mutex<Option<EventReceiver>> = Mutex::new(Some(receiver));
 
     let boot = move || {
-        let app = App::new(launcher.clone(), settings.clone());
+        let mut app = App::new(launcher.clone(), settings.clone());
+        if app.settings.animations {
+            app.coming.page = Cue::Armed;
+        }
         let receiver = receiver.lock().ok().and_then(|mut slot| slot.take());
         let events = receiver.map_or_else(Task::none, |receiver| {
             Task::run(activity::watch(receiver), Message::Activity)
@@ -822,7 +915,7 @@ fn main() -> iced::Result {
     let mut app = iced::application(boot, App::update, App::view)
         .title("Vision")
         .theme(App::theme)
-        .subscription(|_| window::resize_events().map(|_| Message::Resized))
+        .subscription(App::subscription)
         .default_font(ui::REGULAR)
         .window(window::Settings {
             size: iced::Size::new(1200.0, 800.0),
@@ -830,6 +923,7 @@ fn main() -> iced::Result {
             maximized,
             decorations: false,
             icon: app_icon(),
+            platform_specific: smooth_corners(),
             ..window::Settings::default()
         });
     for font in FONTS {
