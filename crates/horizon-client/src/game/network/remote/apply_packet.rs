@@ -1391,6 +1391,7 @@ impl Game<'_> {
                 let me = self.remote.as_ref().map(|r| r.entity_id);
                 let own = me == Some(p.id);
                 self.pvp_hurt(p.id, own, p.direct.map(|d| Some(d) == me));
+                self.vision_hurt_by(&p);
                 if own {
                     // For `events`: this client has no combat tracker of its own here.
                     let cause = self.remote.as_ref().and_then(|r| {

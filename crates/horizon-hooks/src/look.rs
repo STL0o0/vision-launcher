@@ -89,6 +89,56 @@ pub struct Frame {
     /// The enchantment glint's texel (RGB bytes then 0xFF, `unpack4x8unorm`'s order), 0 for
     /// vanilla's.
     pub glint: u32,
+    /// How what was just hurt is tinted, in place of `hurt_texel`.
+    pub tint: Option<Tint>,
+}
+
+/// The colours of what was just hurt, by the kind of damage, and how they come and go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tint {
+    /// RGBA bytes (`unpack4x8unorm`'s order), the alpha how strong it is: any damage's, then
+    /// those of the kinds from 1.
+    pub colours: [u32; 7],
+    /// entity.wgsl's `tint_over` mode, 0 for vanilla's mix.
+    pub blend: u32,
+    /// For how many ticks it comes and goes; 0 for at once.
+    pub fade_in: f32,
+    pub fade_out: f32,
+    /// Whether the dying fade too.
+    pub fade_dead: bool,
+    /// Whether it changes with the ticks rather than with the frames.
+    pub every_tick: bool,
+}
+
+impl Tint {
+    /// `LivingEntity.hurtDuration`.
+    const TICKS: f32 = 10.0;
+
+    /// How strong the tint is (0 to 1) `partial` into a tick, for an entity with `hurt` ticks to go
+    /// that has been dying for `death`.
+    pub fn strength(&self, hurt: i32, death: i32, partial: f32) -> f32 {
+        let partial = if self.every_tick { 0.0 } else { partial };
+        let left = hurt as f32 - partial;
+        let mut strength = 1.0;
+        if self.fade_in > 0.0 && left > 0.0 {
+            strength = ((Self::TICKS - left) / self.fade_in).clamp(0.0, 1.0);
+        }
+        if self.fade_out <= 0.0 {
+            return strength;
+        }
+        if death > 0 {
+            if !self.fade_dead {
+                return strength;
+            }
+            let dying = if self.every_tick {
+                death as f32
+            } else {
+                (death - 1) as f32 + partial
+            };
+            return strength * (1.0 - dying / self.fade_out).clamp(0.0, 1.0);
+        }
+        strength * (left / self.fade_out.min(Self::TICKS - self.fade_in)).clamp(0.0, 1.0)
+    }
 }
 
 /// The chat's extras. Each is off in vanilla.
@@ -151,6 +201,9 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     if next.frame.glint != before.frame.glint {
         cur.frame.glint = next.frame.glint;
     }
+    if next.frame.tint != before.frame.tint {
+        cur.frame.tint = next.frame.tint;
+    }
     if next.shield_size != before.shield_size {
         cur.shield_size = next.shield_size;
     }
@@ -212,6 +265,30 @@ pub mod engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tint_comes_and_goes_within_its_ten_ticks() {
+        let mut tint = Tint {
+            colours: [0; 7],
+            blend: 0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            fade_dead: false,
+            every_tick: false,
+        };
+        assert_eq!(tint.strength(1, 0, 0.9), 1.0);
+        tint.fade_out = 10.0;
+        assert_eq!(tint.strength(10, 0, 0.0), 1.0);
+        assert!((tint.strength(5, 0, 0.5) - 0.45).abs() < 1e-6);
+        assert_eq!(tint.strength(0, 3, 0.0), 1.0, "the dying keep theirs");
+        tint.fade_in = 4.0;
+        assert!((tint.strength(8, 0, 0.0) - 0.5).abs() < 1e-6);
+        assert!((tint.strength(3, 0, 0.0) - 0.5).abs() < 1e-6);
+        tint.fade_dead = true;
+        assert_eq!(tint.strength(0, 11, 0.0), 0.0);
+        tint.every_tick = true;
+        assert_eq!(tint.strength(3, 0, 0.7), 0.5);
+    }
 
     #[test]
     fn each_seat_sees_its_own_look_and_vanillas_until_set() {

@@ -1228,6 +1228,9 @@ pub const WOLF_ARMOR_DURABILITY: i32 = 64;
 #[derive(Clone, Debug, Default)]
 pub struct Extra {
     pub client_side: bool, // `Level.isClientSide`: a client copy, which `Entity.hurt` leaves alone.
+    /// What last hurt it (`vision_mods::damage_tint::Kind`) and the client's tick of the hit, for
+    /// the colour of the hurt flash.
+    pub hurt_by: (u8, i32),
     /// Saved fish/axolotl bucket flag; tadpoles save a constant true value.
     pub from_bucket: bool,
     /// Tags a mod gave the mob before it joined a level (`finalize_spawn`'s

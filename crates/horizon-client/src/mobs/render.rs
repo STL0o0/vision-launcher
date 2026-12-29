@@ -1842,7 +1842,19 @@ fn body_overlay(m: &Mob, alpha: f32) -> u32 {
     } else {
         0.0
     };
-    crate::overlay::living(white, red_overlay(m))
+    match hurt_overlay(m, alpha) {
+        0 if !red_overlay(m) => crate::overlay::living(white, false),
+        hurt => hurt,
+    }
+}
+/// The overlay of what the hurt red reaches: 0 when the mob isn't hurt, else the red or the tint
+/// in its place.
+pub fn hurt_overlay(m: &Mob, alpha: f32) -> u32 {
+    if red_overlay(m) {
+        crate::overlay::hurt(m.extra.hurt_by.0, m.hurt_time, m.death_time, alpha)
+    } else {
+        0
+    }
 }
 /// LivingEntityRenderState.hasRedOverlay: hurt or dying (not a creaking
 /// tearing down).
@@ -1942,8 +1954,10 @@ fn draw_normals(
     let normals = normals.part(p);
     // `skips` is a name lookup: ask once per part, not once per polygon. A part
     // hidden this way still draws its children, so only the polygons are gated.
-    let core =
-        scroll == 0.0 && matches!(overlay, 0 | 1 | 5 | 16..=31) && uv[0] < uv[2] && uv[1] < uv[3];
+    let core = scroll == 0.0
+        && crate::overlay::is_plain(overlay)
+        && uv[0] < uv[2]
+        && uv[1] < uv[3];
     if !poses.skips(part) {
         for poly in &part.polygons {
             let normal = poly.vertex_normal(normals);
@@ -3244,7 +3258,7 @@ fn render_visible_with_packs(
 ) {
     // The armour is a layer: none for a spectator.
     let extra = if layers_shown(m) { extra } else { &[] };
-    let overlay = u32::from(red_overlay(m));
+    let overlay = hurt_overlay(m, alpha);
     let s = anim::state(m, alpha);
     let (model_key, texture) = body(m);
     let cem = &*packs.cem;

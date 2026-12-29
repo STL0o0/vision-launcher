@@ -1291,6 +1291,9 @@ impl Game<'_> {
         self.forget_remote_columns_body(gone, keep_terrain)
     }
     fn remote_animate(&mut self, id: i32, action: u8) {
+        if action == 1 {
+            self.vision_crit(id);
+        }
         self.remote_animate_body(id, action)
     }
     fn remote_server_data(&mut self, icon: Option<&[u8]>) {

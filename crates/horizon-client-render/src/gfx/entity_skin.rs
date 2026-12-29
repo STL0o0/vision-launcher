@@ -613,7 +613,7 @@ fn expand_jobs(
             && job.scroll == 0.0
             // The overlay is the layer's low 16 bits: the HDR tier and `OIT_ENTITY` ride above it,
             // added after the CPU walk tags the vertex.
-            && matches!(job.overlay & 0xffff, 0 | 1 | 5 | 16..=31)
+            && crate::overlay::is_plain(job.overlay & 0xffff)
             && r[0] < r[2]
             && r[1] < r[3];
         for k in 0..job.count {

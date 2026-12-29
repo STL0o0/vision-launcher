@@ -44,6 +44,9 @@ struct Globals {
     // The world warp (gfx/world_warp.rs `WorldWarp::uniform`): [0].x 1 with one, [1] its
     // parameters.
     world_warp: array<vec4<f32>, 2>,
+    // The tints of what was hurt (overlay.rs `TINT`), RGBA bytes by kind of damage; [1].w how
+    // they mix (`tint_over`).
+    tints: array<vec4<u32>, 2>,
 }
 @group(0) @binding(0) var<uniform> globals: Globals;
 // The world warp (gfx/world_warp.rs, `Globals.world_warp`): the bend a mod gives every
@@ -109,9 +112,40 @@ fn overlay_texel(overlay: u32) -> vec4<f32> {
         let hit = globals.colored_count.y;
         return select(HURT_OVERLAY, unpack4x8unorm(hit), hit != 0u);
     }
+    if overlay >= TINT && overlay < TINT_END {
+        let kind = (overlay - TINT) / (TINT_STEPS + 1u);
+        let tint = unpack4x8unorm(globals.tints[kind / 4u][kind % 4u]);
+        let strength = f32((overlay - TINT) % (TINT_STEPS + 1u)) / f32(TINT_STEPS);
+        return vec4(tint.rgb, 1.0 - tint.a * strength);
+    }
     if overlay == 5u { return vec4(1.0, 1.0, 1.0, WHITE_OVERLAY_ALPHA[15]); }
     if overlay >= 16u && overlay < 32u { return vec4(1.0, 1.0, 1.0, WHITE_OVERLAY_ALPHA[overlay - 16u]); }
     return vec4(1.0);
+}
+// DamageTint's blend modes (Polyfrost, LGPL-3.0): the colour that goes over `c` where the tint
+// is `t`, mixed in by how strong the tint is. Any other overlay is its own colour.
+fn tint_over(c: vec3<f32>, t: vec3<f32>, overlay: u32) -> vec3<f32> {
+    if overlay < TINT || overlay >= TINT_END { return t; }
+    let one = vec3(1.0);
+    var b = t;
+    switch globals.tints[1].w {
+        case 1u: { b = c + t; }
+        case 2u: { b = c * t; }
+        case 3u: { b = one - (one - c) * (one - t); }
+        case 4u: { b = c - t; }
+        case 5u: { b = one - c; }
+        case 6u: { b = min(c, t); }
+        case 7u: { b = max(c, t); }
+        case 8u: { b = mix(2.0 * c * t, one - 2.0 * (one - c) * (one - t), step(vec3(0.5), c)); }
+        case 9u: { b = abs(c - t); }
+        case 10u: { b = c + t - 2.0 * c * t; }
+        case 11u: { b = c / max(one - t, vec3(0.0001)); }
+        case 12u: { b = one - (one - c) / max(t, vec3(0.0001)); }
+        case 13u: { b = mix(2.0 * c * t, one - 2.0 * (one - c) * (one - t), step(vec3(0.5), t)); }
+        case 14u: { b = (one - 2.0 * t) * c * c + 2.0 * t * c; }
+        default: { return t; }
+    }
+    return clamp(b, vec3(0.0), one);
 }
 // Horizon Extras' dynamic lights (dynamic_light.rs): the block light, in the vertex's units
 // (16 per level), a vertex at camera-relative `pos` gets from the frame's light sources, one
@@ -423,7 +457,7 @@ fn entity_color(in: Out, front: bool) -> vec4<f32> {
     // entity.fsh calculateFinalColor: the overlay (hurt red, TNT white) over the
     // lit texture, then the lightmap, then the glint and fog.
     let overlay_color = overlay_texel(overlay);
-    color = vec4(mix(overlay_color.rgb, color.rgb, overlay_color.a), color.a);
+    color = vec4(mix(tint_over(color.rgb, overlay_color.rgb, overlay), color.rgb, overlay_color.a), color.a);
     color *= vec4(in.light_fog_y.xyz, in.light_alpha);
     if overlay == 7u || overlay == 8u || overlay == 33u {
         // 33: a translucent item with the glint.

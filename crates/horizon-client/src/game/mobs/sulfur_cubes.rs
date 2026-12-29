@@ -87,6 +87,11 @@ impl Game<'_> {
             alpha,
             mob.hurt_time > 0 || mob.death_time > 0,
         );
+        let overlay = if overlay == 1 {
+            horizon_client::mobs::render::hurt_overlay(mob, alpha)
+        } else {
+            overlay
+        };
         if overlay != 0 {
             for vertex in &mut out[start..] {
                 vertex.layer = overlay;

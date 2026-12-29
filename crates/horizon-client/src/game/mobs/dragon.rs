@@ -551,6 +551,8 @@ pub(in crate::game) struct Dragon {
     yaw_accel: f32,
     pub health: f32,
     pub hurt_time: i32,
+    /// `mobs::Extra::hurt_by`.
+    pub hurt_by: (u8, i32),
     /// `LivingEntity.damageCooldownTime` and `lastHurt`: within the window
     /// only damage above the last hit lands, and only the excess.
     invulnerable: i32,
@@ -847,6 +849,7 @@ impl Dragon {
             yaw_accel: 0.0,
             health: MAX_HEALTH,
             hurt_time: 0,
+            hurt_by: (0, 0),
             invulnerable: 0,
             last_hurt: 0.0,
             hurt_by_player: None,
@@ -4620,7 +4623,11 @@ impl Game<'_> {
         let (color, overlay) = if mask.is_some() {
             (dissolve_color(death), horizon_client::gfx::DISSOLVE_OVERLAY)
         } else {
-            (0xFFFF_FFFF, u32::from(d.hurt_time > 0))
+            let overlay = match d.hurt_time {
+                1.. => horizon_client::overlay::hurt(d.hurt_by.0, d.hurt_time, 0, alpha as f32),
+                _ => 0,
+            };
+            (0xFFFF_FFFF, overlay)
         };
         let first = out.len();
         horizon_client::mobs::render::draw(model, base, &poses, skin, color, light, overlay, out);
@@ -5873,7 +5880,7 @@ impl Game<'_> {
         });
     }
     /// The remote dragon, if `id` is it or one of its parts.
-    fn remote_dragon_mut(&mut self, id: i32) -> Option<&mut Dragon> {
+    pub(in crate::game) fn remote_dragon_mut(&mut self, id: i32) -> Option<&mut Dragon> {
         let uid = u32::try_from(id).ok()?;
         let owner = self
             .dragon

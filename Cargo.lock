@@ -7792,6 +7792,7 @@ dependencies = [
  "base64 0.22.1",
  "flate2",
  "horizon-client-render",
+ "horizon-hooks",
  "png",
  "serde_json",
  "vision-config",

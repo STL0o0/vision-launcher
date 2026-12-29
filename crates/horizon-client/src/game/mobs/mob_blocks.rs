@@ -480,7 +480,7 @@ impl Game<'_> {
             3
         };
         // The hurt tint reaches these blocks as it does the body.
-        let overlay = horizon_client::overlay::living(0.0, mob.hurt_time > 0 || mob.death_time > 0);
+        let overlay = horizon_client::mobs::render::hurt_overlay(mob, alpha);
         for &t in &transforms[..count] {
             let start = out.len();
             self.block_layer_vertices(state, 0, t, light, out);

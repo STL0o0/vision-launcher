@@ -7,6 +7,12 @@
 
 /// The overlay code of white flashes: `WHITE + u`, u in 1..=15.
 pub const WHITE: u32 = 16;
+/// The overlay codes of a tint of its own (`horizon_hooks::look::Tint`): `TINT`, 64 times the
+/// colour's index and how strong it is, 1 to [`TINT_STEPS`].
+pub const TINT: u32 = 0x400;
+pub const TINT_STEPS: u32 = 63;
+/// The first code after them.
+pub const TINT_END: u32 = TINT + 8 * (TINT_STEPS + 1);
 /// The hurt red (rows 0 to 7) as RGBA bytes: 0xB2FF0000.
 pub const HURT_TEXEL: [u8; 4] = [255, 0, 0, 0xB2];
 
@@ -34,6 +40,38 @@ pub fn living(white_progress: f32, red: bool) -> u32 {
     }
 }
 
+/// The overlay code of what was hurt by the `kind` of damage: vanilla's red, or a tint in its
+/// place, with `hurt` ticks to go and `death` ticks dying, `partial` into a tick.
+pub fn hurt(kind: u8, hurt: i32, death: i32, partial: f32) -> u32 {
+    match horizon_hooks::look::engine::get().frame.tint {
+        Some(tint) => tint_code(kind, tint.strength(hurt, death, partial)),
+        None => 1,
+    }
+}
+
+fn tint_code(kind: u8, strength: f32) -> u32 {
+    match (strength * TINT_STEPS as f32).round() as u32 {
+        0 => 0,
+        step => TINT + u32::from(kind.min(6)) * (TINT_STEPS + 1) + step.min(TINT_STEPS),
+    }
+}
+
+/// The colour of a tint's `overlay` code, its alpha how much of it shows.
+pub fn tint_colour(overlay: u32) -> [f32; 4] {
+    let (kind, step) = ((overlay - TINT) / (TINT_STEPS + 1), overlay % (TINT_STEPS + 1));
+    let tint = horizon_hooks::look::engine::get().frame.tint;
+    let texel = tint
+        .and_then(|t| t.colours.get(kind as usize).copied())
+        .unwrap_or(0);
+    let [r, g, b, a] = texel.to_le_bytes().map(|v| f32::from(v) / 255.0);
+    [r, g, b, a * step as f32 / TINT_STEPS as f32]
+}
+
+/// Whether a model with this overlay code is drawn as vanilla's entity shaders draw it.
+pub fn is_plain(overlay: u32) -> bool {
+    matches!(overlay, 0 | 1 | 5 | 16..=31 | TINT..TINT_END)
+}
+
 /// CreeperRenderer.getWhiteOverlayProgress: flashing every other tenth of
 /// the swelling, at least half white.
 pub fn creeper_progress(swelling: f32) -> f32 {
@@ -53,7 +91,10 @@ pub fn wgsl_constants() -> String {
     format!(
         "// OverlayTexture (overlay.rs): the hurt texel and the white row's alpha by column.\n\
          const HURT_OVERLAY = vec4({r}, {g}, {b}, {a});\n\
-         const WHITE_OVERLAY_ALPHA = array<f32, 16>({});\n",
+         const WHITE_OVERLAY_ALPHA = array<f32, 16>({});\n\
+         const TINT = {TINT}u;\n\
+         const TINT_STEPS = {TINT_STEPS}u;\n\
+         const TINT_END = {TINT_END}u;\n",
         white.join(", ")
     )
 }
@@ -73,6 +114,15 @@ mod tests {
             u32::from_be_bytes([HURT_TEXEL[3], HURT_TEXEL[0], HURT_TEXEL[1], HURT_TEXEL[2]]),
             0xB2FF_0000
         );
+    }
+
+    #[test]
+    fn a_tints_codes_are_apart_from_all_others() {
+        assert_eq!(tint_code(0, 0.0), 0);
+        assert_eq!(tint_code(0, 1.0), TINT + TINT_STEPS);
+        assert_eq!(tint_code(3, 0.5), TINT + 3 * 64 + 32);
+        assert!(tint_code(200, 1.0) < TINT_END);
+        assert!(is_plain(tint_code(6, 1.0)) && !is_plain(TINT_END));
     }
 
     #[test]

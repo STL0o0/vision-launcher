@@ -155,7 +155,7 @@ fn skin(
     // The overlay is the layer's low 16 bits: the HDR tier and `OIT_ENTITY` ride above it.
     let base = overlay & 0xffffu;
     let ordinary = base == 0u || base == 1u || base == 5u
-        || (base >= 16u && base <= 31u);
+        || (base >= 16u && base <= 31u) || (base >= 1024u && base < 1536u);
     let core = (mode == 0u || mode == 3u) && scroll == 0.0
         && ordinary && rect.x < rect.z && rect.y < rect.w;
     keep = jobs[j + 15u];

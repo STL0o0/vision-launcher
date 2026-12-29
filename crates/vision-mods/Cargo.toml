@@ -9,6 +9,7 @@ description = "Vision's built-in mods: their settings and what they work out (do
 
 [dependencies]
 horizon-client-render = { path = "../horizon-client-render" }
+horizon-hooks = { path = "../horizon-hooks" }
 vision-config = { path = "../vision-config" }
 base64 = "0.22"
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }

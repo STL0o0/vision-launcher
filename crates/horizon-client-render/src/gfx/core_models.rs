@@ -49,7 +49,7 @@ const ENTITY: Glue = Glue {
             UV0 = (hz_uv - hz_rect.xy) / hz_rect.zw;
             UV2 = ivec2(hz_light.y, hz_light.x);
             uint overlay = hz_layer & 65535u;
-            UV1 = overlay == 1u ? ivec2(0, 3) : ivec2(overlay == 5u ? 15 :
+            UV1 = overlay == 1u || (overlay >= 1024u && overlay < 1536u) ? ivec2(0, 3) : ivec2(overlay == 5u ? 15 :
                   (overlay >= 16u && overlay < 32u ? int(overlay) - 16 : 0), 10);",
     finish: "",
     vertex_id: "int(gl_VertexIndex)",

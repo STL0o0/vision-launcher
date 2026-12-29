@@ -219,6 +219,7 @@ pub fn entity_color(overlay: u32) -> [f32; 4] {
         1 | 8 => [r, g, b, 1.0 - a],
         5 => white(15),
         16..32 => white(overlay - crate::overlay::WHITE),
+        crate::overlay::TINT..crate::overlay::TINT_END => crate::overlay::tint_colour(overlay),
         _ => [0.0; 4],
     }
 }

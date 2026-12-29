@@ -1173,6 +1173,8 @@ struct Globals {
     /// The world warp (`world_warp::WorldWarp::uniform`): `[0].x` 1 with one, `[1]` its
     /// parameters; zero draws the world flat.
     world_warp: world_warp::WarpUniform,
+    /// How what was hurt is tinted (`horizon_hooks::look::Tint`): seven colours, then the blend.
+    tints: [[u32; 4]; 2],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -8985,6 +8987,10 @@ impl Renderer {
             view_origin: [0.0, 0.0, 0.0, merged_spread],
             world_view: [0.0; 4],
             world_warp: WorldWarp::uniform(frame.world_warp),
+            tints: frame.look.tint.map_or([[0; 4]; 2], |t| {
+                let [a, b, c, d, e, f, g] = t.colours;
+                [[a, b, c, d], [e, f, g, t.blend]]
+            }),
         };
         self.uploads
             .buffer(&mut encoder, &self.globals, 0, bytemuck::bytes_of(&globals));

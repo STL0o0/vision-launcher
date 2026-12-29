@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod crosshair;
+pub mod damage_tint;
 pub mod hitboxes;
 mod mix;
 pub mod nametags;
@@ -20,7 +21,15 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &hitboxes::HITBOXES,
         &nametags::NAMETAGS,
         &team_colors::TEAM_COLORS,
+        &damage_tint::DAMAGE_TINT,
     ]
+}
+
+/// A frame begins: what the mods change of how the game draws, for the engine to read.
+pub fn frame() {
+    horizon_hooks::look::update(|look| {
+        damage_tint::dress(look);
+    });
 }
 
 /// A key went down in the game: whether a mod took it for its own.

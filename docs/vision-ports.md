@@ -47,7 +47,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 11 | PolyHitbox | GPL | Hitboxes | done |
 | 12 | PolyNametag | GPL | Name Tags | done |
 | 13 | TeamColors | GPL | Team Colors | done |
-| 14 | DamageTint | LGPL | Damage Tint | todo |
+| 14 | DamageTint | LGPL | Damage Tint | done |
 | 15 | GlintColorizer | GPL | Glint | todo |
 | 16 | ColorSaturation | GPL | Colour | todo |
 | 17 | PolyBlur | GPL | Motion Blur | todo |

@@ -335,6 +335,7 @@ fn build_scene(req: &BenchRequest<'_>) -> BenchScene {
         view_origin: [0.0, 0.0, 0.0, MERGED_SPREAD],
         world_view: [0.0; 4],
         world_warp: crate::gfx::WorldWarp::uniform(None),
+        tints: [[0; 4]; 2],
     };
     let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Mesh autotune globals"),
