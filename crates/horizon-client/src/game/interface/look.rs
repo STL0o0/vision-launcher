@@ -90,7 +90,14 @@ impl Game<'_> {
     }
     /// The rain and thunder levels the look shows; `None` for the world's.
     pub(super) fn look_weather(&self) -> Option<(f32, f32)> {
-        self.look().weather
+        let look = self.look();
+        look.sky.map(|sky| (sky.rain, sky.thunder)).or(look.weather)
+    }
+    /// Vision's weather, which falls in every biome, where this player sees one.
+    pub(in crate::game) fn look_sky(&self) -> Option<horizon_hooks::look::SkyWeather> {
+        self.look()
+            .sky
+            .filter(|_| self.own_view() && self.can_have_weather())
     }
 }
 

@@ -14,6 +14,7 @@ pub mod motion_blur;
 pub mod nametags;
 pub mod team_colors;
 pub mod time_changer;
+pub mod weather_changer;
 
 pub use mix::Mix;
 
@@ -31,6 +32,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &color_saturation::COLOR_SATURATION,
         &motion_blur::MOTION_BLUR,
         &time_changer::TIME_CHANGER,
+        &weather_changer::WEATHER_CHANGER,
     ]
 }
 
@@ -42,6 +44,7 @@ pub fn frame() {
         color_saturation::dress(look);
         motion_blur::dress(look);
         time_changer::dress(look);
+        weather_changer::dress(look);
     });
 }
 

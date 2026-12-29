@@ -649,6 +649,7 @@ impl Game<'_> {
             .view_frustum
             .as_ref()
             .filter(|_| self.pack_ids.is_none() && self.native_shaders.picked.is_empty());
+        let everywhere = self.look_sky().map(|sky| sky.snow);
         let mut rain = Vec::new();
         let mut snow_vertices = Vec::new();
         // Saturation keeps extreme camera coordinates from overflowing the loop.
@@ -666,7 +667,7 @@ impl Game<'_> {
                         continue;
                     }
                 }
-                let Some(snow) = self.precipitation(x, cy, z) else {
+                let Some(snow) = everywhere.or_else(|| self.precipitation(x, cy, z)) else {
                     continue;
                 };
                 let parameters = self.weather_parameters.get(x, z);

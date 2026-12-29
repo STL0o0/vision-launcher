@@ -869,6 +869,12 @@ impl Game<'_> {
                 animate_picks.as_mut(),
             );
             laps.lap("tp_animate");
+            let sky = self.look_sky().filter(|sky| sky.sounds);
+            let rain = match sky {
+                Some(sky) if sky.snow => 0.0,
+                Some(sky) => sky.rain,
+                None => rain,
+            };
             // The Horizon Weather option off means no rain visuals or sounds at all.
             if !weather_effects_canceled && rain > 0.0 && self.settings.horizon.weather {
                 // ClientLevel.tickWeatherEffects: rain splashes within the weather
@@ -885,7 +891,7 @@ impl Game<'_> {
                     let Some(top) = splash_height(world, properties, x, block[1], z) else {
                         continue;
                     };
-                    if !rains_at(world, biomes, x, top, z) {
+                    if sky.is_none() && !rains_at(world, biomes, x, top, z) {
                         continue;
                     }
                     let below = top - 1;

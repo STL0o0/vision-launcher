@@ -52,7 +52,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 16 | ColorSaturation | GPL | Color Saturation | done |
 | 17 | PolyBlur | GPL | Motion Blur | done |
 | 18 | PolyTime | GPL | Time Changer | done |
-| 19 | PolyWeather | GPL | Weather Changer | todo |
+| 19 | PolyWeather | GPL | Weather Changer | done |
 | 20 | PolyFullBright | GPL | Fullbright | todo |
 | 21 | PolyZoom (with PolyZoomOld) | GPL | Zoom | todo |
 | 22 | BehindYouV3, FOVTweaks | GPL | Look Behind, FOV | todo |

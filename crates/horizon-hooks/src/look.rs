@@ -45,6 +45,8 @@ pub struct Look {
     pub clock: Option<i64>,
     /// The moon's phase this player sees, 0 for full.
     pub moon: Option<u8>,
+    /// The weather of Vision's Weather Changer, before [`Look::weather`].
+    pub sky: Option<SkyWeather>,
     /// The enchantment glint's two strokes, in place of vanilla's one.
     pub glints: Option<Glints>,
     /// The frame's colours, `None` for as they are.
@@ -70,6 +72,7 @@ impl Default for Look {
             weather: None,
             clock: None,
             moon: None,
+            sky: None,
             glints: None,
             grade: None,
             blur: None,
@@ -105,6 +108,18 @@ pub struct Frame {
     pub glint: u32,
     /// How what was just hurt is tinted, in place of `hurt_texel`.
     pub tint: Option<Tint>,
+}
+
+/// A weather only this player sees, the same in every biome.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkyWeather {
+    /// The rain's (or the snow's) and the thunder's levels, 0 to 1.
+    pub rain: f32,
+    pub thunder: f32,
+    /// What falls is snow.
+    pub snow: bool,
+    /// The rain's sound and splashes are this weather's too, not the world's.
+    pub sounds: bool,
 }
 
 /// The colours of the world and the hand; 1 is as they are.
@@ -328,6 +343,9 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     }
     if next.moon != before.moon {
         cur.moon = next.moon;
+    }
+    if next.sky != before.sky {
+        cur.sky = next.sky;
     }
     if next.grade != before.grade {
         cur.grade = next.grade;
