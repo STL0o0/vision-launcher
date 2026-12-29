@@ -220,6 +220,7 @@ impl Game<'_> {
         };
         let mut bodies = Vec::with_capacity(self.mobs.len());
         let mut visits = Vec::with_capacity(self.mobs.len());
+        let faded = self.faded_mount().map(|(id, _)| id);
         for mob in self.mobs.iter() {
             let visit = self.mob_visit(mob, view);
             let posed = visit.as_ref().is_some_and(|v| {
@@ -230,6 +231,7 @@ impl Game<'_> {
                     && !v.pass.illusioner_mirrors
                     && !horizon_client::mobs::render::avatar(mob)
                     && mob.skin.is_none()
+                    && Some(mob.id) != faded
                     && !matches!(
                         mob.species(),
                         Species::Blaze

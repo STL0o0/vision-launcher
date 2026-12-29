@@ -244,7 +244,8 @@ impl Game<'_> {
         ) {
             horizon_threads::release_everywhere();
         }
-        self.audio.master = self.settings.master_volume;
+        self.audio.master = self.settings.master_volume
+            * vision_client::mods::tweaks::fps_limiter::volume(self.focused);
         self.audio
             .set_directional_audio(self.settings.directional_audio());
         if self.settings.sound_device != self.audio.device() {

@@ -352,29 +352,25 @@ impl HudBatch {
         baked: bool,
     ) {
         let [x, y, w, h] = dest;
-        self.pack_blit(
-            atlas,
-            texture,
-            dest,
-            [u, v, w, h],
-            dims,
-            u32::MAX,
-            |batch| {
-                if let Some(mut r) = atlas.sprites.get(texture).copied() {
-                    let [tw, th] = if baked {
-                        [r.w as f32, r.h as f32]
-                    } else {
-                        dims
-                    };
-                    let (du, dv) = ((r.u1 - r.u0) / tw, (r.v1 - r.v0) / th);
-                    r.u0 += u * du;
-                    r.v0 += v * dv;
-                    r.u1 = r.u0 + w * du;
-                    r.v1 = r.v0 + h * dv;
-                    batch.rect_uv(x, y, w, h, r, u32::MAX);
-                }
-            },
-        );
+        let ink = match crate::vision::panel(texture) {
+            Some(seen) => rgba(255, 255, 255, (seen * 255.0).round() as u8),
+            None => u32::MAX,
+        };
+        self.pack_blit(atlas, texture, dest, [u, v, w, h], dims, ink, |batch| {
+            if let Some(mut r) = atlas.sprites.get(texture).copied() {
+                let [tw, th] = if baked {
+                    [r.w as f32, r.h as f32]
+                } else {
+                    dims
+                };
+                let (du, dv) = ((r.u1 - r.u0) / tw, (r.v1 - r.v0) / th);
+                r.u0 += u * du;
+                r.v0 += v * dv;
+                r.u1 = r.u0 + w * du;
+                r.v1 = r.v0 + h * dv;
+                batch.rect_uv(x, y, w, h, r, ink);
+            }
+        });
     }
 }
 

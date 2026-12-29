@@ -153,6 +153,8 @@ pub fn source_volume(i: usize) -> f32 {
 pub struct Settings {
     /// The settings screens are open, which lay out with more room (`ROOMY_SCALE`): never saved.
     pub roomy_gui: bool,
+    /// The GUI scale while an inventory is open, in place of `gui_scale`: never saved.
+    pub menu_scale: Option<u32>,
     /// Degrees, 30..=110 (options.txt stores (fov - 70) / 40).
     pub fov: f32,
     /// Chunks, 2..=32.
@@ -282,6 +284,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             roomy_gui: false,
+            menu_scale: None,
             fov: 70.0,
             render_distance: 12,
             simulation_distance: 12,
@@ -593,6 +596,7 @@ impl Settings {
         }
         Self {
             roomy_gui: false,
+            menu_scale: None,
             fov: f.int("fov") as f32,
             render_distance: f.int("renderDistance"),
             simulation_distance: f.int("simulationDistance"),
@@ -1122,7 +1126,7 @@ impl Settings {
             requested: if self.roomy_gui {
                 self.gui_scale | horizon_client_input::window::ROOMY_SCALE
             } else {
-                self.gui_scale
+                self.menu_scale.unwrap_or(self.gui_scale)
             },
             unicode: self.force_unicode,
         }

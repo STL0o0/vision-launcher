@@ -198,6 +198,12 @@ impl ModelTintScope {
         );
         Self(MODEL_TINT.replace(a << 24 | b << 16 | g << 8 | r))
     }
+    /// Draws the entity's own model at `opacity` (0 to 1), over a tint it has.
+    pub fn fade(opacity: f32) -> Self {
+        let tint = MODEL_TINT.get();
+        let alpha = ((tint >> 24) as f32 * opacity).round() as u32;
+        Self(MODEL_TINT.replace(tint & 0x00FF_FFFF | alpha << 24))
+    }
 }
 impl Drop for ModelTintScope {
     fn drop(&mut self) {
@@ -1954,10 +1960,7 @@ fn draw_normals(
     let normals = normals.part(p);
     // `skips` is a name lookup: ask once per part, not once per polygon. A part
     // hidden this way still draws its children, so only the polygons are gated.
-    let core = scroll == 0.0
-        && crate::overlay::is_plain(overlay)
-        && uv[0] < uv[2]
-        && uv[1] < uv[3];
+    let core = scroll == 0.0 && crate::overlay::is_plain(overlay) && uv[0] < uv[2] && uv[1] < uv[3];
     if !poses.skips(part) {
         for poly in &part.polygons {
             let normal = poly.vertex_normal(normals);

@@ -1736,6 +1736,9 @@ impl Game<'_> {
     /// from a quarter block above the hook to the rod in its owner's hand,
     /// `width` pixels wide (`Window.getAppropriateLineWidth`).
     pub(super) fn fishing_line(&self, alpha: f64, size: [u32; 2]) -> Vec<Line> {
+        if !vision_client::mods::tweaks::render_tweaks::fishing_line() {
+            return Vec::new();
+        }
         let own = self
             .hook_position(alpha)
             .filter(|_| {

@@ -500,6 +500,29 @@ pub const ICON_FONT: &[u8] = include_bytes!("vision/icons.ttf");
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// Window pixels to a GUI pixel, which the font is rasterized for.
 static FONT_SCALE: AtomicU32 = AtomicU32::new(2);
+/// Whether Minecraft's text has a shadow.
+static SHADOWS: AtomicBool = AtomicBool::new(true);
+/// How much of the menus' own panels is seen, as the bits of a number from 0 to 1.
+static PANELS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+
+pub fn text_shadows(on: bool) {
+    SHADOWS.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn has_text_shadows() -> bool {
+    SHADOWS.load(Ordering::Relaxed)
+}
+
+/// The panels of inventories and chests are drawn at this opacity, 0 to 1.
+pub fn panels(opacity: f32) {
+    PANELS.store(opacity.to_bits(), Ordering::Relaxed);
+}
+
+/// The opacity of the panel `texture`, when it isn't all there.
+pub(crate) fn panel(texture: &str) -> Option<f32> {
+    let opacity = f32::from_bits(PANELS.load(Ordering::Relaxed));
+    (opacity < 1.0 && texture.starts_with("gui/container/")).then_some(opacity)
+}
 /// The oversampling the font is drawn at: glyphs land on window pixels one to one.
 pub(crate) fn font_scale() -> f32 {
     FONT_SCALE.load(Ordering::Relaxed) as f32

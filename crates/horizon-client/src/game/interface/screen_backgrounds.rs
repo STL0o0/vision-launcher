@@ -124,7 +124,9 @@ impl Game<'_> {
             })
             || (self.title.is_none()
                 && self.player.is_some()
-                && (self.screen.blurs_background(self.pause_menu && !vision_pause)
+                && (self
+                    .screen
+                    .blurs_background(self.pause_menu && !vision_pause)
                     || self.dialog_open()
                     || (self.screen == Screen::Win && self.win_screen_pauses())))
             || self.screen_blur_requested.get();
@@ -147,12 +149,12 @@ impl Game<'_> {
             let atlas = &self.gui.atlas;
             // `fillGradient(0, 0, width, height, -1072689136, -804253680)`:
             // 0xC0101010 at the top to 0xD0101010 at the bottom.
-            batch.fill_gradient(
-                atlas,
-                (0.0, 0.0, batch.width, batch.height),
-                0xC010_1010,
-                0xD010_1010,
-            );
+            let ink = [0xC010_1010, 0xD010_1010];
+            let [top, bottom] = match super::vision_bar::CONTAINERS.contains(&screen) {
+                true => vision_client::mods::tweaks::screens::darkness(ink),
+                false => ink,
+            };
+            batch.fill_gradient(atlas, (0.0, 0.0, batch.width, batch.height), top, bottom);
         }
         if snow == Some(true) {
             vision_client::mods::snow::draw(batch, &self.gui.atlas);

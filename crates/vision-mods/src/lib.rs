@@ -24,12 +24,18 @@ pub mod snow;
 pub mod sounds;
 pub mod team_colors;
 pub mod time_changer;
+pub mod tweaks;
 pub mod views;
 pub mod weather_changer;
 pub mod zoom;
 
 pub use mix::Mix;
 
+use tweaks::{
+    dropped_items::DROPPED_ITEMS, fps_limiter::FPS_LIMITER, mount_opacity::MOUNT_OPACITY,
+    numerals::NUMERALS, overlays::OVERLAYS, render_tweaks::RENDER_TWEAKS, screens::BETTER_SCREENS,
+    scrolling::HOTBAR_SCROLLING, steady_view::STEADY_VIEW,
+};
 use vision_config::Module;
 
 /// Every mod with settings here, in the order the list has them.
@@ -57,11 +63,21 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &sounds::SOUNDS,
         &chat::BETTER_CHAT,
         &nick_hider::NICK_HIDER,
+        &BETTER_SCREENS,
+        &HOTBAR_SCROLLING,
+        &NUMERALS,
+        &STEADY_VIEW,
+        &DROPPED_ITEMS,
+        &MOUNT_OPACITY,
+        &OVERLAYS,
+        &RENDER_TWEAKS,
+        &FPS_LIMITER,
     ]
 }
 
 /// A frame begins: what the mods change of how the game draws, for the engine to read.
 pub fn frame() {
+    tweaks::render_tweaks::frame();
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);
         glint::dress(look);

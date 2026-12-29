@@ -426,8 +426,7 @@ impl Game<'_> {
         let block_overlay = effects
             .block
             .and_then(|state| Self::block_particle_sprite(&self.pack, state));
-        let water = effects
-            .water
+        let water = (effects.water && vision_client::mods::tweaks::overlays::water())
             .then(|| (self.eye_brightness(eye), self.yaw, self.pitch));
         // Hud.extractCameraOverlays; the spyglass scope (and its easing) is
         // drawn on the HUD by draw_spyglass.
@@ -451,6 +450,7 @@ impl Game<'_> {
         };
         self.ask_nausea_overlay(&mut overlays);
         let mut scope = self.scope_scale;
+        let fire = self.vision_fire();
         let gui_overlays = hud_overlays::camera_overlays_asked(
             size[0] as i32,
             size[1] as i32,
@@ -465,8 +465,8 @@ impl Game<'_> {
             partial,
             block_overlay,
             water,
-            on_fire: effects.on_fire,
-            fire_lower: self.pvp_fire_lower(),
+            on_fire: effects.on_fire && fire.is_some(),
+            fire_lower: self.pvp_fire_lower() + fire.unwrap_or(0.0),
             gui_overlays: &gui_overlays,
             custom: [&custom[0], &custom[1], &custom[2]],
         })

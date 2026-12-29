@@ -575,11 +575,12 @@ impl Game<'_> {
                 );
             }
         } else {
-            let next = horizon_client::mouse::ScrollWheelHandler::next_selection(
-                f64::from(wheel),
-                self.selected as i32,
-                9,
-            ) as usize;
+            let selected = self.selected;
+            let next = vision_client::mods::tweaks::scrolling::slot(selected, wheel, |wheel| {
+                let wheel = f64::from(wheel);
+                horizon_client::mouse::ScrollWheelHandler::next_selection(wheel, selected as i32, 9)
+                    as usize
+            });
             if next != self.selected {
                 self.selected = next;
                 self.legacy_block_suppressed = None;

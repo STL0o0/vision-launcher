@@ -143,6 +143,26 @@ its interface.
 - [REDACTION](https://github.com/Polyfrost/REDACTION) (`f6e73d8d63560cbe8e35873ce9b7b1839dfb8888`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Black Bar, Inventory Snow and Hand View, and the classic main menu's
   button for the last server.
+- [RenderTweaks](https://github.com/Polyfrost/RenderTweaks) (`e63007ada3434957c417002a0ee34334ed740dcb`), Copyright (C)
+  Polyfrost Inc. and contributors, LGPL-3.0. No lightning bolts and no fishing line, in Render Tweaks.
+- [DroppedItemTweaks](https://github.com/Polyfrost/DroppedItemTweaks) (`54ff7ffb5e30226ad6004d641329b7d43d206cc3`), Copyright (C)
+  Polyfrost Inc. and contributors, LGPL-3.0. Dropped Items.
+- [ShakeTweaks](https://github.com/Polyfrost/ShakeTweaks) (`7ad287aad4b8c230bc575e5b3149ddcc78f445ff`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Steady View.
+- [MountOpacity](https://github.com/Polyfrost/MountOpacity) (`26534991d88b0baa28626d769bdd0345ccaf7d90`), Copyright (C)
+  Polyfrost Inc. and contributors, LGPL-3.0. Mount Opacity.
+- [ScrollTweaks](https://github.com/Polyfrost/ScrollTweaks) (`ebf5edf439388a4bfc4a1348793082abd57acc87`), Copyright (C)
+  Polyfrost Inc. and contributors, LGPL-3.0. Hotbar Scrolling.
+- [BetterScreens](https://github.com/Polyfrost/BetterScreens) (`15e8620a75a88fc258119638b89b66ac5fdbcb45`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Better Screens.
+- [NumericalEnchantments](https://github.com/Polyfrost/NumericalEnchantments) (`95fedf045287f1452483ce416860fac4593f57d2`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Numerical Enchantments.
+- [FPSLimiter](https://github.com/Polyfrost/FPSLimiter) (`fed4fbfee1fb940f18e5f9b215636239135e3b6d`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. FPS Limiter.
+- [LegacyTweaks](https://github.com/Polyfrost/LegacyTweaks) (`cd83264793da0ff8c75bc3aa48d05fb3ea810074`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Clean projectiles, in Render Tweaks.
+- [Easeify](https://github.com/Polyfrost/Easeify) (`26f1846b4d8667805f764170222af6dd4359003e`), Copyright (C)
+  Polyfrost Inc. and contributors, LGPL-3.0. Overlays, and text without its shadow, in Render Tweaks.
 
 ## Catnip / Ponder
 

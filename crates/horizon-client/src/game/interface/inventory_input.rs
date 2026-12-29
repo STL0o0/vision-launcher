@@ -188,6 +188,13 @@ impl Game<'_> {
             shift,
             false,
         );
+        if outside
+            && self.carried.is_none()
+            && vision_client::mods::tweaks::screens::clicks_out()
+        {
+            self.close_screen();
+            return;
+        }
         if outside {
             // slotId -999: an empty hand throws nothing; a carried stack
             // starts a drag whose release drops it.

@@ -2102,6 +2102,8 @@ struct Game<'a> {
     cart_models: minecarts::CartModels,
     /// The boat the player rides.
     riding: Option<u32>,
+    /// The settings the levels' numerals (`vision_mods::tweaks::numerals`) were last set by.
+    numerals_seen: Option<u64>,
     /// Vehicles that gained a rider this tick whose `START_RIDING_TRIGGER` was
     /// not fired yet (`game/entities/boarding.rs`), for a guest's turn.
     started_riding: Vec<u32>,
@@ -9016,6 +9018,7 @@ impl Game<'_> {
             self.gui.atlas.pack_pixels();
             self.pack.render.pixels.pack();
         }
+        self.vision_tweaks_frame();
         self.settings.roomy_gui = self.screen == Screen::Options
             && horizon_client::menu_style::surfaces() == horizon_client::menu_style::Surfaces::Flat;
         // Before any text of this frame: a full glyph region starts over.
@@ -9710,10 +9713,11 @@ impl Game<'_> {
             self.fov_degrees(camera_alpha as f32, camera.to_array())
         };
         let camera_effects = !title;
-        let bob = if !camera_effects {
-            glam::Mat4::IDENTITY
+        // The hand's bob, and the world's: a mod may still one of them.
+        let [world_bob, bob] = if !camera_effects {
+            [glam::Mat4::IDENTITY; 2]
         } else {
-            self.bob_matrix(camera_alpha as f32)
+            self.bob_matrices(camera_alpha as f32)
         };
         let spin = if !camera_effects {
             glam::Mat4::IDENTITY
@@ -9728,6 +9732,11 @@ impl Game<'_> {
             spin
         } else {
             spin * horizon_client::camera::view_roll(self.posed_roll)
+        };
+        let spin = if world_bob == bob {
+            spin
+        } else {
+            bob.inverse() * world_bob * spin
         };
         let terrain_distance = self.terrain_distance();
         let distance = (terrain_distance * 16) as f32;
@@ -9946,7 +9955,7 @@ impl Game<'_> {
         let fishing_end = fishing.len();
         lines.splice(0..0, fishing);
         pr.lap("pr_entities");
-        let bolts = if title {
+        let bolts = if title || !vision_client::mods::tweaks::render_tweaks::lightning() {
             Vec::new()
         } else {
             self.drawn_bolts(camera)
@@ -12845,6 +12854,7 @@ impl<'a> Game<'a> {
             trim_slots: Default::default(),
             cart_models: prepared.cart_models,
             riding: None,
+            numerals_seen: None,
             started_riding: Vec::new(),
             rotation_forced: false,
             posed_rider: None,

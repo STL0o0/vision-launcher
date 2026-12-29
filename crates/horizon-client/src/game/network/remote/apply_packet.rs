@@ -2054,6 +2054,7 @@ impl Game<'_> {
             C::PlaceGhostRecipe(p) => self.remote_ghost_recipe(p),
             C::MerchantOffers(p) => self.remote_merchant_offers(p),
             // ClientPacketListener.handleContainerClose: the window id is not checked.
+            C::ContainerClose(_) if self.vision_keeps_open() => {}
             C::ContainerClose(_) => self.remote_client_side_close_container(),
             C::TagQuery(p) => self.answer_tag_query(p.transaction, p.tag),
             C::Unknown(id, data)

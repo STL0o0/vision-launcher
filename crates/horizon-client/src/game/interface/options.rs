@@ -1008,8 +1008,13 @@ impl Game<'_> {
     }
 
     pub(super) fn framerate_limit_and_cap(&self, context: FrameContext) -> FrameLimit {
+        let limit = match self.vision_limit() {
+            // Vision's own for the main menu and for a window behind others.
+            Some(own) if !context.has_level && !context.iconified => own,
+            own => framerate_limit(own.unwrap_or(self.settings.max_fps as i32), context),
+        };
         resolve_framerate_limit(
-            framerate_limit(self.settings.max_fps as i32, context),
+            limit,
             |limit| {
                 self.settings
                     .horizon
@@ -1059,6 +1064,13 @@ impl Game<'_> {
             return;
         }
         let limit = if limit <= 0 { 10 } else { limit };
+        // Minecraft's 260 is no limit; one of Vision's may be higher and still be one.
+        if limit >= 260 {
+            if let Some(own) = self.vision_limit().filter(|own| *own >= 260) {
+                (self.limiter).limit_display_fps(own, &mut self.frame_clock);
+            }
+            return;
+        }
         match self.settings.horizon.pacing {
             horizon_client::graphics::Pacing::Precise => {
                 horizon_client::window::end_frame(&mut self.limiter, limit, &mut self.frame_clock)

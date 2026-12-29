@@ -1291,6 +1291,9 @@ impl Game<'_> {
             let min_offset_y = -lo.y + 0.0625;
             let bob = (age / 10.0 + item.bob_offset).sin() * 0.1 + 0.1;
             let spin = item_render::item_spin(age, item.bob_offset);
+            let copies = item_render::rendered_amount(item.stack.count);
+            let (bob, spin, copies) =
+                vision_client::mods::tweaks::dropped_items::seen(bob, spin, copies);
             let pose = glam::Mat4::from_translation(pos.as_vec3())
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, bob + min_offset_y, 0.0))
                 * glam::Mat4::from_rotation_y(spin);
@@ -1322,12 +1325,8 @@ impl Game<'_> {
                 None => self.pack.item_renderer.item_id(&item.stack.item),
             };
             let seed = i64::from(id) + i64::from(item.stack.damage);
-            let (copy_buf, copy_len) = item_render::cluster_poses_stack(
-                pose,
-                item_render::rendered_amount(item.stack.count),
-                seed,
-                hi.z - lo.z,
-            );
+            let (copy_buf, copy_len) =
+                item_render::cluster_poses_stack(pose, copies, seed, hi.z - lo.z);
             let copies = &copy_buf[..copy_len];
             // Use the same animated, spun, clustered transforms as the draw.
             // ItemEntity's collision box is only 0.25 blocks and cannot prove

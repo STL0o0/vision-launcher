@@ -132,7 +132,7 @@ impl Game<'_> {
         self.mount_mob_index(id)
             .is_some_and(|i| has_mount_menu(self.mobs[i].species()))
     }
-    fn mount_mob_index(&self, id: u32) -> Option<usize> {
+    pub(super) fn mount_mob_index(&self, id: u32) -> Option<usize> {
         self.mobs.iter().position(|m| m.id == id)
     }
     /// `AbstractHorse.openCustomInventoryScreen` for a tamed adult mount.

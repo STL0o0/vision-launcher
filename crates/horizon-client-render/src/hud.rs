@@ -3927,6 +3927,7 @@ impl HudBatch {
         self.patches.extend(font.take_patches());
         let white = font.white();
         let has_shadow = outline.is_none()
+            && crate::vision::has_text_shadows()
             && (shadow
                 || glyphs
                     .iter()
@@ -4214,7 +4215,7 @@ impl HudBatch {
             atlas.text_shaders.has_world(),
         );
         // Every glyph's shadow comes before the glyphs, six vertices each.
-        let shadow = if look.shadow {
+        let shadow = if look.shadow && crate::vision::has_text_shadows() {
             (self.vertices.len() - start) / 12 * 6
         } else {
             0

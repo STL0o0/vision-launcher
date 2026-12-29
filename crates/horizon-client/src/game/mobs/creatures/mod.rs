@@ -10197,7 +10197,12 @@ impl Game<'_> {
         let mut ahead = (skinning && !mob_packs.has_cem() && mod_api::__private::mods().is_empty())
             .then(|| self.pose_mob_bodies(&view, &mob_packs))
             .flatten();
+        let faded = self.faded_mount();
         move |mob, out| {
+            let seen = faded.filter(|(id, _)| *id == mob.id).map(|(_, seen)| seen);
+            if seen == Some(0.0) {
+                return;
+            }
             let (visit, posed) = match ahead.as_mut().and_then(|ahead| ahead.take(mob.id)) {
                 Some(taken) => taken,
                 None => (self.mob_visit(mob, &view), None),
@@ -10258,6 +10263,7 @@ impl Game<'_> {
             let _equipment = self.mod_render_equipment(mob, false, alpha as f32);
             // The colour of its own model as a mod's `render_living_tint` gave it.
             let _tint = self.mod_render_tint(mob, false, alpha as f32);
+            let _faded = seen.map(horizon_client::mobs::render::ModelTintScope::fade);
             let _model_posed = self.mod_model_posed_scope(false);
             let layer_plan = self.entity_layer_plan(mob);
             let _stock_layers = (!layer_plan.hidden.is_empty()).then(|| {
@@ -10591,7 +10597,11 @@ impl Game<'_> {
         alpha: f64,
     ) -> impl FnMut(&Projectile, &mut Vec<Vertex>) + '_ {
         let draw = self.projectile_geometry(camera, alpha);
+        let from = vision_client::mods::tweaks::render_tweaks::projectiles_from();
         move |a, out| {
+            if a.age < from {
+                return;
+            }
             let at = [
                 a.previous.x + (a.position.x - a.previous.x) * alpha,
                 a.previous.y + (a.position.y - a.previous.y) * alpha,

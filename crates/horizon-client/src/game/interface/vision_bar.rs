@@ -12,7 +12,7 @@ use vision_client::mods::{
 };
 
 /// The menus with slots in them, by the names of their backgrounds.
-const CONTAINERS: [&str; 5] = ["inventory", "creative", "station", "merchant", "beacon"];
+pub(super) const CONTAINERS: [&str; 5] = ["inventory", "creative", "station", "merchant", "beacon"];
 
 impl Game<'_> {
     pub(super) fn vision_bar(batch: &HudBatch, selected: i32) -> Moment {

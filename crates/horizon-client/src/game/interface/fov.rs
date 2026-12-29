@@ -335,10 +335,11 @@ impl Game<'_> {
         }
     }
     /// The pose `GameRenderer.renderLevel` multiplies into the projection:
-    /// `bobHurt`, then `bobView` with the View Bobbing option.
-    pub(super) fn bob_matrix(&self, partial: f32) -> glam::Mat4 {
+    /// `bobHurt`, then `bobView` with the View Bobbing option. The world's, then the hand's,
+    /// which Vision's Steady View tells apart.
+    pub(super) fn bob_matrices(&self, partial: f32) -> [glam::Mat4; 2] {
         let Some(p) = self.player.as_ref() else {
-            return glam::Mat4::IDENTITY;
+            return [glam::Mat4::IDENTITY; 2];
         };
         let mut hurt = HurtBob {
             hurt_time: p.health.hurt_animation_time as f32 - partial,
@@ -375,8 +376,17 @@ impl Game<'_> {
                 self.avatar.interpolated_bob(partial) * vision_client::mods::zoom::bob_scale(),
             )),
         };
-        glam::Mat4::from_cols_array(&bob_matrix(&state, strength, self.settings.view_bobbing).m)
-            * self.native_shake_matrix(partial)
+        let shake = self.native_shake_matrix(partial);
+        let map = || {
+            let held = self.visible_hand_items();
+            held.iter()
+                .flatten()
+                .any(|s| &*s.item == "minecraft:filled_map")
+        };
+        vision_client::mods::tweaks::steady_view::bobs(map).map(|on| {
+            let bobbing = self.settings.view_bobbing && on;
+            glam::Mat4::from_cols_array(&bob_matrix(&state, strength, bobbing).m) * shake
+        })
     }
     /// `AbstractClientPlayer.tick` and `aiStep` (`ClientAvatarState.tick`,
     /// `updateBob`), `rideTick`'s `resetBob` and `LocalPlayer.move`'s walked
