@@ -5,6 +5,7 @@ mod flat;
 mod tests;
 
 pub use draw::{Cam, Pen, View};
+pub(crate) use draw::{LINE_PIXELS, LINE_PULL};
 
 use crate::Mix;
 use std::{

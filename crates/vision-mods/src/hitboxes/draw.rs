@@ -3,7 +3,7 @@ use super::{Inks, Line, Look, Subject, flat::Flat};
 use horizon_client_render::gfx::vision_shapes::{Paint, Shapes};
 
 /// Minecraft's line width in pixels, which is one unit of width here.
-const LINE_PIXELS: f64 = 2.5;
+pub(crate) const LINE_PIXELS: f64 = 2.5;
 const NEAR: f64 = 0.05;
 const PULL_NEAR: f64 = NEAR * 1.02;
 /// From here on, lines that thin with the distance stop growing.
@@ -14,7 +14,7 @@ const MODEL_MARGIN: f64 = 0.5;
 const CONTACT: f64 = 1.0e-4;
 const MAX_MITER: f64 = 4.0;
 /// Lines are drawn this much nearer than what they lie on, as Minecraft's are.
-const LINE_PULL: f64 = (1.0 - 1.0 / 256.0) * (1.0 - 1.0 / 4096.0);
+pub(crate) const LINE_PULL: f64 = (1.0 - 1.0 / 256.0) * (1.0 - 1.0 / 4096.0);
 const DASH_STEP: f64 = 0.005;
 const MIN_DASH: f64 = 0.03;
 const MAX_DASHES: f64 = 1024.0;
@@ -86,6 +86,50 @@ impl Cam {
     }
     fn depth(&self, p: V) -> f64 {
         dot(p, self.forward)
+    }
+    /// A line as a strip that faces the camera, without what is behind it: its corners at both
+    /// sides of `from`, then of `to`, in turn. `wide` is how far off it is as wide as it is at a
+    /// depth.
+    pub(crate) fn strip(
+        &self,
+        from: V,
+        to: V,
+        width: f32,
+        wide: impl Fn(f64) -> f64,
+    ) -> Option<[V; 4]> {
+        let (d0, d1) = (self.depth(from), self.depth(to));
+        if d0 < NEAR && d1 < NEAR {
+            return None;
+        }
+        let cut = (NEAR - d0) / (d1 - d0);
+        let a = if d0 < NEAR {
+            along(from, to, cut)
+        } else {
+            from
+        };
+        let b = if d1 < NEAR { along(from, to, cut) } else { to };
+        let way: V = std::array::from_fn(|i| b[i] - a[i]);
+        if dot(way, way) < 1.0e-12 {
+            return None;
+        }
+        // Both ends share it: way × b = way × (a + way) = way × a.
+        let normal = cross(way, a);
+        let ahead = dot(normal, self.forward);
+        let side: V = std::array::from_fn(|i| normal[i] - ahead * self.forward[i]);
+        let long = length(side);
+        let unit = if long < 1.0e-6 {
+            0.0
+        } else {
+            f64::from(width) * self.half / long
+        };
+        let half = [a, b].map(|p| unit * wide(self.depth(p)));
+        let off = |p: V, by: f64| -> V { std::array::from_fn(|i| p[i] + side[i] * by) };
+        Some([
+            off(a, half[0]),
+            off(b, half[1]),
+            off(b, -half[1]),
+            off(a, -half[0]),
+        ])
     }
     /// The point at `depth` seen at `p`.
     fn seen(&self, p: [f64; 2], depth: f64) -> V {
@@ -352,46 +396,13 @@ impl Stroke<'_> {
 
     /// A line as a strip that faces the camera.
     fn ribbon(&mut self, from: V, to: V, width: f32, argb: u32) {
-        let cam = self.cam;
-        let (d0, d1) = (cam.depth(from), cam.depth(to));
-        if d0 < NEAR && d1 < NEAR {
+        let wide = |depth| self.width_at(depth, width);
+        let Some(strip) = self.cam.strip(from, to, width, wide) else {
             return;
-        }
-        let cut = (NEAR - d0) / (d1 - d0);
-        let a = if d0 < NEAR {
-            along(from, to, cut)
-        } else {
-            from
         };
-        let b = if d1 < NEAR { along(from, to, cut) } else { to };
-        let way: V = std::array::from_fn(|i| b[i] - a[i]);
-        if dot(way, way) < 1.0e-12 {
-            return;
-        }
-        // Both ends share it: way × b = way × (a + way) = way × a.
-        let normal = cross(way, a);
-        let ahead = dot(normal, cam.forward);
-        let side: V = std::array::from_fn(|i| normal[i] - ahead * cam.forward[i]);
-        let long = length(side);
-        let unit = if long < 1.0e-6 {
-            0.0
-        } else {
-            f64::from(width) * cam.half / long
-        };
-        let half = [a, b].map(|p| unit * self.width_at(cam.depth(p), width));
-        let off = |p: V, by: f64| -> V { std::array::from_fn(|i| p[i] + side[i] * by) };
-        let pulled = !self.hidden(&[a, b]);
-        self.put(
-            [
-                off(a, half[0]),
-                off(b, half[1]),
-                off(b, -half[1]),
-                off(a, -half[0]),
-            ],
-            argb,
-            true,
-            pulled,
-        );
+        let [a, b, c, d] = strip;
+        let pulled = !self.hidden(&[along(a, d, 0.5), along(b, c, 0.5)]);
+        self.put(strip, argb, true, pulled);
     }
 
     fn face(&mut self, at: [V; 4], argb: u32) {

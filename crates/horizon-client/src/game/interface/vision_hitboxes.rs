@@ -37,16 +37,22 @@ impl Game<'_> {
         teams.rgb(team?.color.as_deref()?)
     }
 
-    /// Adds the frame's hitboxes to `shapes`.
-    pub(in crate::game) fn vision_hitboxes(
-        &self,
-        shapes: &mut Shapes,
-        alpha: f32,
+    /// The camera the shapes of Vision's mods are drawn for.
+    pub(in crate::game) fn vision_cam(
         at: [f64; 3],
         view: glam::Mat4,
         fov: f32,
         size: [u32; 2],
-    ) {
+    ) -> Cam {
+        let axis = |row: usize, sign: f64| {
+            let row = view.row(row);
+            [row.x, row.y, row.z].map(|c| f64::from(c) * sign)
+        };
+        Cam::new(at, axis(2, -1.0), axis(0, 1.0), f64::from(fov), size)
+    }
+
+    /// Adds the frame's hitboxes to `shapes`.
+    pub(in crate::game) fn vision_hitboxes(&self, shapes: &mut Shapes, alpha: f32, cam: Cam) {
         let id = |stack: Option<&horizon_client::items::ItemStack>| stack.map(|s| s.item.clone());
         let (main, off) = (id(self.held()), id(self.offhand.as_ref()));
         let now = Now {
@@ -64,10 +70,6 @@ impl Game<'_> {
             Some(CrosshairTarget::Entity { entity, .. }) => Some(entity.id()),
             _ => None,
         };
-        let axis = |row: usize, sign: f64| {
-            let row = view.row(row);
-            [row.x, row.y, row.z].map(|c| f64::from(c) * sign)
-        };
         let blocks = |p: [i32; 3], out: &mut Vec<[f64; 6]>| {
             for b in self.block_collision_shape(p).boxes() {
                 let (min, max) = (b.min_position(), b.max_position());
@@ -84,7 +86,7 @@ impl Game<'_> {
         };
         let teams = team_colors::teams(team_colors::On::Boxes);
         let mut pen = Pen {
-            cam: Cam::new(at, axis(2, -1.0), axis(0, 1.0), f64::from(fov), size),
+            cam,
             thin: frame.thin(),
             shapes,
             blocks: &blocks,
@@ -103,7 +105,7 @@ impl Game<'_> {
             let Some(look) = frame.look(&subject) else {
                 return;
             };
-            let near = |p: [f64; 3]| std::array::from_fn::<f64, 3, _>(|i| p[i] - at[i]);
+            let near = |p: [f64; 3]| std::array::from_fn::<f64, 3, _>(|i| p[i] - cam.at[i]);
             let [min, max] = shape.bounds.map(near);
             let eye = min[1] + f64::from(shape.eye);
             let feet = near(shape.position);

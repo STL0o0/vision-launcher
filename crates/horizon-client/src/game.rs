@@ -9587,8 +9587,14 @@ impl Game<'_> {
         let can_build = self.may_build()
             || adventure
             || spectator_hit.is_some_and(|h| self.block_outline_allowed(&h));
+        let mark = vision_client::mods::block_overlay::mark();
+        let own_mark = match &mark {
+            vision_client::mods::block_overlay::Mark::Own(own) => Some(own),
+            _ => None,
+        };
         let entity_targeted = self.entity_targeted();
         let panorama = self.shows_panorama();
+            || own_mark.is_some_and(|own| own.persistent())
         let draw_outline =
             block_outline_drawn(self.ui.hide_gui, entity_targeted, can_build, panorama);
         let block_hit = if draw_outline {
@@ -9596,10 +9602,14 @@ impl Game<'_> {
         } else {
             None
         };
-        let outline = if draw_outline {
+        let hidden_mark = matches!(mark, vision_client::mods::block_overlay::Mark::None);
+        let mut outline = if draw_outline && !hidden_mark {
             block_hit
                 .as_ref()
-                .filter(|h| self.block_outline_allowed(h))
+                .filter(|h| match own_mark {
+                    Some(own) => self.vision_marks_block(own, h),
+                    None => self.block_outline_allowed(h),
+                })
                 .filter(|h| {
                     let state = self.crosshair_state(h.pos);
                     let mut canceled = false;
@@ -9670,6 +9680,11 @@ impl Game<'_> {
         pr.lap("pr_outline");
         let title = self.shows_panorama();
         let (yaw, pitch) = if title && let Some(view) = vision_menus::view() {
+        // Vision's own mark goes round what Minecraft's would.
+        let marked = match own_mark {
+            Some(_) => std::mem::take(&mut outline),
+            None => Vec::new(),
+        };
             view
         } else if title {
             // PanoramaRenderer: the title cube spins at 0.1 degrees per tick, pitched 10 degrees.
@@ -10020,7 +10035,11 @@ impl Game<'_> {
         let mut vision_shapes = std::mem::take(&mut self.vision_shapes);
         vision_shapes.clear();
         if !title {
-            self.vision_hitboxes(&mut vision_shapes, alpha as f32, at, view, fov_degrees, size);
+            let cam = Self::vision_cam(at, view, fov_degrees, size);
+            self.vision_hitboxes(&mut vision_shapes, alpha as f32, cam);
+            if let (Some(own), Some(hit)) = (own_mark, block_hit) {
+                self.vision_mark_block(own, &hit, &marked, &cam, &mut vision_shapes);
+            }
         }
         // FishingHookRenderer's line, then DebugRenderer: chunk borders and
         // hitboxes (F3+G, F3+B) and mod rims in their usual order.

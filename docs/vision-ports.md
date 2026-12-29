@@ -63,7 +63,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 27 | ChatTweaks | CC-NC: from the README | Chat | todo |
 | 28 | AutoText | AGPL | Auto Text | todo |
 | 29 | REDACTION | GPL | Blackbar, Inventory Snow | todo |
-| 30 | BlockOverlay | GPL | Block Overlay | todo |
+| 30 | BlockOverlay | GPL | Block Overlay | done |
 | 31 | NickHider | GPL | Nick Hider | todo |
 | 32 | Small tweaks: RenderTweaks, DroppedItemTweaks, ShakeTweaks, MountOpacity, ScrollTweaks, BetterScreens, NumericalEnchantments, FPSLimiter, LegacyTweaks, Easeify, Spice | GPL, LGPL | Tweaks | todo |
 | 33 | ConfirmDisconnect, OverlayTweaks, WindowedFullscreen, PolyPatcher's client tweaks | CC-NC: from the README | Tweaks | todo |

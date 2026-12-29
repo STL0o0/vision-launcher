@@ -130,6 +130,8 @@ its interface.
 - [SoundTweaks](https://github.com/Polyfrost/SoundTweaks) (`5e1c7b812041db5cce40206459467c666fff3ccb`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. A volume for every sound of the game, with a preview, and no upper limit
   if you like.
+- [BlockOverlay](https://github.com/Polyfrost/BlockOverlay) (`3a6924edcb8e7639a8a8db960b08209cd2188795`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Marks the block you aim at your own way.
 
 ## Catnip / Ponder
 
