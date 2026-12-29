@@ -34,11 +34,19 @@ if (-not $SkipBuild) {
 $client = Join-Path $Source 'target\release\horizon-client.exe'
 $launcher = Join-Path $root 'target\release\vision.exe'
 foreach ($file in $client, $launcher, $Engine) { if (-not (Test-Path $file)) { throw "No $file" } }
+# C code keeps its file names, which the flags above don't change: the user name in those paths
+# becomes a word of the same length
+$latin = [Text.Encoding]::GetEncoding(28591)
+$user = Split-Path $env:USERPROFILE -Leaf
+$word = 'builder'.PadRight($user.Length, '_').Substring(0, $user.Length)
 foreach ($file in $client, $launcher) {
-    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($file))
-    if ($text.Contains($env:USERPROFILE) -or $text.Contains($env:USERPROFILE.Replace('\', '/'))) {
-        throw "$file has this computer's user name in it: build it with this script."
-    }
+    $text = $latin.GetString([IO.File]::ReadAllBytes($file))
+    $clean = $text
+    foreach ($slash in '\', '/') { $clean = $clean.Replace("${slash}Users${slash}$user$slash", "${slash}Users${slash}$word$slash") }
+    if ($clean.Length -ne $text.Length) { throw "$file would change its size" }
+    # A new file: cargo's own copy is another name of the same one
+    if ($clean -cne $text) { Remove-Item $file; [IO.File]::WriteAllBytes($file, $latin.GetBytes($clean)) }
+    if ($clean.IndexOf("Users\$user", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$file has this computer's user name in it." }
 }
 
 $Out = (New-Item $Out -ItemType Directory -Force).FullName
