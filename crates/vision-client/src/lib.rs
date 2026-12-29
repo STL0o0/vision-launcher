@@ -518,6 +518,7 @@ impl Vision {
         if hud::has_huds() {
             self.play.lives_in(now, around.world);
         }
+        vision_mods::smart_search::frame(&self.root);
         if !self.is_open() && !self.hub.toasts.showing(now) {
             return Asked {
                 settings,

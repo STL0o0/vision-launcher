@@ -203,6 +203,11 @@ its interface.
 - [Polydium](https://github.com/Polyfrost/Polydium) (`f799aff624e1624e86d56754ca8545aa77be424a`), Copyright (C)
   Polyfrost Inc. and contributors, PolyForm Shield 1.0.0. Written from its README's list of features, without its
   code: enchanted items in menus are kept while their glint stands still. The engine had the others already.
+- [SmartSearch](https://github.com/Polyfrost/SmartSearch) (`858b698494c63314223a2e89be98928b8a7b92f8`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0-only. The menu's search: how words are weighed, joined and misspelt
+  words, and search by meaning. The language model is Snowflake's arctic-embed-xs
+  (https://huggingface.co/Snowflake/snowflake-arctic-embed-xs, Apache-2.0), downloaded when the player turns the mod
+  on and not shipped.
 
 ## Catnip / Ponder
 

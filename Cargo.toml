@@ -24,6 +24,7 @@ members = [
     "crates/vision-config",
     # Their screens: the mod menu.
     "crates/vision-hub",
+    "crates/vision-search",
 
     "crates/horizon-core",
     "crates/horizon-simd",

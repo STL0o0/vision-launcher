@@ -73,5 +73,9 @@ fn the_frame_rate_runs_free_only_while_it_measures() {
     // Alone in its process this would be false before; other tests may be measuring.
     let finder = Finder::new(vec!["One".into()], SlowMods::default(), 0.0);
     assert!(running());
-    assert!(finder.says().starts_with("Finding the slow mod: 1 of about"));
+    assert!(
+        finder
+            .says()
+            .starts_with("Finding the slow mod: 1 of about")
+    );
 }

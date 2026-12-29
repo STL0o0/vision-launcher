@@ -73,5 +73,5 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 37 | PolyDebug | GPL | Slow Mod Finder | done |
 | 38 | PolyReflex | GPL | Low Latency | done |
 | 39 | Polydium | PolyForm Shield: from the README | Polydium | done |
-| 40 | SmartSearch | GPL | settings search | todo |
+| 40 | SmartSearch | GPL | Smart Search | done |
 | 41 | Keyframe | AGPL | Replay | todo |

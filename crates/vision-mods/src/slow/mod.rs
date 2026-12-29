@@ -367,7 +367,10 @@ impl Finder {
             samples.join(", ")
         };
         line("\nMeasured".into());
-        line(format!("  Without these mods   {} FPS", list(&self.without)));
+        line(format!(
+            "  Without these mods   {} FPS",
+            list(&self.without)
+        ));
         line(format!("  With all of them     {} FPS", list(&self.all)));
         if let Some(oracle) = &self.oracle {
             line(format!(

@@ -657,6 +657,7 @@ impl Hub {
             Look::Plain,
             true,
         ) {
+            self.search_anew();
             self.popup = Some(Popup::Assign {
                 key: key.into(),
                 text: String::new(),

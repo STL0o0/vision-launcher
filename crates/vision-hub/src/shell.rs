@@ -141,6 +141,7 @@ pub struct Hub {
     pub(crate) stirred: Option<bool>,
     pub(crate) sounds: crate::sounds::Sounds,
     pub(crate) guide: Guide,
+    pub(crate) finder: crate::search::Finder,
     opened: f64,
     pub(crate) clock: f64,
 }
@@ -197,6 +198,7 @@ impl Hub {
             stirred: None,
             sounds: crate::sounds::Sounds::default(),
             guide: Guide::default(),
+            finder: Default::default(),
             opened: f64::MIN,
             clock: 0.0,
         }
@@ -242,6 +244,7 @@ impl Hub {
     /// The menu was opened: plays it in, at the last page when the player wants that.
     pub fn open(&mut self) {
         self.opened = f64::MIN;
+        self.finder = Default::default();
         self.popup = None;
         self.confirm = None;
         self.recording = None;
@@ -336,6 +339,7 @@ impl Hub {
             return;
         }
         self.take_bind(ui);
+        self.teach(ui);
         if prefs.blur > 0.0 {
             let (sx, sy) = place.to_design((0.0, 0.0));
             let (ex, ey) = place.to_design(frame.screen);

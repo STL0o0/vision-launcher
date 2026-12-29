@@ -10,10 +10,13 @@ use crate::{
     ui::{Sound, Ui, id},
     widgets::Field,
 };
+use std::time::{Duration, Instant};
 use vision_config::{Keybind, Kind, Module, option::Shown};
+use vision_mods::smart_search::{self, SMART_SEARCH};
+use vision_search::{Doc, Index, Params, State};
 
 #[derive(Clone)]
-enum Hit {
+pub(crate) enum Hit {
     Page(Page),
     /// An option, by its mod, its tab and its title.
     Option {
@@ -34,7 +37,62 @@ struct Found {
     icon: &'static str,
     title: String,
     text: String,
-    score: u32,
+}
+
+/// How many are listed before anything is typed.
+const FIRST: usize = 60;
+/// How long the list waits for the model.
+const ANSWER: Duration = Duration::from_millis(100);
+
+/// Everything there is to find, gathered when the search opens.
+#[derive(Default)]
+pub(crate) struct Finder {
+    index: Index,
+    all: Vec<Found>,
+    /// What the list is for: the query, how it was ranked and what the model knew then.
+    of: Option<(String, Params, u64)>,
+    list: Vec<usize>,
+    /// Since when the model is asked about the query.
+    asked: Option<Instant>,
+    /// The model was given all of it since the menu opened.
+    told: bool,
+}
+
+impl Finder {
+    /// Gathers everything, or only the binds.
+    fn gather(ui: &Ui, binds: bool) -> Self {
+        let (all, docs) = gather(ui, binds).into_iter().unzip();
+        Self {
+            index: Index::new(docs),
+            all,
+            ..Self::default()
+        }
+    }
+
+    fn find(&mut self, query: &str) {
+        let query = query.trim();
+        let meaning = smart_search::meaning();
+        let (set, version) = (smart_search::params(), meaning.version());
+        let now = (query.to_owned(), set, version);
+        if self.of.as_ref() == Some(&now) {
+            return;
+        }
+        self.list = if query.is_empty() {
+            (0..self.all.len().min(FIRST)).collect()
+        } else {
+            let like = meaning.like(&self.index.docs, query);
+            let answers = matches!(meaning.state(), State::Learning | State::Ready);
+            if like.is_none() && answers && !self.list.is_empty() {
+                // The list as it was stays for the moment the model needs, or it would jump.
+                if self.asked.get_or_insert_with(Instant::now).elapsed() < ANSWER {
+                    return;
+                }
+            }
+            self.index.rank(query, &set, like.as_deref())
+        };
+        self.of = Some(now);
+        self.asked = None;
+    }
 }
 
 /// How well `text` answers `query`, from 0 for not at all: the start of a word beats the middle
@@ -99,99 +157,126 @@ fn near(full: &str, word: &str) -> bool {
             && starts(&ra[2..], &rb[2..]))
 }
 
-fn find(ui: &Ui, query: &str, key: Option<&str>) -> Vec<Found> {
-    let query = query.trim().to_lowercase();
+/// Pages and mods, then options and themes, or only the binds.
+fn gather(ui: &Ui, binds: bool) -> Vec<(Found, Doc)> {
     let mut out = Vec::new();
-    let mut add =
-        |hit: Hit, icon: &'static str, title: &str, text: &str, more: &str, bonus: u32| {
-            let own = score(title, &query);
-            let rest = score(&format!("{title} {text} {more}"), &query) / 2;
-            let best = own.max(rest);
-            if best > 0 {
-                let (title, text) = (title.to_owned(), text.to_owned());
-                out.push(Found {
-                    hit,
-                    icon,
-                    title,
-                    text,
-                    score: best * 4 + bonus,
-                });
-            }
+    let mut add = |hit: Hit, icon: &'static str, text: &str, doc: Doc| {
+        let found = Found {
+            hit,
+            icon,
+            title: doc.title.clone(),
+            text: text.to_owned(),
         };
-    if key.is_some() {
+        out.push((found, doc));
+    };
+    if binds {
         for b in keybinds::all(ui) {
-            add(Hit::Bind(b.of), b.icon, &b.title, &b.group, "", 0);
+            let doc = Doc {
+                title: b.title,
+                place: vec![b.group.clone()],
+                ..Doc::default()
+            };
+            add(Hit::Bind(b.of), b.icon, &b.group, doc);
         }
-    } else {
-        for (page, icon) in [
-            (Page::Mods, "settings"),
-            (Page::Profiles, "profiles"),
-            (Page::Keybinds, "keyboard"),
-            (Page::Themes, "paintbrush"),
-            (Page::Preferences, "cog"),
-            (Page::Credits, "info"),
-        ] {
-            let title = page.title();
-            add(Hit::Page(page), icon, title, "Page", "", 30);
-        }
-        add(
-            Hit::EditHud,
-            "hud",
-            "Edit HUD",
-            "Page",
-            "huds overlay widgets",
-            30,
-        );
-        let own: &'static dyn Module = &PREFS;
-        for m in ui.modules.iter().copied().chain([own]) {
-            let about = m.about();
-            let icon = crate::mods::icon(m);
-            let is_own = m.id() == own.id();
-            if !is_own {
-                let page = Page::Options {
-                    module: about.id,
-                    tab: String::new(),
-                };
-                add(
-                    Hit::Page(page),
-                    icon,
-                    about.name,
-                    about.text,
-                    about.category.label(),
-                    20,
-                );
+        return out;
+    }
+    let page = |title: &str, tags: &[&str]| Doc {
+        title: title.into(),
+        place: vec!["Page".into()],
+        tags: tags.iter().map(|t| (*t).to_owned()).collect(),
+        first: true,
+        ..Doc::default()
+    };
+    for (to, icon) in [
+        (Page::Mods, "settings"),
+        (Page::Profiles, "profiles"),
+        (Page::Keybinds, "keyboard"),
+        (Page::Themes, "paintbrush"),
+        (Page::Preferences, "cog"),
+        (Page::Credits, "info"),
+    ] {
+        let doc = page(to.title(), &[]);
+        add(Hit::Page(to), icon, "Page", doc);
+    }
+    let doc = page("Edit HUD", &["huds", "overlay", "widgets"]);
+    add(Hit::EditHud, "hud", "Page", doc);
+    for m in ui.modules {
+        let about = m.about();
+        let to = Page::Options {
+            module: about.id,
+            tab: String::new(),
+        };
+        let doc = Doc {
+            title: about.name.into(),
+            about: about.text.into(),
+            place: vec![about.category.label().into()],
+            first: true,
+            ..Doc::default()
+        };
+        add(Hit::Page(to), crate::mods::icon(*m), about.text, doc);
+    }
+    let own: &'static dyn Module = &PREFS;
+    for m in ui.modules.iter().copied().chain([own]) {
+        let about = m.about();
+        let icon = crate::mods::icon(m);
+        for o in m.options() {
+            if matches!(o.kind, Kind::Info(_)) || m.shown(o) == Shown::Hidden {
+                continue;
             }
-            for o in m.options() {
-                if matches!(o.kind, Kind::Info(_)) || m.shown(o) == Shown::Hidden {
-                    continue;
-                }
-                let place = match (o.group, is_own) {
-                    ("", _) => about.name.to_owned(),
-                    (group, _) => format!("{} · {group}", about.name),
-                };
-                let hit = Hit::Option {
-                    module: about.id,
-                    tab: o.category,
-                    title: o.title,
-                };
-                let more = format!("{} {}", o.about, o.keywords.join(" "));
-                add(hit, icon, o.title, &place, &more, 0);
-            }
-        }
-        if !query.is_empty() {
-            for p in Palette::ALL {
-                add(Hit::Theme(*p), "paintbrush", p.label(), "Theme", "", 0);
-            }
+            let place = match o.group {
+                "" => about.name.to_owned(),
+                group => format!("{} · {group}", about.name),
+            };
+            let hit = Hit::Option {
+                module: about.id,
+                tab: o.category,
+                title: o.title,
+            };
+            let doc = Doc {
+                title: o.title.into(),
+                about: o.about.into(),
+                module: about.name.into(),
+                module_about: about.text.into(),
+                place: vec![o.category.into(), o.group.into()],
+                tags: o.keywords.iter().map(|t| (*t).to_owned()).collect(),
+                ..Doc::default()
+            };
+            add(hit, icon, &place, doc);
         }
     }
-    // Stable: what scores the same stays in the menu's order.
-    out.sort_by_key(|f| std::cmp::Reverse(f.score));
-    out.truncate(60);
+    for p in Palette::ALL {
+        let doc = Doc {
+            title: p.label().into(),
+            place: vec!["Theme".into()],
+            ..Doc::default()
+        };
+        add(Hit::Theme(*p), "paintbrush", "Theme", doc);
+    }
     out
 }
 
 impl Hub {
+    /// Lets the model read everything, once each time the menu opens.
+    pub(crate) fn teach(&mut self, ui: &Ui) {
+        let on = SMART_SEARCH.get().enabled;
+        if on && (!self.finder.told || smart_search::meaning().is_blank()) {
+            let finder = Finder::gather(ui, false);
+            smart_search::meaning().learn(&finder.index.docs);
+        }
+        self.finder.told = on;
+    }
+
+    /// Forgets what the search went through: things may have changed when it opens again.
+    pub(crate) fn search_anew(&mut self) {
+        let told = self.finder.told;
+        self.finder = Finder {
+            told,
+            ..Finder::default()
+        };
+    }
+
     pub(crate) fn search(&mut self, ui: &mut Ui) {
+        self.search_anew();
         ui.mem.edit = None;
         self.mem.leave_edit();
         self.popup = Some(Popup::Search {
@@ -242,7 +327,18 @@ impl Hub {
             ui.mem.edit = None;
             return false;
         }
-        let found = find(ui, text, key);
+        if self.finder.all.is_empty() {
+            let told = self.finder.told;
+            self.finder = Finder::gather(ui, key.is_some());
+            self.finder.told = told;
+        }
+        self.finder.find(text);
+        let found: Vec<&Found> = self
+            .finder
+            .list
+            .iter()
+            .map(|i| &self.finder.all[*i])
+            .collect();
         let area = [x + 8.0, y + 66.0, w - 16.0, h - 100.0];
         if found.is_empty() {
             ui.empty(area, "search", &format!("Nothing matches “{text}”."));
@@ -306,12 +402,23 @@ impl Hub {
             hx += ui.key_hint(key, (hx, y + h - 16.0), Align::Left) + 6.0;
             hx += ui.text(does, (hx, y + h - 16.0), CAPTION, Align::Left, ui.t.muted) + 16.0;
         }
-        let Some(found) = go.and_then(|i| found.get(i)) else {
+        let meaning = smart_search::meaning();
+        let doing = match meaning.state() {
+            State::Fetching => "Smart Search is loading…".into(),
+            State::Learning => format!("Smart Search is reading: {:.0}%", meaning.done() * 100.0),
+            State::Failed => "Smart Search could not load".into(),
+            State::Off | State::Ready => String::new(),
+        };
+        if key.is_none() && !doing.is_empty() {
+            let at = (x + w - 16.0, y + h - 16.0);
+            ui.text(&doing, at, CAPTION, Align::Right, ui.t.muted);
+        }
+        let Some(hit) = go.and_then(|i| found.get(i)).map(|f| f.hit.clone()) else {
             return true;
         };
         ui.mem.sound(Sound::Click);
         ui.mem.edit = None;
-        match (&found.hit, key) {
+        match (&hit, key) {
             (Hit::Bind(of), Some(key)) => keybinds::bind(ui, of, Some(Keybind::key(key))),
             (Hit::Bind(_), None) => {}
             (Hit::Page(page), _) => self.go(page.clone()),

@@ -52,7 +52,10 @@ impl Vision {
 
     fn slow_start(&mut self) {
         if !self.in_world {
-            return self.tell("Slow Mod Finder", "Join a world first and stand still there.");
+            return self.tell(
+                "Slow Mod Finder",
+                "Join a world first and stand still there.",
+            );
         }
         let mut candidates = Vec::new();
         let mut names = Vec::new();

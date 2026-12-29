@@ -34,9 +34,9 @@ pub fn instability(values: &[f64]) -> f64 {
     if values.len() < 2 {
         return 0.0;
     }
-    let (low, high) = values
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(low, high), v| (low.min(*v), high.max(*v)));
+    let (low, high) = values.iter().fold((f64::MAX, f64::MIN), |(low, high), v| {
+        (low.min(*v), high.max(*v))
+    });
     match median(values) {
         middle if middle > 0.0 => (high - low) / middle,
         _ => f64::INFINITY,

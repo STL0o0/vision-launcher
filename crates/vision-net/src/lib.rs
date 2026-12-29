@@ -22,6 +22,16 @@ pub fn get(url: &str) -> Option<Vec<u8>> {
     body(url, agent().get(url).call())
 }
 
+/// A file of up to `most` bytes, for something the player turned on. It may take its time.
+pub fn download(url: &str, most: u64) -> Option<Vec<u8>> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(30))
+        .user_agent("Vision")
+        .build();
+    body_of(url, agent.get(url).call(), most)
+}
+
 /// What is at an address that somebody else wrote. Nothing in the player's own network is asked,
 /// also when the address leads there by a detour.
 pub fn public(url: &str) -> Option<Vec<u8>> {
@@ -85,6 +95,10 @@ pub fn post_text(url: &str, text: &str) -> Option<serde_json::Value> {
 }
 
 fn body(url: &str, answer: Result<ureq::Response, ureq::Error>) -> Option<Vec<u8>> {
+    body_of(url, answer, MOST)
+}
+
+fn body_of(url: &str, answer: Result<ureq::Response, ureq::Error>, most: u64) -> Option<Vec<u8>> {
     if let Err(e) = &answer {
         // The address may hold where the player lives.
         let host = url.split('/').nth(2).unwrap_or_default();
@@ -95,7 +109,7 @@ fn body(url: &str, answer: Result<ureq::Response, ureq::Error>) -> Option<Vec<u8
         log::warn!("nothing from {host}: {why}");
     }
     let mut bytes = Vec::new();
-    let mut body = answer.ok()?.into_reader().take(MOST);
+    let mut body = answer.ok()?.into_reader().take(most);
     body.read_to_end(&mut bytes).ok()?;
     Some(bytes)
 }

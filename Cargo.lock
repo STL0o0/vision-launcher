@@ -7815,6 +7815,7 @@ dependencies = [
  "vision-hud",
  "vision-media",
  "vision-mods",
+ "vision-search",
 ]
 
 [[package]]
@@ -7854,6 +7855,7 @@ dependencies = [
  "serde_json",
  "vision-config",
  "vision-net",
+ "vision-search",
 ]
 
 [[package]]
@@ -7871,6 +7873,16 @@ dependencies = [
  "log",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "vision-search"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde_json",
+ "sha2 0.10.9",
+ "vision-net",
 ]
 
 [[package]]

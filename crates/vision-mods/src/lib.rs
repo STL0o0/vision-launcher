@@ -26,6 +26,7 @@ pub mod nick_hider;
 pub mod particles;
 pub mod skin_layers;
 pub mod slow;
+pub mod smart_search;
 pub mod snow;
 pub mod sounds;
 pub mod team_colors;
@@ -84,6 +85,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &FPS_LIMITER,
         &tweaks::low_latency::LOW_LATENCY,
         &slow::SLOW_MODS,
+        &smart_search::SMART_SEARCH,
         &tweaks::entity_limits::ENTITY_LIMITS,
         &crash::CRASH_SCREEN,
     ]
@@ -123,6 +125,7 @@ pub fn press(module: &str, key: &str) -> bool {
         ("zoom", _) => zoom::press(key),
         ("nick_hider", _) => nick_hider::press(key),
         ("better_chat", _) => chat::press(key),
+        ("smart_search", _) => smart_search::press(key),
         ("chat_tweaks", _) => chat_tweaks::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
