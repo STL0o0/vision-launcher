@@ -31,7 +31,9 @@ WizardImageFile={#Art}\side.png
 WizardSmallImageFile={#Art}\small.png
 Compression=lzma2/max
 SolidCompression=yes
-CloseApplications=yes
+; The launcher has no answer to a polite request; a running game is left alone, Setup then asks
+CloseApplications=force
+CloseApplicationsFilter=vision.exe
 OutputDir={#Out}
 OutputBaseFilename=Vision-Setup
 
