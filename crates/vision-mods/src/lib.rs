@@ -9,6 +9,7 @@ pub mod damage_tint;
 pub mod glint;
 pub mod hitboxes;
 mod mix;
+pub mod motion_blur;
 pub mod nametags;
 pub mod team_colors;
 
@@ -26,6 +27,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &damage_tint::DAMAGE_TINT,
         &glint::GLINT,
         &color_saturation::COLOR_SATURATION,
+        &motion_blur::MOTION_BLUR,
     ]
 }
 
@@ -35,6 +37,7 @@ pub fn frame() {
         damage_tint::dress(look);
         glint::dress(look);
         color_saturation::dress(look);
+        motion_blur::dress(look);
     });
 }
 

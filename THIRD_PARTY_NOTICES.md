@@ -109,6 +109,8 @@ its interface.
   are adapted from ShinyPots by RoccoDev, LGPL-3.0.
 - [ColorSaturation](https://github.com/Polyfrost/ColorSaturation) (`f076f4efc2d7e49a03147b4e82028f24889f5468`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Color Saturation: the picture's colours.
+- [PolyBlur](https://github.com/Polyfrost/PolyBlur) (`e67d7588283becd427297920ba5d4af427907534`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Motion Blur; its phosphor blur is by TheKodeToad, from Sol Client.
 
 ## Catnip / Ponder
 
