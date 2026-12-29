@@ -7,6 +7,7 @@ mod host;
 mod hud;
 mod menus;
 pub mod parts;
+mod replay;
 mod slow;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,7 @@ use vision_hub::{
     Bench, Event, Frame, Hub, Menus, Mouse, PREFS, menus::scenes::Scenes, prefs::Font,
 };
 use vision_hud::{Facts, LAYER, look::STYLE, vanilla::MINECRAFT};
+use vision_replay::settings::REPLAY;
 use winit::{
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::{ModifiersState, PhysicalKey},
@@ -40,13 +42,16 @@ use winit::{
 pub use host::Player;
 pub use hud::{frame, happen, has_huds};
 pub use menus::Show;
+pub use replay::ReplayKey;
 pub use slow::SlowSays;
+pub use vision_config;
 pub use vision_hub::{PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
 pub use vision_hud;
 pub use vision_media::Now;
 pub use vision_mods::{self as mods, crosshair};
 pub use vision_mods_agpl::{self as agpl, sprint};
 pub use vision_net;
+pub use vision_replay;
 
 /// What plays on this computer.
 pub fn song() -> Option<Now> {
@@ -58,6 +63,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
     let mut all = vision_mods::modules();
     all.extend(vision_mods_agpl::modules());
     all.push(&MINECRAFT);
+    all.push(&REPLAY);
     all.sort_by_key(|m| m.about().name);
     all
 }
@@ -117,6 +123,10 @@ enum Mode {
     Closed,
     Menu,
     Editor,
+    /// Replay's editor.
+    Studio,
+    /// The name of a take is asked for.
+    Naming,
 }
 
 pub struct Vision {
@@ -143,6 +153,7 @@ pub struct Vision {
     clipboard: SystemClipboard,
     exports: PathBuf,
     root: PathBuf,
+    replay: replay::Replay,
     /// The Slow Mod Finder while it runs, and what the game has to say for it.
     slow: Option<slow::Slow>,
     slow_says: Option<slow::SlowSays>,
@@ -150,6 +161,10 @@ pub struct Vision {
     in_world: bool,
     /// The menu closed by itself: the game has to hear of it.
     closes: bool,
+    /// No field of the game's waits for letters: the keys that record work over its screens.
+    pub may_record: bool,
+    /// A screen of the game's is over Replay's editor, which waits for it to close.
+    pub aside: bool,
     /// The keys and buttons held, by Minecraft's names.
     held: HashSet<String>,
     /// The font as the game's options last had it: the menu and the options both change it.
@@ -181,7 +196,16 @@ pub fn pauses() -> bool {
 
 /// Whether the game's HUD is hidden behind the menu. The editor needs it to be seen.
 pub fn hides_hud() -> bool {
-    let editing = VISION.with_borrow(|v| v.as_ref().is_some_and(Vision::is_editing));
+    let (editing, studio) = VISION.with_borrow(|v| {
+        let v = v.as_ref();
+        (
+            v.is_some_and(Vision::is_editing),
+            v.is_some_and(Vision::has_studio),
+        )
+    });
+    if studio {
+        return !REPLAY.get().hud;
+    }
     PREFS.get().hide_hud && !editing
 }
 
@@ -217,6 +241,7 @@ impl Vision {
     fn new(folder: &Path) -> Self {
         let modules = modules();
         vision_hud::widgets::add(vision_mods_agpl::HUDS.to_vec());
+        vision_hud::widgets::add(vec![&vision_replay::hud::RECORDING]);
         let mut documents: Vec<&'static dyn Document> = vec![&PREFS, &STYLE, &LAYER];
         documents.extend(modules.iter().map(|m| *m as &'static dyn Document));
         let root = folder.join("vision");
@@ -228,10 +253,13 @@ impl Vision {
             play: hud::Play::default(),
             exports: root.join("exports"),
             root: root.clone(),
+            replay: replay::Replay::default(),
             slow: None,
             slow_says: None,
             in_world: false,
             closes: false,
+            may_record: false,
+            aside: false,
             store: Store::open(root, documents),
             modules,
             mode: Mode::Closed,
@@ -248,7 +276,7 @@ impl Vision {
     }
 
     pub fn is_open(&self) -> bool {
-        self.mode != Mode::Closed
+        self.mode != Mode::Closed && !(self.aside && self.mode == Mode::Studio)
     }
 
     pub fn is_editing(&self) -> bool {
@@ -300,7 +328,12 @@ impl Vision {
         if self.mode == Mode::Editor {
             self.hub.close_editor();
         }
-        self.mode = Mode::Closed;
+        // What was over Replay's editor goes back to it.
+        self.mode = if self.replay.studio.is_some() {
+            Mode::Studio
+        } else {
+            Mode::Closed
+        };
         self.events.clear();
         self.store.save();
     }
@@ -391,13 +424,13 @@ impl Vision {
                 _ => return Took::No,
             }
         }
-        let types = self.hub.wants_keys() || self.menus.wants_keys();
+        let types = self.typing();
         if !types && name.is_some_and(|name| ALWAYS.contains(&name)) {
             return Took::No;
         }
         if self.is_open()
             && let Some(asked) = asked
-            && !self.hub.wants_keys()
+            && !types
             && self.again(asked)
         {
             return Took::Yes;
@@ -454,6 +487,7 @@ impl Vision {
         match (self.mode, asked) {
             (Mode::Editor, Took::Open) => self.open(),
             (Mode::Menu, Took::EditHud) => self.edit(),
+            (Mode::Studio | Mode::Naming, _) => return false,
             _ if PREFS.get().key_closes => self.hub.close(),
             _ => return false,
         }
@@ -474,12 +508,21 @@ impl Vision {
                     modifiers,
                     held: &held,
                 };
+                self.replay.pressed(&press, true);
                 vision_mods_agpl::pressed(&press);
                 vision_mods::pressed(&press);
             }
             if pressed && PREFS.get().hide_huds_key.pressed_by(name, modifiers, held) {
                 self.play.hidden = !self.play.hidden;
             }
+        } else if self.may_record {
+            let held = |k: &str| self.held.contains(k);
+            let press = Press {
+                key: name,
+                modifiers,
+                held: &held,
+            };
+            self.replay.pressed(&press, false);
         }
         if pressed {
             self.held.insert(name.into());
@@ -524,6 +567,13 @@ impl Vision {
                 settings,
                 ..Asked::default()
             };
+        }
+        if matches!(self.mode, Mode::Studio | Mode::Naming) {
+            let requests = self.draw_replay(around);
+            if requests.contains(&Request::Close) {
+                self.close();
+            }
+            return Asked { requests, settings };
         }
         let mut nowhere = hud::Nowhere;
         let mut blank = Facts::default();

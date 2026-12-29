@@ -713,7 +713,9 @@ impl Game<'_> {
     /// frame, not per item (`GameRenderer.extractOptions`).
     pub(super) fn capture_glint_frame(&self) -> item_render::GlintFrame {
         item_render::GlintFrame {
-            millis: if let Some(export) = &self.export {
+            millis: if let Some(millis) = super::vision_replay_export::shot_millis() {
+                millis as f32
+            } else if let Some(export) = &self.export {
                 export.elapsed().as_secs_f32() * 1000.0
             } else if self.clock.still() {
                 self.visual_millis() as f32

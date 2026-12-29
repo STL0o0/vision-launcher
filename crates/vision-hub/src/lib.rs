@@ -6,14 +6,14 @@
 //! [`Hub::take_requests`].
 mod about;
 mod drawing;
-mod edit;
+pub mod edit;
 mod editor;
 mod keybinds;
 pub mod menus;
 mod mods;
-mod options;
+pub mod options;
 mod pick;
-mod popups;
+pub mod popups;
 pub mod prefs;
 mod profiles;
 mod search;
@@ -26,7 +26,7 @@ mod themes;
 pub mod toasts;
 pub mod tour;
 pub mod ui;
-mod widgets;
+pub mod widgets;
 
 pub use editor::Bench;
 pub use menus::Menus;

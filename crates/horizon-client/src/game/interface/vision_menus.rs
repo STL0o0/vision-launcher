@@ -30,6 +30,7 @@ use vision_client::{
         scenes::{self, Making},
     },
     vision_hud::photo::{Photo, Ready},
+    vision_replay::settings::REPLAY,
 };
 
 /// How many worlds and servers the lobby has at hand.
@@ -580,6 +581,7 @@ fn ask_title(title: &mut Title, ask: &Ask) -> Action {
             Open::Accessibility => button(title, main::ACCESSIBILITY),
             Open::Quit => button(title, main::QUIT),
             Open::Credits => Action::Credits,
+            Open::Replays => Action::None,
             Open::NewWorld => {
                 title.open_new_world();
                 Action::None
@@ -786,6 +788,7 @@ impl Game<'_> {
                 tip,
             })
             .collect();
+        rows.extend(self.vision_recording_rows());
         let order = |row: &Row| match row.id {
             0 => 0,
             1 => 1,
@@ -935,6 +938,7 @@ impl Game<'_> {
             opened,
             online,
             friends,
+            replays: REPLAY.get().on,
             marks: &marks,
         };
         let Asked {
@@ -1012,11 +1016,12 @@ impl Game<'_> {
                 Request::OpenFolder(path) => super::vision_hub::show_folder(&path),
                 Request::OpenFile(_) | Request::OpenLink(_) => super::vision_hub::show(&request),
                 Request::Menu(Ask::Row(id)) => {
-                    if self.screen == Screen::Paused {
+                    if self.screen == Screen::Paused && !self.vision_recording_row(id) {
                         self.execute_pause_action(id)?;
                     }
                 }
                 Request::Menu(Ask::SaveScene) => self.vision_scene_by_hand(),
+                Request::Menu(Ask::Open(Open::Replays)) => self.vision_open_editor(),
                 Request::Menu(ask) => {
                     if let Some(title) = &mut self.title {
                         let action = ask_title(title, &ask);
@@ -1093,6 +1098,7 @@ impl Loading {
             opened: title.lobby_opens().0,
             online: title.allows_multiplayer,
             friends: multiplayer::has_title_entry(),
+            replays: false,
             marks: &marks,
         };
         let Asked { requests, settings } = with(|v| v.draw_menus(around, show));

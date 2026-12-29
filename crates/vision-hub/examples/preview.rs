@@ -352,6 +352,7 @@ impl Preview {
                 opened: 1.0,
                 online: true,
                 friends: true,
+                replays: true,
             };
             menus.draw(frame, &facts, &[]);
             for request in menus.take_requests() {
@@ -369,6 +370,15 @@ impl Preview {
         }
         self.took = started.elapsed();
         self.now += 0.05;
+        self.patch(&batch);
+        for request in self.hub.take_requests() {
+            println!("  asked: {request:?}");
+        }
+        batch
+    }
+
+    /// Keeps the atlas as the batch left it.
+    fn patch(&mut self, batch: &HudBatch) {
         let patches = self.atlas.font.take_patches();
         for p in patches.iter().chain(&batch.patches) {
             for row in 0..p.height {
@@ -378,10 +388,6 @@ impl Preview {
                 self.pixels[to..to + n].copy_from_slice(&p.rgba[from..from + n]);
             }
         }
-        for request in self.hub.take_requests() {
-            println!("  asked: {request:?}");
-        }
-        batch
     }
 
     fn rest(&mut self) {
@@ -441,6 +447,10 @@ impl Preview {
     fn shot(&mut self, name: &str) {
         self.rest();
         let batch = self.frame(Vec::new());
+        self.save(name, &batch);
+    }
+
+    fn save(&self, name: &str, batch: &HudBatch) {
         let mut shot = Shot::new(self.size);
         if self.menus.is_some() {
             // As light as a world by day.
@@ -538,6 +548,10 @@ fn main() {
         nothing: false,
     };
     PREFS.change(|p| p.first_tours = false);
+    if std::env::var_os("ONLY_REPLAY").is_some() {
+        studio(&mut p);
+        return;
+    }
     if std::env::var_os("ONLY_CROSSHAIR").is_some() {
         crosshair(&mut p);
         return;
@@ -995,4 +1009,177 @@ fn editor(p: &mut Preview) {
     p.key("f1");
     p.shot("editor_shortcuts");
     p.key("escape");
+}
+
+/// The replay editor over recordings with nothing real in them.
+fn studio(p: &mut Preview) {
+    use vision_replay::{
+        camera::{CameraKey, Pose},
+        desk::{Desk, Shown},
+        file::{Clip, Header, Highlight, Marker, Record, Writer, kind},
+        library::{append_thumbnail, thumbnail},
+        view::Studio,
+    };
+    let root = p.out.join("replays");
+    let folders = vision_replay::settings::REPLAY.get().folders(&root);
+    let demo = |name: &str, world: &str, end: i32, seed: u32| {
+        let path = folders.file(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let header = Header {
+            protocol: 1,
+            game: "26.3".into(),
+            uuid: 0,
+            name: "Player".into(),
+            local: true,
+            world: world.into(),
+        };
+        let writer = Writer::create(&path, &header).unwrap();
+        let write = |k, tick, bytes: Vec<u8>| writer.write(Record::new(k, tick, bytes));
+        write(kind::WORLD, 0, Vec::new());
+        write(kind::SPAWN, 0, Vec::new());
+        write(kind::MARKER, 0, vec![Marker::Start as u8]);
+        for tick in 0..end {
+            let busy = (tick as f32 / 37.0 + seed as f32).sin().abs() * 9.0;
+            for _ in 0..busy as i32 {
+                write(kind::PLAY, tick, vec![0; 4]);
+            }
+            if tick == end / 2 {
+                write(kind::SCREEN, tick, b"inventory".to_vec());
+                write(kind::HIGHLIGHT, tick, Highlight::encode(0xFF_AA00, "Kill"));
+            }
+            if tick == end / 2 + 40 {
+                write(kind::SCREEN, tick, Vec::new());
+            }
+        }
+        write(kind::MARKER, end, vec![Marker::Stop as u8]);
+        if name.contains(".clip.") {
+            write(kind::CLIP, end, Clip::new(20, end - 20).encode());
+        }
+        writer.close().unwrap();
+        for tick in (0..end).step_by(100) {
+            let rgb: Vec<u8> = (0..160 * 90)
+                .flat_map(|i| {
+                    let (x, y) = (i % 160, i / 90);
+                    [(x + tick) as u8, 120 + (seed * 30) as u8, (y / 2) as u8]
+                })
+                .collect();
+            let picture = thumbnail(tick, [160, 90], &rgb).unwrap();
+            append_thumbnail(&path, &picture).unwrap();
+        }
+    };
+    let today = chrono::Local::now().format("%Y-%m-%d");
+    demo(
+        &format!("{today}_14-05-10-000.vreplay"),
+        "Survival with friends",
+        1400,
+        1,
+    );
+    demo(&format!("{today}_12-30-00-000.vreplay"), "Bed Wars", 900, 2);
+    demo("2026-12-01_20-00-00-000.vreplay", "Bed Wars", 2400, 3);
+    demo(
+        &format!("{today}_14-05-10-000.clip.vreplay"),
+        "Survival with friends",
+        400,
+        4,
+    );
+
+    let mut studio = Studio::new(Desk::open(&root, 1));
+    let look = Pose::new([0.0, 70.0, 0.0], 0.0, 10.0);
+    let run = |p: &mut Preview, s: &mut Studio, events: Vec<Event>| {
+        let clips = s.desk.clips();
+        let at = vision_replay::timeline::locate(clips, s.desk.playhead);
+        let shown = at.map(|at| Shown {
+            file: folders.file(&clips[at.index].file),
+            tick: clips[at.index].source_tick(at.offset),
+            settled: true,
+            view: Some(look),
+        });
+        s.desk.advance(shown);
+        let mut batch = HudBatch::scratch(p.size);
+        p.atlas.font.begin_frame(batch.scale);
+        let (screen, gui) = ((batch.width, batch.height), batch.scale);
+        s.draw(Frame {
+            open: true,
+            modifiers: p.modifiers,
+            batch: &mut batch,
+            atlas: &p.atlas,
+            screen,
+            gui,
+            mouse: (p.mouse.0 / gui, p.mouse.1 / gui),
+            events,
+            now: p.now,
+            host: &mut p.game,
+            store: &mut p.store,
+            modules: &p.modules,
+        });
+        p.now += 0.05;
+        p.patch(&batch);
+        for ask in s.take_asked() {
+            println!("  asked: {ask:?}");
+        }
+        batch
+    };
+    let shot = |p: &mut Preview, s: &mut Studio, name: &str| {
+        for _ in 0..14 {
+            run(p, s, Vec::new());
+        }
+        let batch = run(p, s, Vec::new());
+        p.save(name, &batch);
+    };
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        run(p, &mut studio, Vec::new());
+        if !studio.desk.scanning() {
+            break;
+        }
+    }
+    shot(p, &mut studio, "replay_empty");
+    let infos: Vec<_> = studio.desk.library.to_vec();
+    studio.desk.add(&infos);
+    studio.desk.change_clip(0, |c| {
+        c.crossfade = 20;
+        c.fade_in = 40;
+    });
+    studio.desk.add_title(60);
+    studio
+        .desk
+        .change_title(0, |t| t.text = "Best moments".into());
+    studio.desk.seek_to(80);
+    shot(p, &mut studio, "replay_title");
+    studio.desk.change_clip(0, |c| {
+        c.camera = [(40, 0.0), (200, 12.0), (320, 40.0)]
+            .map(|(t, x)| CameraKey::new(t, Pose::new([x, 72.0, 30.0], 180.0, 5.0)))
+            .to_vec();
+    });
+    studio.desk.select_clip(0);
+    let key = |name: &str, modifiers| Event::Key {
+        name: format!("key.keyboard.{name}"),
+        modifiers,
+    };
+    let press = |p: &mut Preview, s: &mut Studio, (x, y): (f32, f32), button| {
+        p.mouse = (x, y);
+        run(p, s, Vec::new());
+        run(p, s, vec![Event::Press(button)]);
+        run(p, s, vec![Event::Release(button)]);
+    };
+    run(p, &mut studio, vec![key("i", 1), key("f", 0)]);
+    shot(p, &mut studio, "replay_clip");
+    studio.desk.stop_flying();
+    let at = vision_replay::layout::KeyRef { clip: 0, key: 1 };
+    studio.desk.jump_to_key(at);
+    studio.desk.selected = vision_replay::desk::Selected::Key(at);
+    shot(p, &mut studio, "replay_key");
+    let (w, h) = (p.size[0] as f32, p.size[1] as f32);
+    press(p, &mut studio, (w * 0.3, h * 0.95), Mouse::Right);
+    shot(p, &mut studio, "replay_menu");
+    run(p, &mut studio, vec![key("escape", 0)]);
+    run(p, &mut studio, vec![Event::Text('?')]);
+    shot(p, &mut studio, "replay_keys");
+    run(p, &mut studio, vec![key("escape", 0)]);
+    studio.desk.deleting = Some(infos[..1].to_vec());
+    shot(p, &mut studio, "replay_delete");
+    studio.desk.deleting = None;
+    // The Export tab.
+    press(p, &mut studio, (w * 0.098, h * 0.026), Mouse::Left);
+    shot(p, &mut studio, "replay_export");
 }

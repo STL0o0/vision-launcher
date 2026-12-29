@@ -255,7 +255,8 @@ impl Game<'_> {
         self.native_shaders.hand_materials.borrow_mut().clear();
         // F1 hides both; a native HUD mode may keep the hands visible. The
         // replay player's hands remain visible in first person.
-        if !self.ui.hands_drawn(
+        if self.vision_hides_hand()
+            || !self.ui.hands_drawn(
             self.spectator(),
             self.sleeping.is_some(),
             self.camera_type.is_first_person(),

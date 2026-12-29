@@ -20,6 +20,7 @@ impl Game<'_> {
             return;
         }
         self.player_broke_block(state);
+        self.vision_broke(pos, state);
         // Block.playerWillDestroy's destroy event (particles and the break
         // sound). 26.4 dropped BaseFireBlock's override, so fire predicts
         // them too.

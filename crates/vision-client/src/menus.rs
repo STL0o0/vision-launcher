@@ -22,6 +22,7 @@ pub struct Show<'a> {
     pub opened: f32,
     pub online: bool,
     pub friends: bool,
+    pub replays: bool,
     /// The parts of the game's own menu that its tour points at, in GUI pixels.
     pub marks: &'a [(&'static str, Rect)],
 }
@@ -131,6 +132,7 @@ impl Vision {
             opened: show.opened,
             online: show.online,
             friends: show.friends,
+            replays: show.replays,
         };
         self.menus.draw(frame, &facts, show.marks);
         let mut requests = self.menus.take_requests();

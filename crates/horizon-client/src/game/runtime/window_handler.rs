@@ -487,6 +487,7 @@ impl Game<'_> {
             horizon_client::gfx::safe_start::clear(&Self::options_path());
         }
         vision_client::save();
+        self.vision_replay_ends();
         self.cancel_export_on_quit();
         self.end_screenshot_sequence(Err("cancelled: the game is closing".into()));
         self.pad_close_output();
@@ -687,7 +688,7 @@ impl Game<'_> {
             if synthesizes_the_frame(
                 self.options.offscreen,
                 self.options.paced_by_split,
-                self.has_scripted_frames(),
+                self.has_scripted_frames() || super::vision_replay_export::filming(),
                 self.frame_drawn,
             ) {
                 // Offscreen frames don't wait for the window to be drawn: an
@@ -911,6 +912,13 @@ impl ApplicationHandler for Game<'_> {
     fn device_event(&mut self, event_loop: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
         #[cfg(target_os = "android")]
         if self.window.is_none() {
+            return;
+        }
+        if self.focused
+            && let DeviceEvent::MouseMotion { delta: (x, y) } = event
+            && self.vision_mouse_steers(x, y)
+        {
+            self.last_input = Instant::now();
             return;
         }
         // A mod's own screen that grabbed the pointer reads its motion itself.

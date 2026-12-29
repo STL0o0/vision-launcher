@@ -1109,7 +1109,7 @@ impl Hub {
 }
 
 /// `text` as a number, without the unit it may still have.
-pub(crate) fn read_number(text: &str, range: &vision_config::option::Range) -> Option<f64> {
+pub fn read_number(text: &str, range: &vision_config::option::Range) -> Option<f64> {
     let text = text.trim();
     // A value written as 80% of 0..1 is typed the same way.
     let percent = text.ends_with('%') && range.unit != "%";

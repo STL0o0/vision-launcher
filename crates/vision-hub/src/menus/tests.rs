@@ -64,6 +64,7 @@ impl Room {
             opened: 1.0,
             online: true,
             friends: true,
+            replays: true,
         };
         let menus = &mut self.menus;
         self.desk

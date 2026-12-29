@@ -18,10 +18,18 @@ pub(crate) struct Region<'a> {
     pub size: [u32; 2],
     /// The box around the run's quads in pixels, `[x0, y0, x1, y1]`.
     pub bounds: [f32; 4],
+    /// Less than 0 for a [`crate::hud::HudBatch::mirror_region`].
     pub strength: f32,
     pub vertices: &'a wgpu::Buffer,
     pub range: std::ops::Range<u32>,
     pub pixels_per_gui: f32,
+}
+
+impl Region<'_> {
+    /// The part of the frame's width a mirror leaves out on either side.
+    fn mirrors(&self) -> Option<f32> {
+        (self.strength < 0.0).then_some(-self.strength - 1.0)
+    }
 }
 
 /// `bounds` grown by `by` pixels and cut to a frame of `size`, as `[x, y, w, h]`: `None`
@@ -66,7 +74,7 @@ pub struct MenuBlur {
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
     /// Draws a region's blurred pixels over the frame, inside its rounded rectangle.
-    composite: wgpu::RenderPipeline,
+    region_pipeline: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     /// One per pass, then the half-size copy's.
     uniforms: Vec<wgpu::Buffer>,
@@ -154,7 +162,7 @@ impl MenuBlur {
             multiview_mask: None,
             cache: None,
         });
-        let composite = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let region_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Region blur"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
@@ -202,7 +210,7 @@ impl MenuBlur {
         Self {
             layout,
             pipeline,
-            composite,
+            region_pipeline,
             sampler,
             uniforms,
             region_uniforms: Vec::new(),
@@ -428,6 +436,15 @@ impl MenuBlur {
         if !self.ready(device, size) {
             return;
         }
+        if let Some(margin) = region.mirrors() {
+            let data = Uniform {
+                size_dir: [size[0] as f32, size[1] as f32, region.pixels_per_gui, 1.0],
+                radius: [margin, 0.0, 0.0, 0.0],
+            };
+            let source = if self.half { 2 } else { 0 };
+            self.composite(device, queue, encoder, region, (source, data), timing);
+            return;
+        }
         let work = self.work_size(size);
         let radius = region.strength.round_ties_even();
         let radius = if self.half { radius / 2.0 } else { radius };
@@ -492,8 +509,20 @@ impl MenuBlur {
             size_dir: [size[0] as f32, size[1] as f32, region.pixels_per_gui, 0.0],
             radius: [0.0; 4],
         };
+        self.composite(device, queue, encoder, region, (0, data), timing);
+    }
+    /// Draws the target `source` in the rectangles of `region`.
+    fn composite(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        region: &Region<'_>,
+        (source, data): (usize, Uniform),
+        timing: Option<&mut crate::gfx::pack_timing::PassTiming>,
+    ) {
         let uniform = self.region_uniform(device, queue, data);
-        let group = self.group(device, &self.targets[0].1, &uniform);
+        let group = self.group(device, &self.targets[source].1, &uniform);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Region blur"),
             timestamp_writes: timing.and_then(|t| t.writes("Menu blur")),
@@ -508,7 +537,7 @@ impl MenuBlur {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(&self.composite);
+        pass.set_pipeline(&self.region_pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.set_vertex_buffer(0, region.vertices.slice(..));
         pass.draw(region.range.clone(), 0..1);
@@ -526,7 +555,11 @@ impl MenuBlur {
         }
         // As far as `region` reads: three radii, and half size's rounding.
         let reach = 6 * region.strength.ceil() as u32 + 8;
-        let Some([x, y, width, height]) = inflate(region.bounds, reach, region.size) else {
+        let part = match region.mirrors() {
+            Some(_) => Some([0, 0, region.size[0], region.size[1]]),
+            None => inflate(region.bounds, reach, region.size),
+        };
+        let Some([x, y, width, height]) = part else {
             return;
         };
         let source = self.source(device, region.size).0;
@@ -791,6 +824,86 @@ mod tests {
         }
     }
 
+    /// `picture` with the region `hud` has, which is x 32..96, y 16..48.
+    fn with_region(
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        half: bool,
+        size: [u32; 2],
+        picture: &[u8],
+        hud: &crate::hud::HudBatch,
+    ) -> Vec<u8> {
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let extent = wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        };
+        let frame = wgpu::util::DeviceExt::create_texture_with_data(
+            device,
+            queue,
+            &wgpu::TextureDescriptor {
+                label: None,
+                size: extent,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            picture,
+        );
+        let view = frame.create_view(&Default::default());
+        let vertices = wgpu::util::DeviceExt::create_buffer_init(
+            device,
+            &wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&hud.vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            },
+        );
+        let out = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(size[0] * size[1] * 4),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let (_, strength) = hud.blur_regions(0..6).next().unwrap();
+        let mut blur = MenuBlur::new(device, format, half);
+        let region = Region {
+            target: &view,
+            size,
+            bounds: [32.0, 16.0, 96.0, 48.0],
+            strength,
+            vertices: &vertices,
+            range: 0..6,
+            pixels_per_gui: 2.0,
+        };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        blur.copy_region(device, &mut encoder, &frame, &region);
+        blur.region(device, queue, &mut encoder, &region, None);
+        encoder.copy_texture_to_buffer(
+            frame.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &out,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(size[0] * 4),
+                    rows_per_image: None,
+                },
+            },
+            extent,
+        );
+        queue.submit([encoder.finish()]);
+        out.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        out.slice(..).get_mapped_range().unwrap().to_vec()
+    }
+
     /// A region blur changes the pixels inside its rounded rectangle and no others, at
     /// either size.
     #[test]
@@ -799,84 +912,16 @@ mod tests {
         let Some((_, device, queue)) = crate::gfx::test_gpu::optional_device() else {
             return;
         };
-        let format = wgpu::TextureFormat::Rgba8Unorm;
         let size = [128, 64];
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
         // Stripes two pixels wide.
         let stripes: Vec<u8> = (0..size[0] * size[1])
             .flat_map(|i| if i % 4 < 2 { [255; 4] } else { [0, 0, 0, 255] })
             .collect();
         for half in [false, true] {
-            let frame = wgpu::util::DeviceExt::create_texture_with_data(
-                &device,
-                &queue,
-                &wgpu::TextureDescriptor {
-                    label: None,
-                    size: extent,
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::COPY_SRC
-                        | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                    texture_binding_view_dimension: None,
-                },
-                wgpu::util::TextureDataOrder::LayerMajor,
-                &stripes,
-            );
-            let view = frame.create_view(&Default::default());
-            // GUI units of two pixels: the rectangle is x 32..96, y 16..48.
+            // GUI units of two pixels.
             let mut hud = crate::hud::HudBatch::scratch(size);
             hud.blur_region([16.0, 8.0, 32.0, 16.0], 6.0, 4.0);
-            let vertices = wgpu::util::DeviceExt::create_buffer_init(
-                &device,
-                &wgpu::util::BufferInitDescriptor {
-                    label: None,
-                    contents: bytemuck::cast_slice(&hud.vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                },
-            );
-            let out = device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: u64::from(size[0] * size[1] * 4),
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            let mut blur = MenuBlur::new(&device, format, half);
-            let region = Region {
-                target: &view,
-                size,
-                bounds: [32.0, 16.0, 96.0, 48.0],
-                strength: 4.0,
-                vertices: &vertices,
-                range: 0..6,
-                pixels_per_gui: 2.0,
-            };
-            let mut encoder = device.create_command_encoder(&Default::default());
-            blur.copy_region(&device, &mut encoder, &frame, &region);
-            blur.region(&device, &queue, &mut encoder, &region, None);
-            encoder.copy_texture_to_buffer(
-                frame.as_image_copy(),
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &out,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(size[0] * 4),
-                        rows_per_image: None,
-                    },
-                },
-                extent,
-            );
-            queue.submit([encoder.finish()]);
-            out.slice(..).map_async(wgpu::MapMode::Read, |_| ());
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-            let pixels = out.slice(..).get_mapped_range().unwrap().to_vec();
+            let pixels = with_region((&device, &queue), half, size, &stripes, &hud);
             let at = |x: u32, y: u32| ((y * size[0] + x) * 4) as usize;
             // Outside, and in the rounded-off corner, the stripes as they were.
             for [x, y] in [
@@ -895,6 +940,40 @@ mod tests {
             for [x, y] in [[33, 32], [64, 17], [64, 32], [94, 32], [64, 46]] {
                 let v = pixels[at(x, y)];
                 assert!((100..=156).contains(&v), "half {half}: {v} at ({x}, {y})");
+            }
+        }
+    }
+
+    /// A mirror shows the whole frame in its rectangle, less what is cut off its sides.
+    #[test]
+    fn a_mirror_shows_the_frame_in_its_rectangle() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((_, device, queue)) = crate::gfx::test_gpu::optional_device() else {
+            return;
+        };
+        let size = [128, 64];
+        // Brighter to the right, and the lower half red only.
+        let picture: Vec<u8> = (0..size[0] * size[1])
+            .flat_map(|i| {
+                let v = (i % size[0] * 2) as u8;
+                let low = i / size[0] >= 32;
+                [v, if low { 0 } else { v }, if low { 0 } else { v }, 255]
+            })
+            .collect();
+        for (half, margin) in [(false, 0.0), (true, 0.0), (false, 0.25)] {
+            let mut hud = crate::hud::HudBatch::scratch(size);
+            hud.mirror_region([16.0, 8.0, 32.0, 16.0], margin);
+            let pixels = with_region((&device, &queue), half, size, &picture, &hud);
+            let at = |x: u32, y: u32| ((y * size[0] + x) * 4) as usize;
+            for [x, y] in [[31, 32], [96, 32], [64, 15], [64, 48]] {
+                assert_eq!(pixels[at(x, y)], picture[at(x, y)], "({x}, {y})");
+            }
+            for [x, y] in [[33, 18], [64, 30], [94, 46], [80, 40]] {
+                let part = (x as f32 + 0.5 - 32.0) / 64.0;
+                let want = (margin + (1.0 - 2.0 * margin) * part) * 256.0;
+                let [red, green] = [0, 1].map(|c| f32::from(pixels[at(x, y) + c]));
+                assert!((red - want).abs() < 4.0, "{red} for {want} at {x}");
+                assert_eq!(green > 0.0, y < 32, "({x}, {y})");
             }
         }
     }

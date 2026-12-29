@@ -160,13 +160,16 @@ impl Menus {
             ("Realms", ""),
             ("Mods", ""),
             ("Edit HUD", ""),
+            ("Replays", ""),
         ];
-        match ui.nav(&tabs, 0) {
+        let tabs = &tabs[..tabs.len() - usize::from(!facts.replays)];
+        match ui.nav(tabs, 0) {
             Some(1) => Self::ask(ui, Open::Worlds),
             Some(2) => Self::ask(ui, Open::Servers),
             Some(3) => Self::ask(ui, Open::Realms),
             Some(4) => ui.mem.requests.push(Request::OpenMenu),
             Some(5) => ui.mem.requests.push(Request::EditHud),
+            Some(6) => Self::ask(ui, Open::Replays),
             _ => {}
         }
         let mut right = w - MARGIN + 6.0;

@@ -224,3 +224,68 @@ fn every_mod_reads_back_what_it_saves() {
         assert_eq!(module.to_json(), saved, "{}", module.id());
     }
 }
+
+#[test]
+fn the_replay_editor_keeps_the_keys_and_what_is_over_it_goes_back_to_it() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    REPLAY.change(|r| r.on = true);
+    let vision = &mut desk.vision;
+    vision.open_studio(1);
+    desk.draw();
+    assert!(desk.vision.in_studio());
+    assert_eq!(desk.press("key.keyboard.f9", true), Took::Yes);
+    assert!(
+        desk.vision.take_replay_keys().is_empty(),
+        "nothing is recorded in it"
+    );
+    desk.vision.open();
+    assert!(!desk.vision.in_studio());
+    desk.vision.close();
+    assert!(desk.vision.in_studio());
+    desk.vision.close_studio();
+    assert!(!desk.vision.is_open());
+    REPLAY.change(|r| r.on = false);
+}
+
+#[test]
+fn replay_records_over_menus_but_not_while_someone_types() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    REPLAY.change(|r| r.on = true);
+    let mut keys = |key, free, may_record| {
+        desk.vision.may_record = may_record;
+        desk.press(key, free);
+        desk.vision.take_replay_keys()
+    };
+    let (record, accept) = ("key.keyboard.f9", "key.keyboard.y");
+    assert_eq!(keys(record, true, true), [ReplayKey::Record]);
+    assert_eq!(
+        keys(record, false, true),
+        [ReplayKey::Record],
+        "over a chest"
+    );
+    assert_eq!(keys(record, false, false), [], "in the chat");
+    assert_eq!(keys(accept, true, true), [ReplayKey::Accept]);
+    assert_eq!(keys(accept, false, true), []);
+    REPLAY.change(|r| r.on = false);
+    assert_eq!(keys(record, true, true), []);
+}
+
+#[test]
+fn a_take_is_named_and_the_dialog_goes() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    desk.vision.name_take("one.vreplay".into(), 40);
+    desk.draw();
+    desk.vision.type_text("My win");
+    desk.draw();
+    desk.press("key.keyboard.enter", false);
+    assert!(desk.draw().requests.contains(&Request::Close));
+    assert!(!desk.vision.is_open());
+    let saved = std::fs::read_to_string(desk.vision.root().join("replay/editor.json")).unwrap();
+    assert!(
+        saved.contains("My win") && saved.contains("one.vreplay@40"),
+        "{saved}"
+    );
+}

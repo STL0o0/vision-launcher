@@ -183,6 +183,8 @@ struct Mixer {
     /// Frames the output callback has mixed in this session, across reopens:
     /// a capture's `started_stream_frame` counts from here.
     output_frames: u64,
+    /// A video is being made: the exporter pulls the mix, and the device plays silence.
+    offline: bool,
     /// The active capture's handoff to its writer, while one runs.
     capture: Option<Arc<capture::Producer>>,
 }
@@ -226,6 +228,7 @@ impl Default for Mixer {
             #[cfg(feature = "audio")]
             stream_token: None,
             output_frames: 0,
+            offline: false,
             capture: None,
         }
     }
@@ -854,6 +857,8 @@ pub struct Audio {
     /// Positional sounds played since the last drain, kept while the world
     /// is open to the network so guests hear them too.
     pub capture: Option<Vec<CapturedSound>>,
+    /// Vision: what is played now isn't to be heard.
+    pub hushed: bool,
     /// How many times each positional sound played (the control socket's `status`),
     /// with or without an audio device.
     pub heard: std::collections::BTreeMap<String, u32>,
@@ -2710,6 +2715,7 @@ fn build_stream<T: cpal::SizedSample + cpal::FromSample<f32>>(
         move |data: &mut [T], _| {
             scratch.resize(data.len(), 0.0f32);
             if let Ok(mut m) = mixer.lock()
+                && !m.offline
                 && m.stream_token
                     .as_ref()
                     .is_some_and(|active| Arc::ptr_eq(active, &token))
@@ -2917,6 +2923,7 @@ impl Audio {
             master: 1.0,
             random: crate::random_source::create(),
             capture: None,
+            hushed: false,
             heard: Default::default(),
             stopped: Default::default(),
             preview: Default::default(),
@@ -3174,6 +3181,7 @@ impl Audio {
             master: self.master,
             random: crate::random_source::create(),
             capture: None,
+            hushed: false,
             heard: Default::default(),
             stopped: Default::default(),
             preview: Default::default(),
@@ -4154,6 +4162,24 @@ impl Audio {
             mix(&mut m, data, channels, rate);
         }
     }
+    /// Hands the mix to an exporter: the output device plays silence, and only `mix_buffer`
+    /// moves the sounds on, by exactly the samples a video frame needs.
+    pub fn set_offline(&mut self, on: bool) {
+        if let Ok(mut m) = self.backend.mixer.lock() {
+            m.offline = on;
+        }
+    }
+    /// Whether a sound that was started still waits for its samples. An exporter gives it the
+    /// moment it needs, or the sound would come late in the video.
+    pub fn is_decoding(&self) -> bool {
+        self.backend.mixer.lock().is_ok_and(|m| {
+            m.channels.values().any(|c| {
+                matches!(c.state, State::Initial)
+                    && c.samples.is_none()
+                    && !matches!(c.stream, Some(StreamState::Loaded { .. }))
+            })
+        })
+    }
     #[doc(hidden)]
     pub fn insert_cached_sound(
         &mut self,
@@ -4185,7 +4211,14 @@ impl Sounds for Audio {
     fn engine(&mut self) -> &mut SoundEngine {
         &mut self.engine
     }
-    fn play_instance(&mut self, instance: SoundInstance, retain: bool) -> (InstanceId, PlayResult) {
+    fn play_instance(
+        &mut self,
+        mut instance: SoundInstance,
+        retain: bool,
+    ) -> (InstanceId, PlayResult) {
+        if self.hushed {
+            (instance.volume, instance.can_start_silent) = (0.0, false);
+        }
         self.sync_volumes();
         self.bound().play_instance(instance, retain)
     }

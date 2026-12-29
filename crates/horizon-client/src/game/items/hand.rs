@@ -364,6 +364,7 @@ impl Game<'_> {
         if self.swing.start_if_able(hand, animation, duration) {
             self.sync_swing_mirror();
             self.swings_started += 1;
+            self.vision_swung(hand, animation.kind.into(), animation.duration);
             if let Some(r) = self.remote.as_ref()
                 && r.session.is_recording()
             {

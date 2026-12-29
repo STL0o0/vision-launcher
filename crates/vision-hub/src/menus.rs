@@ -67,6 +67,8 @@ pub enum Open {
     Language,
     Accessibility,
     Credits,
+    /// The editor of what was recorded.
+    Replays,
     Quit,
 }
 
@@ -180,6 +182,8 @@ pub struct Facts<'a> {
     /// Playing with others is allowed, and there are friends to show.
     pub online: bool,
     pub friends: bool,
+    /// Replay is on: there is an editor to open.
+    pub replays: bool,
 }
 
 /// What the menus of the whole screen keep.
@@ -220,7 +224,7 @@ const DESIGN: (f32, f32) = (1600.0, 900.0);
 const LEAST: f32 = 0.72;
 
 /// The whole of a `screen` of GUI pixels as the menus' design.
-pub(crate) fn whole(screen: (f32, f32), gui: f32, zoom: f32) -> (Place, Rect) {
+pub fn whole(screen: (f32, f32), gui: f32, zoom: f32) -> (Place, Rect) {
     let window = (screen.0 * gui, screen.1 * gui);
     let px = ((window.0 / DESIGN.0).min(window.1 / DESIGN.1) * zoom).max(LEAST);
     let place = Place {

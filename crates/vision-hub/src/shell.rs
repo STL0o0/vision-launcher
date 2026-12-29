@@ -167,6 +167,19 @@ pub struct Frame<'a> {
     pub open: bool,
 }
 
+impl Frame<'_> {
+    /// The frame for something else to draw in first. What happened in it goes along.
+    pub fn first(&mut self) -> Frame<'_> {
+        Frame {
+            batch: &mut *self.batch,
+            host: &mut *self.host,
+            store: &mut *self.store,
+            events: std::mem::take(&mut self.events),
+            ..*self
+        }
+    }
+}
+
 impl Default for Hub {
     fn default() -> Self {
         Self::new()

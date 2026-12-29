@@ -95,7 +95,7 @@ impl Game<'_> {
         // Minecraft.handleKeybinds precedes entity ticking and sendChanges.
         // Window callbacks only queue clicks, so an interaction cannot leak
         // between CLIENT_TICK_END and a later pong.
-        self.remote_handle_input();
+        self.vision_acting(Self::remote_handle_input);
         // GameRenderer.tick, before ClientLevel.tickEntities: Camera.tick eases the eye height and
         // field of view toward the player as its last tick left it (#16178).
         self.tick_fov();

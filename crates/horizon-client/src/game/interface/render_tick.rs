@@ -1088,6 +1088,9 @@ impl Game<'_> {
     /// `Util.getMillis` for what the frame shows (the world border's scroll, the hearts' blink,
     /// the glint's under the switch): under `HORIZON_STILL`, the world's ticks in milliseconds.
     pub(super) fn visual_millis(&self) -> i64 {
+        if let Some(millis) = super::vision_replay_export::shot_millis() {
+            return millis;
+        }
         self.export.as_ref().map_or_else(
             || self.visual_offset + self.base_visual_millis(),
             super::export::Session::visual_millis,

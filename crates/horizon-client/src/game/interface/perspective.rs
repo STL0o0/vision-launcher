@@ -462,6 +462,63 @@ impl Game<'_> {
             view.x_rot,
         ))
     }
+    /// How far of `delta` a ball of `radius` at `from` can go, one axis after the other.
+    pub(super) fn vision_free_way(
+        &self,
+        from: [f64; 3],
+        delta: [f64; 3],
+        radius: f64,
+    ) -> [f64; 3] {
+        let context = CollisionContext::for_entity(
+            CollisionEntity {
+                identity: EntityIdentity(0),
+                kind: horizon_world::collision_context::EntityContextKind::Player,
+                y: from[1],
+                descending: false,
+                main_hand: Some(CollisionItem::EMPTY),
+            },
+            false,
+        );
+        let mut rays = VisualRays {
+            inner: super::explosion::ColliderRays {
+                scene: SceneCollisions {
+                    world: &self.world,
+                    binding: self.collision,
+                    subject: None,
+                },
+                context,
+                clip_data: None,
+            },
+            facts: self.res.facts(),
+        };
+        let (mut at, mut moved) = (from, [0.0; 3]);
+        for axis in 0..3 {
+            let wanted = delta[axis];
+            if wanted == 0.0 {
+                continue;
+            }
+            let mut to = at;
+            to[axis] += wanted + radius.copysign(wanted);
+            let hit = clip_world(
+                &mut rays,
+                Vec3::new(at[0], at[1], at[2]),
+                Vec3::new(to[0], to[1], to[2]),
+                RayBlockMode::Visual,
+                RayFluidMode::None,
+                4096,
+            );
+            moved[axis] = match hit {
+                Ok(hit) if !hit.miss => {
+                    let l = hit.hit.location;
+                    let gap = [l.x, l.y, l.z][axis] - at[axis];
+                    gap.signum() * (gap.abs() - radius).max(0.0)
+                }
+                _ => wanted,
+            };
+            at[axis] += moved[axis];
+        }
+        moved
+    }
     /// `Camera.rotation()` as the quads of particles take it: the frame's camera (a
     /// bed's, a front view's, a mod's), not the player's own yaw and pitch.
     pub(super) fn particle_rotation(&self) -> glam::Quat {

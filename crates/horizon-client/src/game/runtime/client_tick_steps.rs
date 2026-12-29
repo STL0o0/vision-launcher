@@ -44,6 +44,7 @@ impl Game<'_> {
             self.tick_sound_engine();
             // ClientTickEvent.Post, the tick's work done.
             self.native_client_tick_post();
+            self.vision_replay_tick();
             self.clock.record(started.elapsed());
             if let Some(report) = self.clock.take_sprint_report() {
                 self.sprint_report(&report);

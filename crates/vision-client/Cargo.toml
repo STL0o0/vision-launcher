@@ -15,6 +15,7 @@ vision-media = { path = "../vision-media" }
 vision-net = { path = "../vision-net" }
 vision-mods = { path = "../vision-mods" }
 vision-mods-agpl = { path = "../vision-mods-agpl" }
+vision-replay = { path = "../vision-replay" }
 log = "0.4"
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]

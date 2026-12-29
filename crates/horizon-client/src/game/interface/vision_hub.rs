@@ -62,7 +62,11 @@ impl Game<'_> {
         }
         let free = self.vision_free();
         let modifiers = self.modifiers;
-        let took = with(|v| v.event(event, modifiers, free));
+        let letters = self.text_field_focused();
+        let took = with(|v| {
+            v.may_record = !letters;
+            v.event(event, modifiers, free)
+        });
         self.vision_input(event);
         match took {
             Took::No => return false,
@@ -123,6 +127,8 @@ impl Game<'_> {
                     return Ok(false);
                 };
                 let free = self.vision_free();
+                let letters = self.text_field_focused();
+                with(|v| v.may_record = !letters);
                 let took = with(|v| match action {
                     "up" => v.press(name, false, free),
                     "tap" => {
@@ -150,7 +156,8 @@ impl Game<'_> {
                 v.close();
             }
         });
-        if self.screen == Screen::Vision {
+        // Replay's editor is what was under it.
+        if self.screen == Screen::Vision && !is_open() {
             if front(|f| std::mem::take(&mut f.from_pause)) {
                 self.set_screen(Screen::Paused);
                 return;
@@ -164,7 +171,7 @@ impl Game<'_> {
 
     /// The menu over the finished frame, and what it asks for.
     pub(super) fn draw_vision(&mut self, batch: &mut HudBatch) {
-        if !self.options.is_client_start() {
+        if !self.options.is_client_start() || self.vision_shot_drawn(batch) {
             return;
         }
         // The lobby and the pause screen were drawn in the title's and the pause menu's place.
@@ -172,6 +179,9 @@ impl Game<'_> {
             self.draw_vision_menus(batch);
         }
         // The game changed the screen on its own: a death, a kick, a world opened from a link.
+        let editor = matches!(self.screen, Screen::Vision)
+            || self.title.is_some() && self.screen == Screen::Playing;
+        with(|v| v.aside = !editor);
         let open = is_open();
         if open && self.title.is_none() && self.screen != Screen::Vision {
             with(Vision::close);
@@ -233,6 +243,13 @@ impl Game<'_> {
                 Request::OpenMenu | Request::Menu(_) | Request::Scene(_) => {}
                 Request::OpenFolder(path) => show_folder(&path),
                 Request::OpenFile(_) | Request::OpenLink(_) => show(&request),
+                Request::Action {
+                    module: "replay",
+                    key: "editor",
+                } => {
+                    self.close_vision();
+                    self.vision_open_editor();
+                }
                 Request::Action { module, key } => {
                     log::warn!("Vision: nothing answers the button {module}.{key}");
                 }
@@ -247,6 +264,9 @@ impl Game<'_> {
 
     /// Whether the HUD makes room for the menu.
     pub(super) fn vision_hides_hud(&self) -> bool {
+        if let Some(hud) = super::vision_replay_export::shot_hud() {
+            return !hud;
+        }
         self.vision_spotlights()
             || vision_client::mods::zoom::hides_hud()
             || self.screen == Screen::Vision && vision_client::hides_hud()

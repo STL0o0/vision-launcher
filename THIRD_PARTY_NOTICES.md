@@ -208,6 +208,9 @@ its interface.
   words, and search by meaning. The language model is Snowflake's arctic-embed-xs
   (https://huggingface.co/Snowflake/snowflake-arctic-embed-xs, Apache-2.0), downloaded when the player turns the mod
   on and not shipped.
+- [Keyframe](https://github.com/Polyfrost/Keyframe) (`843882199d13c0dc5a986c3cad4dc356bc0fc053`), Copyright (C)
+  Polyfrost Inc. and contributors, AGPL-3.0. Records what you play and turns it into videos: takes, clips of the
+  last minutes, an editor with camera paths, titles and speed, and an exporter.
 
 ## Catnip / Ponder
 

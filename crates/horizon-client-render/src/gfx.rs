@@ -852,6 +852,7 @@ mod end_sky;
 pub mod entity_skin;
 pub mod external;
 mod flat;
+mod film;
 mod frame_export;
 mod frame_gen;
 #[cfg(any(test, feature = "test-support"))]
@@ -2187,6 +2188,8 @@ pub struct Renderer {
     /// The offscreen colour target, sized like `config`.
     offscreen: Option<wgpu::Texture>,
     frame_export: Option<frame_export::Readbacks>,
+    /// The video being made beside the window.
+    film: Option<film::Film>,
     /// Submissions still on the GPU that no swapchain paces (offscreen, or presented without
     /// VSync to a swapchain long enough for the compositor): at most two frames run ahead.
     in_flight: std::collections::VecDeque<wgpu::SubmissionIndex>,
@@ -6045,6 +6048,7 @@ impl Renderer {
             spare_surface: std::sync::Mutex::new(None),
             offscreen,
             frame_export: None,
+            film: None,
             in_flight: std::collections::VecDeque::new(),
             paced_elsewhere: false,
             latency: Default::default(),
@@ -6994,7 +6998,7 @@ impl Renderer {
     /// Follows the window to `width` x `height`. A size the swapchain can't take
     /// ([`drawable_size`]) keeps the last one and draws nothing until the next.
     pub fn resize(&mut self, width: u32, height: u32) {
-        if self.frame_export.is_some() {
+        if self.frame_export.is_some() && film::Film::filming(self.film.as_ref()) {
             return;
         }
         let max = self.device.limits().max_texture_dimension_2d;
@@ -8192,7 +8196,9 @@ impl Renderer {
             }
             self.prepare_world_text();
         }
-        if !frame_export::Readbacks::draw_allowed(self.frame_export.as_ref()) {
+        if film::Film::filming(self.film.as_ref())
+            && !frame_export::Readbacks::draw_allowed(self.frame_export.as_ref())
+        {
             // A settling redraw only drains terrain transfers. Running the world
             // passes here would spend a TAA phase and mutate shader-pack history.
             self.particle_quads.clear();

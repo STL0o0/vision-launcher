@@ -9038,6 +9038,7 @@ impl Game<'_> {
         }
         self.vision_tweaks_frame();
         self.vision_hypixel_frame();
+        self.vision_replay_looks();
         self.vision_skins_frame();
         self.settings.roomy_gui = self.screen == Screen::Options
             && horizon_client::menu_style::surfaces() == horizon_client::menu_style::Surfaces::Flat;
@@ -10401,6 +10402,7 @@ impl Game<'_> {
             .as_ref()
             .map(screenshot_sequence::Sequence::timing)
             .or_else(|| self.export.as_ref().map(export::Session::timing))
+            .or_else(vision_replay_export::shot_timing)
     }
 
     fn draw_gui_only_frame(
@@ -11944,7 +11946,9 @@ impl Game<'_> {
                     horizon_hooks::engine::published(self.is_published());
                     self.report_activity();
                     // A queued world request also runs on a frame with no ticks.
-                    if !exporting {
+                    if !exporting && self.vision_play_frame(elapsed, event_loop)? {
+                        self.drain_native_world_request()?;
+                    } else if !exporting {
                         let target = self.tick_target_millis();
                         let steps = self.clock.advance(elapsed, target);
                         self.drain_native_world_request()?;
@@ -11965,7 +11969,7 @@ impl Game<'_> {
                             }
                         }
                     }
-                    if !exporting {
+                    if !exporting && !vision_replay_export::filming() {
                         self.extras_frame(elapsed);
                     }
                     let completed_live_frame = self.take_live_frame_update();

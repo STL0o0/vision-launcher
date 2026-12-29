@@ -1747,6 +1747,7 @@ impl Game<'_> {
         &mut self,
         packet: &horizon_protocol::packets::play::Clientbound,
     ) {
+        self.vision_heard(packet);
         let heard = mod_api::__private::listened(mod_api::HookId::ClientPacket);
         let body = mod_api::__private::listened(mod_api::HookId::ClientPacketBody);
         if !heard && !body {

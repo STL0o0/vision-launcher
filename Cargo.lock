@@ -7787,6 +7787,7 @@ dependencies = [
  "vision-mods",
  "vision-mods-agpl",
  "vision-net",
+ "vision-replay",
  "winit",
 ]
 
@@ -7806,6 +7807,7 @@ dependencies = [
 name = "vision-hub"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "horizon-client-render",
  "log",
  "png",
@@ -7815,6 +7817,7 @@ dependencies = [
  "vision-hud",
  "vision-media",
  "vision-mods",
+ "vision-replay",
  "vision-search",
 ]
 
@@ -7873,6 +7876,28 @@ dependencies = [
  "log",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "vision-replay"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "crc32fast",
+ "flate2",
+ "horizon-client-render",
+ "horizon-core",
+ "horizon-protocol",
+ "log",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "vision-config",
+ "vision-hub",
+ "vision-hud",
+ "vision-net",
+ "zip",
 ]
 
 [[package]]

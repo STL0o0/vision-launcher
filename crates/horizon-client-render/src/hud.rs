@@ -2937,6 +2937,14 @@ impl HudBatch {
     /// `corner_radius`, by `strength` framebuffer pixels (`menuBackgroundBlurriness`'s unit).
     /// Draws nothing for a rectangle without area.
     pub fn blur_region(&mut self, rect: [f32; 4], corner_radius: f32, strength: f32) {
+        self.region(rect, corner_radius, strength.max(0.0));
+    }
+    /// Shows what is drawn so far, the whole frame, inside `rect`; `margin` of its width is left
+    /// out on either side.
+    pub fn mirror_region(&mut self, rect: [f32; 4], margin: f32) {
+        self.region(rect, 0.0, -1.0 - margin.clamp(0.0, 0.49));
+    }
+    fn region(&mut self, rect: [f32; 4], corner_radius: f32, strength: f32) {
         let [x, y, w, h] = rect;
         if !(w > 0.0 && h > 0.0) {
             return;
@@ -2967,7 +2975,8 @@ impl HudBatch {
         }
         self.blend_since(start, Blend::Region(strength.to_bits()));
     }
-    /// The [`Self::blur_region`] runs of `vertices`, in order, each with its strength.
+    /// The [`Self::blur_region`] and [`Self::mirror_region`] runs of `vertices`, in order, each
+    /// with its strength, which is less than 0 for a mirror.
     pub(crate) fn blur_regions(
         &self,
         vertices: std::ops::Range<u32>,

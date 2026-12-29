@@ -461,7 +461,7 @@ impl Game<'_> {
     /// biome ids, dimension types and tags mean what they meant when it was made. Run after
     /// each fresh synthetic remote (open and standalone seek); a recording from before its
     /// registries were kept leaves the vanilla ones.
-    fn apply_replay_registries(&mut self) -> std::io::Result<()> {
+    pub(super) fn apply_replay_registries(&mut self) -> std::io::Result<()> {
         if let Some(registries) = self.replay.registries.clone() {
             self.set_registries(registries).map_err(|why| {
                 std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_string())
@@ -567,7 +567,7 @@ impl Game<'_> {
     /// What the recording's packets set on the game outside the replay's session (which
     /// `init_remote_for_replay` makes anew), back as a fresh open has it, so the world rebuilt
     /// from the start shows only what the packets replayed set.
-    fn reset_replay_world_extras(&mut self) {
+    pub(super) fn reset_replay_world_extras(&mut self) {
         // A swing that starts after the seek target must not survive the rebuild.
         self.swing = Default::default();
         // A new LocalPlayer holds nothing (vanilla's handleLogin): the snapshot sends only the
@@ -655,6 +655,9 @@ impl Game<'_> {
         if let Some(error) = self.replay.recording_error(status.as_ref()) {
             log::warn!("Studio recording stopped: {error}");
             self.system_message(Text::tr("horizon.studio.record.error", &[&error]));
+        }
+        if self.vision_replaying() {
+            return Ok(());
         }
         let Some(driver) = self.replay.driver.as_mut() else {
             self.replay.last_tick = None;
@@ -1230,7 +1233,7 @@ impl Game<'_> {
 
     /// What the client holds of the session outside the world's chunks, for the recording's
     /// snapshot ([`horizon_client::studio::snapshot`]).
-    fn session_snapshot_state(
+    pub(super) fn session_snapshot_state(
         &self,
         r: &super::remote::Remote,
     ) -> horizon_client::studio::snapshot::SessionState {
@@ -1272,6 +1275,50 @@ impl Game<'_> {
             selected_slot: self.selected,
             inventory,
         }
+    }
+
+    /// What encodes the resident columns for a recording.
+    pub(super) fn recording_chunk_encoder(
+        &self,
+        r: &super::remote::Remote,
+    ) -> crate::lan::chunks::ChunkEncoder {
+        let biome_names: Vec<String> = world_biomes!(self)
+            .list
+            .iter()
+            .map(|b| b.name.clone())
+            .collect();
+        let registry: Vec<String> = r
+            .registries
+            .registries
+            .get("minecraft:worldgen/biome")
+            .map(|v| v.iter().map(|(n, _)| n.clone()).collect())
+            .unwrap_or_else(|| biome_names.clone());
+        crate::lan::chunks::ChunkEncoder::with_signs(
+            self.res.facts().states.iter().map(|s| {
+                (
+                    s.name.clone(),
+                    s.fluid_level > 0 || s.waterlogged,
+                    s.sign_form(),
+                )
+            }),
+            &r.builtin,
+            &biome_names,
+            &registry,
+        )
+    }
+
+    /// The resident columns, those in view first: no two of those share a cache slot, so
+    /// playback keeps a column outside the view that shares one with a column inside.
+    pub(super) fn recording_chunks(
+        &self,
+        r: &super::remote::Remote,
+    ) -> Vec<&std::sync::Arc<horizon_client::chunk::Chunk>> {
+        let mut chunks: Vec<_> = self.world.chunks.iter().collect();
+        chunks.sort_unstable_by_key(|&(&(x, z), _)| {
+            let inside = Self::chunk_inside_remote_range(r.chunk_center, r.view_distance, x, z);
+            (!inside, x, z)
+        });
+        chunks.into_iter().map(|(_, chunk)| chunk).collect()
     }
 
     /// Dump current player pose, dimension login, center chunk, and resident loaded chunks
@@ -1367,40 +1414,9 @@ impl Game<'_> {
         }
 
         // 3. Encode resident loaded chunks into LevelChunkWithLight packets
-        let biome_names: Vec<String> = world_biomes!(self)
-            .list
-            .iter()
-            .map(|b| b.name.clone())
-            .collect();
-        let registry: Vec<String> = r
-            .registries
-            .registries
-            .get("minecraft:worldgen/biome")
-            .map(|v| v.iter().map(|(n, _)| n.clone()).collect())
-            .unwrap_or_else(|| biome_names.clone());
-
-        let encoder = crate::lan::chunks::ChunkEncoder::with_signs(
-            self.res.facts().states.iter().map(|s| {
-                (
-                    s.name.clone(),
-                    s.fluid_level > 0 || s.waterlogged,
-                    s.sign_form(),
-                )
-            }),
-            &r.builtin,
-            &biome_names,
-            &registry,
-        );
-
-        // In view first: no two of those share a cache slot, so playback keeps a column outside
-        // the view that shares one with a column inside.
-        let mut chunks: Vec<_> = self.world.chunks.iter().collect();
-        chunks.sort_unstable_by_key(|&(&(x, z), _)| {
-            let inside = Self::chunk_inside_remote_range(r.chunk_center, r.view_distance, x, z);
-            (!inside, x, z)
-        });
+        let encoder = self.recording_chunk_encoder(r);
         let mut count = 0;
-        for (_, chunk) in chunks {
+        for chunk in self.recording_chunks(r) {
             let level_chunk = encoder.encode(chunk, &self.world.block_entities);
             record_cb(
                 horizon_protocol::packets::play::Clientbound::LevelChunkWithLight(level_chunk),

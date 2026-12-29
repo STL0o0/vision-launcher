@@ -243,7 +243,9 @@ impl Game<'_> {
             self.player_entity_collisions()
         };
         let result = horizon_client::block_contact::in_client_level(self.dim.id(), || {
-            self.tick_local_player(entity_collisions, pushed, sprint_window, pre_hook_gliding)
+            self.vision_acting(|g| {
+                g.tick_local_player(entity_collisions, pushed, sprint_window, pre_hook_gliding)
+            })
         });
         entity_section_steps::player_after(self, player_from);
         // `EntityEvent.Size` for the pose the tick set.

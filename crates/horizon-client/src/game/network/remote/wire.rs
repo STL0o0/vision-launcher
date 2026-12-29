@@ -38,6 +38,7 @@ impl Game<'_> {
             if let S::ContainerClick(click) = &packet {
                 self.observe_container_click(click, &r.builtin);
             }
+            self.vision_sent(&packet);
             r.session.send(packet);
         }
         queued

@@ -2127,7 +2127,10 @@ impl Game<'_> {
                 if p.overlay {
                     self.say_system_queued(&narration);
                     self.titles.set_overlay(text, false);
-                } else if let Some(text) = self.vision_hypixel_hears(text)
+                } else if let Some(text) = {
+                    self.vision_said(&narration.plain());
+                    self.vision_hypixel_hears(text)
+                }
                     && !self.vision_holds_chat(&text)
                     && self.add_chat_line(text, horizon_client::chat::ChatSource::Server)
                 {

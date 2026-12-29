@@ -32,6 +32,55 @@ pub fn download(url: &str, most: u64) -> Option<Vec<u8>> {
     body_of(url, agent.get(url).call(), most)
 }
 
+/// Like `download`, into a file. `progress` is told how much is here, from 0 to 1.
+pub fn download_to(
+    url: &str,
+    file: &std::path::Path,
+    most: u64,
+    progress: &mut dyn FnMut(f32),
+) -> std::io::Result<()> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(30))
+        .timeout_read(Duration::from_secs(60))
+        .user_agent("Vision")
+        .build();
+    let answer = agent.get(url).call().map_err(|e| {
+        std::io::Error::other(match e {
+            ureq::Error::Status(code, _) => format!("the download returned HTTP {code}"),
+            ureq::Error::Transport(t) => t.kind().to_string(),
+        })
+    })?;
+    let total = (answer.header("content-length")).and_then(|l| l.parse().ok());
+    let file = std::fs::File::create(file)?;
+    copy_bounded(answer.into_reader(), file, total, most, progress)
+}
+
+fn copy_bounded(
+    mut from: impl Read,
+    mut to: impl std::io::Write,
+    total: Option<u64>,
+    most: u64,
+    progress: &mut dyn FnMut(f32),
+) -> std::io::Result<()> {
+    let mut buffer = vec![0; 1 << 16];
+    let mut written = 0;
+    loop {
+        let n = from.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(());
+        }
+        written += n as u64;
+        if written > most {
+            let error = format!("the download is larger than {most} bytes");
+            return Err(std::io::Error::other(error));
+        }
+        to.write_all(&buffer[..n])?;
+        if let Some(total) = total.filter(|t| *t > 0) {
+            progress((written as f32 / total as f32).min(1.0));
+        }
+    }
+}
+
 /// What is at an address that somebody else wrote. Nothing in the player's own network is asked,
 /// also when the address leads there by a detour.
 pub fn public(url: &str) -> Option<Vec<u8>> {
@@ -238,6 +287,16 @@ mod tests {
         assert_eq!(public("http://127.0.0.1:9/a.png"), None);
         assert_eq!(public("http://localhost:9/a.png"), None);
         assert_eq!(public("file:///etc/passwd"), None);
+    }
+
+    #[test]
+    fn a_download_has_an_end() {
+        let mut seen = Vec::new();
+        let mut progress = |p| seen.push(p);
+        let mut to = Vec::new();
+        copy_bounded(&[0; 8][..], &mut to, Some(8), 8, &mut progress).unwrap();
+        assert_eq!((to.len(), seen.last()), (8, Some(&1.0)));
+        assert!(copy_bounded(&[0; 9][..], &mut to, None, 8, &mut |_| ()).is_err());
     }
 
     #[test]

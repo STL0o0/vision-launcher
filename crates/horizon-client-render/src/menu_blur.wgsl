@@ -37,7 +37,9 @@ struct Out {
 }
 
 // HudBatch::blur_region: the blurred frame over the frame, inside a rounded rectangle. Here
-// size_dir is the frame's size in pixels, the pixels a GUI unit takes, unused.
+// size_dir is the frame's size in pixels, the pixels a GUI unit takes, and 1 for
+// HudBatch::mirror_region: the whole frame inside the rectangle, less radius.x of its width
+// on either side.
 struct RegionOut {
     @builtin(position) clip: vec4<f32>,
     // From the rectangle's centre, in the GUI units it was drawn in.
@@ -63,6 +65,17 @@ struct RegionOut {
     let pixel = max(length(vec2(dpdx(distance), dpdy(distance))), 1e-5);
     // A square corner keeps its edges hard, as a fill's are.
     let coverage = select(1.0, clamp(0.5 - distance / pixel, 0.0, 1.0), in.corner > 0.0);
-    let blurred = textureSampleLevel(src, samp, in.clip.xy / blur.size_dir.xy, 0.0);
+    var blurred = textureSampleLevel(src, samp, in.clip.xy / blur.size_dir.xy, 0.0);
+    if blur.size_dir.w > 0.0 {
+        let part = in.offset / in.half_size * 0.5 + 0.5;
+        let cut = blur.radius.x;
+        let at = vec2(mix(cut, 1.0 - cut, part.x), part.y);
+        // Four taps, as the picture is mostly made smaller.
+        let by = vec2(dpdx(at.x), dpdy(at.y)) / 4.0;
+        blurred = (textureSampleLevel(src, samp, at + by, 0.0)
+            + textureSampleLevel(src, samp, at - by, 0.0)
+            + textureSampleLevel(src, samp, at + vec2(by.x, -by.y), 0.0)
+            + textureSampleLevel(src, samp, at - vec2(by.x, -by.y), 0.0)) / 4.0;
+    }
     return vec4(blurred.rgb, coverage * in.opacity);
 }

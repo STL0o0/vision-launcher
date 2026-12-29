@@ -320,7 +320,7 @@ impl Game<'_> {
         // RenderGuiEvent.Pre: a mod's cancel hides the HUD as F1 does.
         let show_hud = !self.ui.hide_gui
             && !gui_canceled
-            && !self.replay.playing()
+            && (!self.replay.playing() || self.vision_replaying())
             && !self.vision_hides_hud();
         vision_client::parts::begin_parts();
         // Hud.extractRenderState asks `Screen.isInGameUi` twice: such a screen

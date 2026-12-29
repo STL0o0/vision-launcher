@@ -200,7 +200,8 @@ impl Ruler<'_> {
 const BASELINE: f32 = 7.0;
 
 impl Canvas<'_> {
-    fn at(&self, [x, y, w, h]: Rect) -> Rect {
+    /// Where `rect` is in GUI pixels.
+    pub fn at(&self, [x, y, w, h]: Rect) -> Rect {
         let (gx, gy) = self.place.to_gui((x, y));
         [gx, gy, w * self.place.scale, h * self.place.scale]
     }
@@ -505,6 +506,13 @@ impl Canvas<'_> {
                 self.picture(NAME, [u, v, hw / 182.0, 0.5], [x, y, hw, hh], !0);
             }
         }
+    }
+
+    /// Shows the whole window as drawn so far inside `rect`, less `margin` of its width on
+    /// either side.
+    pub fn mirror(&mut self, rect: Rect, margin: f32) {
+        let rect = self.at(rect);
+        self.batch.mirror_region(rect, margin);
     }
 
     /// Blurs what is under `rect` so far.

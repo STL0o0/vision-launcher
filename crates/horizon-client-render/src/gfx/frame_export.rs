@@ -47,7 +47,7 @@ pub(super) struct Readbacks {
 }
 
 impl Readbacks {
-    fn new(
+    pub(super) fn new(
         device: &wgpu::Device,
         original_size: [u32; 2],
         size: [u32; 2],
@@ -305,7 +305,7 @@ fn send_frame(
     }
 }
 
-fn rgb_order(format: TextureFormat) -> Option<bool> {
+pub(super) fn rgb_order(format: TextureFormat) -> Option<bool> {
     match format.remove_srgb_suffix() {
         TextureFormat::Bgra8Unorm => Some(true),
         TextureFormat::Rgba8Unorm => Some(false),
@@ -469,7 +469,13 @@ impl Renderer {
             return Ok(());
         };
         let outcome = close(&mut readbacks);
-        let [width, height] = readbacks.original_size;
+        self.film_off();
+        let [width, height] = if self.film.is_some() {
+            [self.config.width, self.config.height]
+        } else {
+            readbacks.original_size
+        };
+        self.end_film();
         self.land_frame();
         if self.device_lost() {
             self.config.width = width;
