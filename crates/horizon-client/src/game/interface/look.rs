@@ -84,6 +84,10 @@ impl Game<'_> {
     pub(super) fn look_day_time(&self, world: i64) -> i64 {
         self.look().day_time(world)
     }
+    /// The moon's phase the look shows; `None` for the world's.
+    pub(in crate::game) fn look_moon(&self) -> Option<u8> {
+        self.look().moon
+    }
     /// The rain and thunder levels the look shows; `None` for the world's.
     pub(super) fn look_weather(&self) -> Option<(f32, f32)> {
         self.look().weather

@@ -334,6 +334,7 @@ impl Vision {
             }
             WindowEvent::Focused(false) => {
                 self.held.clear();
+                vision_mods::keys::forget();
                 self.modifiers = 0;
                 Took::No
             }
@@ -437,6 +438,7 @@ impl Vision {
     /// Notes a key or button that went down or up, and lets the HUDs with keys of their own
     /// hear it while the player plays.
     fn hud_key(&mut self, name: &str, modifiers: u8, pressed: bool, free: bool) {
+        vision_mods::keys::heard(name, pressed, free && !self.is_open());
         if free && !self.is_open() || !pressed {
             let now = self.now();
             let held = |k: &str| self.held.contains(k);

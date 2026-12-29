@@ -41,6 +41,10 @@ pub struct Look {
     pub time_of_day: Option<i64>,
     /// The rain and thunder levels this player sees (0 to 1); `None` for the world's.
     pub weather: Option<(f32, f32)>,
+    /// The time of day of Vision's Time Changer, before [`Look::time_of_day`].
+    pub clock: Option<i64>,
+    /// The moon's phase this player sees, 0 for full.
+    pub moon: Option<u8>,
     /// The enchantment glint's two strokes, in place of vanilla's one.
     pub glints: Option<Glints>,
     /// The frame's colours, `None` for as they are.
@@ -64,6 +68,8 @@ impl Default for Look {
             hide_effect_icons: false,
             time_of_day: None,
             weather: None,
+            clock: None,
+            moon: None,
             glints: None,
             grade: None,
             blur: None,
@@ -77,9 +83,9 @@ impl Look {
         self.mute_attack_sounds && name.starts_with("entity.player.attack.")
     }
     /// The day time drawn while the world's is `world`: the same day (the moon's phase follows the
-    /// world's), at [`Look::time_of_day`].
+    /// world's), at [`Look::clock`] or [`Look::time_of_day`].
     pub fn day_time(&self, world: i64) -> i64 {
-        match self.time_of_day {
+        match self.clock.or(self.time_of_day) {
             Some(t) => world.div_euclid(24000) * 24000 + t,
             None => world,
         }
@@ -317,6 +323,12 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     if next.weather != before.weather {
         cur.weather = next.weather;
     }
+    if next.clock != before.clock {
+        cur.clock = next.clock;
+    }
+    if next.moon != before.moon {
+        cur.moon = next.moon;
+    }
     if next.grade != before.grade {
         cur.grade = next.grade;
     }
@@ -457,6 +469,9 @@ mod tests {
         assert_eq!(look.day_time(world), world);
         look.time_of_day = Some(18000);
         assert_eq!(look.day_time(world), 9 * 24000 + 18000);
+        look.clock = Some(12000);
+        assert_eq!(look.day_time(world), 9 * 24000 + 12000);
+        look.clock = None;
         look.time_of_day = Some(6000);
         assert_eq!(look.day_time(-100), -24000 + 6000);
     }

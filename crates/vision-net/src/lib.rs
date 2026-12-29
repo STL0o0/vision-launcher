@@ -1,5 +1,6 @@
-//! What some widgets ask the internet for, each on a thread of its own and never twice at once.
-//! Nothing is asked before a widget that needs it is on the screen.
+//! What some widgets and mods ask the internet for, each on a thread of its own and never twice at
+//! once. Nothing is asked before one that needs it is on.
+#![forbid(unsafe_code)]
 use std::{
     io::Read,
     sync::{Arc, Mutex},
@@ -36,6 +37,12 @@ pub fn text(url: &str) -> Option<String> {
 
 pub fn json(url: &str) -> Option<serde_json::Value> {
     serde_json::from_slice(&get(url)?).ok()
+}
+
+/// Where the player's internet address is: latitude and longitude.
+pub fn place() -> Option<(f64, f64)> {
+    let json = json("https://ipwho.is/?fields=latitude,longitude")?;
+    Some((json["latitude"].as_f64()?, json["longitude"].as_f64()?))
 }
 
 struct Kept<T> {
@@ -108,7 +115,7 @@ impl<T: Clone + Send + 'static> Wire<T> {
                 };
             };
             let started = std::thread::Builder::new()
-                .name("vision-hud-net".into())
+                .name("vision-net".into())
                 .spawn(run);
             if started.is_err() {
                 kept.busy = false;

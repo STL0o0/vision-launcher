@@ -14,7 +14,6 @@ pub mod kind;
 pub mod layer;
 pub mod look;
 pub mod lyrics;
-pub mod net;
 pub mod paper;
 pub mod photo;
 pub mod piece;

@@ -111,6 +111,8 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Color Saturation: the picture's colours.
 - [PolyBlur](https://github.com/Polyfrost/PolyBlur) (`e67d7588283becd427297920ba5d4af427907534`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Motion Blur; its phosphor blur is by TheKodeToad, from Sol Client.
+- [PolyTime](https://github.com/Polyfrost/PolyTime) (`05d851a94edf4c727bcf2bc06519f6f2ae1764a3`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Time Changer: the time of day and the moon only the player sees.
 
 ## Catnip / Ponder
 

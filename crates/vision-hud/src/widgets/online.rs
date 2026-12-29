@@ -2,13 +2,13 @@
 use crate::{
     Facts,
     kind::{Content, Group, Kind, Pen, Set, Widget},
-    net::{self, Wire},
     rows,
     text::thousands,
 };
 use serde_json::Value as Json;
 use std::time::Duration;
 use vision_config::Opt;
+use vision_net::{self as net, Wire};
 
 pub static WEATHER: Kind = Kind::new(
     ("weather", "Weather", Group::Info, "cloud"),
@@ -44,11 +44,6 @@ struct Sky {
 }
 
 const SECOND: Duration = Duration::from_secs(1);
-
-fn here() -> Option<(f64, f64)> {
-    let json = net::json("https://ipwho.is/?fields=latitude,longitude")?;
-    Some((json["latitude"].as_f64()?, json["longitude"].as_f64()?))
-}
 
 impl Sky {
     fn at((latitude, longitude): (f64, f64)) -> Option<Self> {
@@ -157,7 +152,7 @@ impl Widget for Weather {
                 };
                 read("latitude", 90.0).zip(read("longitude", 180.0))
             } else {
-                self.place.poll("here", 21_600 * SECOND, 60 * SECOND, here)
+                self.place.poll("here", 21_600 * SECOND, 60 * SECOND, net::place)
             };
             place.and_then(|at| {
                 let of = format!("{at:?}");

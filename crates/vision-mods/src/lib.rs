@@ -8,10 +8,12 @@ pub mod crosshair;
 pub mod damage_tint;
 pub mod glint;
 pub mod hitboxes;
+pub mod keys;
 mod mix;
 pub mod motion_blur;
 pub mod nametags;
 pub mod team_colors;
+pub mod time_changer;
 
 pub use mix::Mix;
 
@@ -28,6 +30,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &glint::GLINT,
         &color_saturation::COLOR_SATURATION,
         &motion_blur::MOTION_BLUR,
+        &time_changer::TIME_CHANGER,
     ]
 }
 
@@ -38,6 +41,7 @@ pub fn frame() {
         glint::dress(look);
         color_saturation::dress(look);
         motion_blur::dress(look);
+        time_changer::dress(look);
     });
 }
 
@@ -51,6 +55,7 @@ pub fn press(module: &str, key: &str) -> bool {
     use crosshair::{CROSSHAIR, Which};
     match (module, Which::of(key)) {
         ("glint", _) => glint::press(key),
+        ("time_changer", _) => time_changer::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
             true

@@ -1,0 +1,15 @@
+[package]
+name = "vision-net"
+version = "0.1.0"
+edition.workspace = true
+license = "GPL-3.0-only"
+rust-version.workspace = true
+description = "What Vision's HUD and mods ask the internet for (docs/vision-ports.md)"
+
+[dependencies]
+log = "0.4"
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[lints]
+workspace = true

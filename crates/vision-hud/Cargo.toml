@@ -12,6 +12,7 @@ description = "Vision's HUD: the widgets, their look and where they sit (docs/vi
 horizon-client-render = { path = "../horizon-client-render" }
 vision-config = { path = "../vision-config" }
 vision-media = { path = "../vision-media" }
+vision-net = { path = "../vision-net" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 log = "0.4"
 serde_json = "1"

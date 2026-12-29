@@ -9502,6 +9502,9 @@ impl Game<'_> {
             post_blend: Some(&post_blend),
             post_biome: Some(post_of(biome)),
         });
+        if let Some(moon) = self.look_moon() {
+            sky.moon_phase = u32::from(moon % 8);
+        }
         self.end_flash_sky(&mut sky, alpha);
         // Shader pack uniforms can be absent, and use the world's weather rather than the
         // camera's. Resource pack lighting always follows the view, even without shaders.

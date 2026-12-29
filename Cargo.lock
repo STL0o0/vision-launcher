@@ -7775,6 +7775,7 @@ dependencies = [
  "ureq",
  "vision-config",
  "vision-media",
+ "vision-net",
 ]
 
 [[package]]
@@ -7796,6 +7797,7 @@ dependencies = [
  "png",
  "serde_json",
  "vision-config",
+ "vision-net",
 ]
 
 [[package]]
@@ -7804,6 +7806,15 @@ version = "0.1.0"
 dependencies = [
  "vision-config",
  "vision-hud",
+]
+
+[[package]]
+name = "vision-net"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

@@ -1,9 +1,9 @@
 //! Lyrics that follow a song: finding them, and reading the ways they are written down.
-use crate::net;
 use serde_json::Value as Json;
 use std::{sync::Arc, time::Duration};
 use vision_config::choice;
 use vision_media::Playing;
+use vision_net as net;
 
 /// Times are in milliseconds from the song's start.
 #[derive(Clone, Debug, PartialEq)]
