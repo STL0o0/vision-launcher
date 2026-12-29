@@ -7,6 +7,7 @@ mod host;
 mod hud;
 mod menus;
 pub mod parts;
+mod slow;
 #[cfg(test)]
 mod tests;
 
@@ -39,6 +40,7 @@ use winit::{
 pub use host::Player;
 pub use hud::{frame, happen, has_huds};
 pub use menus::Show;
+pub use slow::SlowSays;
 pub use vision_hub::{PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
 pub use vision_hud;
 pub use vision_media::Now;
@@ -140,6 +142,14 @@ pub struct Vision {
     started: Instant,
     clipboard: SystemClipboard,
     exports: PathBuf,
+    root: PathBuf,
+    /// The Slow Mod Finder while it runs, and what the game has to say for it.
+    slow: Option<slow::Slow>,
+    slow_says: Option<slow::SlowSays>,
+    /// The player is in a world, as of the last frame.
+    in_world: bool,
+    /// The menu closed by itself: the game has to hear of it.
+    closes: bool,
     /// The keys and buttons held, by Minecraft's names.
     held: HashSet<String>,
     /// The font as the game's options last had it: the menu and the options both change it.
@@ -217,6 +227,11 @@ impl Vision {
             scenes: Scenes::open(root.join("scenes"), menus::dice()),
             play: hud::Play::default(),
             exports: root.join("exports"),
+            root: root.clone(),
+            slow: None,
+            slow_says: None,
+            in_world: false,
+            closes: false,
             store: Store::open(root, documents),
             modules,
             mode: Mode::Closed,
@@ -494,6 +509,7 @@ impl Vision {
     /// files. With [`Request::Close`] it has closed here already.
     pub fn draw(&mut self, mut around: Around) -> Asked {
         self.store.tick(Instant::now());
+        self.in_world = around.world.is_some();
         let mut settings = self.same_font(around.settings);
         for notice in self.store.take_notices() {
             self.say(&notice);
@@ -570,9 +586,19 @@ impl Vision {
                 *r = Request::EditHud;
             }
         }
-        requests.retain(
-            |r| !matches!(r, Request::Action { module, key } if vision_mods::press(module, key)),
-        );
+        let mut shown = None;
+        requests.retain(|r| match r {
+            Request::Action { module, key } => {
+                let (ours, file) = self.slow_button(module, key);
+                shown = file.or(shown.take());
+                !ours && !vision_mods::press(module, key)
+            }
+            _ => true,
+        });
+        requests.extend(shown.map(Request::OpenFile));
+        if std::mem::take(&mut self.closes) {
+            requests.push(Request::Close);
+        }
         if around.world.is_none() && vision_mods::particles::preview().is_some() {
             vision_mods::particles::end_preview();
             self.tell("Particles", "Join a world to see a preview.");

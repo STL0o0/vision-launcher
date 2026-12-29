@@ -24,6 +24,8 @@ pub(crate) struct Play {
     world: Option<String>,
     /// Every HUD is hidden by its key.
     pub hidden: bool,
+    /// Not drawn for now, to see what they cost.
+    pub muted: bool,
     /// Where the pointer was over the HUD, and when.
     pointer: Option<(f64, (f32, f32))>,
 }
@@ -110,9 +112,13 @@ pub fn happen(what: Happened) {
 
 /// A frame reached the screen.
 pub fn frame() {
-    if has_huds() {
-        crate::known(|v| v.play.frame());
-    }
+    let huds = has_huds();
+    crate::known(|v| {
+        if huds {
+            v.play.frame();
+        }
+        v.slow_frame();
+    });
 }
 
 impl Vision {
@@ -125,7 +131,7 @@ impl Vision {
         host: &mut dyn Host,
         when: When,
     ) {
-        if self.mode == Mode::Editor || self.play.hidden {
+        if self.mode == Mode::Editor || self.play.hidden || self.play.muted {
             return;
         }
         let now = self.now();

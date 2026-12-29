@@ -37,6 +37,8 @@ pub struct Store {
     next_look: usize,
     notices: Vec<Notice>,
     write_failed: bool,
+    /// The settings are being tried out: nothing is written or read meanwhile.
+    held: bool,
 }
 
 impl Store {
@@ -53,6 +55,7 @@ impl Store {
             next_look: 0,
             notices: Vec::new(),
             write_failed: false,
+            held: false,
         };
         store.load_all();
         store
@@ -122,6 +125,9 @@ impl Store {
     /// Call every tick: writes what changed once it has settled, and reads a file that was
     /// changed outside the game.
     pub fn tick(&mut self, now: Instant) {
+        if self.held {
+            return;
+        }
         for i in 0..self.documents.len() {
             if self.documents[i].take_unsaved() {
                 self.documents[i].mark_unsaved();
@@ -148,8 +154,16 @@ impl Store {
         }
     }
 
+    /// Leaves the files alone while settings change only to be put back.
+    pub fn hold(&mut self, held: bool) {
+        self.held = held;
+    }
+
     /// Writes every document that changed.
     pub fn save(&mut self) {
+        if self.held {
+            return;
+        }
         self.changed = None;
         for i in 0..self.documents.len() {
             let document = self.documents[i];

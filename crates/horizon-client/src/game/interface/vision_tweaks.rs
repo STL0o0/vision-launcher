@@ -1,12 +1,20 @@
 //! What Vision's small mods (`vision_mods::tweaks`) need of the game once a frame, and the
 //! questions they answer with what the game knows.
 use super::{Game, Screen};
-use horizon_client::{mesher::Vertex, mobs::Mob};
+use horizon_client::{
+    chat::ChatSource,
+    mesher::Vertex,
+    mobs::Mob,
+    text::{GREEN, Text},
+};
 use vision_client::mods::tweaks::{
     entity_limits::{self, Kind},
     fps_limiter, low_latency, mount_opacity, numerals, overlays, screens,
 };
-use vision_client::{PREFERENCES, prefs::PauseStyle};
+use vision_client::{PREFERENCES, SlowSays, mods::slow, prefs::PauseStyle};
+
+/// The frame rate's limit while mods are measured: none, in effect.
+const FREE: i32 = 100_000;
 
 /// The levels' texts, as an entry of the language's own.
 const NUMERALS: &str = "vision_numerals";
@@ -36,9 +44,31 @@ impl Game<'_> {
         let inventory = matches!(self.screen, Screen::Inventory | Screen::Creative);
         self.settings.menu_scale = if inventory { screens::scale() } else { None };
         horizon_client::vision::panels(screens::opacity());
+        self.vision_slow_frame();
         let limits = horizon_client::vision::block_entity_limits();
         if std::mem::replace(&mut self.block_limits_seen, limits) != limits {
             self.res.block_entity_render().invalidate_static_geometry();
+        }
+    }
+
+    /// What the Slow Mod Finder needs: no VSync while it measures, and its words shown.
+    fn vision_slow_frame(&mut self) {
+        let running = slow::running();
+        if std::mem::replace(&mut self.slow_seen, running) != running
+            && let Some(renderer) = &mut self.renderer
+        {
+            let set = &self.settings;
+            renderer.set_present_mode(set.vsync && !running, set.horizon.present_mode);
+        }
+        match super::vision_hub::with(vision_client::Vision::take_slow_says) {
+            Some(SlowSays::Progress(text)) => {
+                self.titles.set_overlay(Text::literal(&text), false);
+            }
+            Some(SlowSays::Result(text)) => {
+                let line = Text::colored("Slow Mod Finder: ", GREEN).append(Text::literal(&text));
+                self.add_chat_line(line, ChatSource::Client);
+            }
+            None => {}
         }
     }
 
@@ -54,6 +84,9 @@ impl Game<'_> {
 
     /// The frame rate Vision has for now in place of the options'.
     pub(super) fn vision_limit(&self) -> Option<i32> {
+        if slow::running() {
+            return Some(FREE);
+        }
         let own = fps_limiter::limit(self.title.is_none(), self.focused);
         let resting = self.hypixel.frames();
         match (own, resting) {

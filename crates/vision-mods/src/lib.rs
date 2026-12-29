@@ -25,6 +25,7 @@ pub mod nametags;
 pub mod nick_hider;
 pub mod particles;
 pub mod skin_layers;
+pub mod slow;
 pub mod snow;
 pub mod sounds;
 pub mod team_colors;
@@ -82,6 +83,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &RENDER_TWEAKS,
         &FPS_LIMITER,
         &tweaks::low_latency::LOW_LATENCY,
+        &slow::SLOW_MODS,
         &tweaks::entity_limits::ENTITY_LIMITS,
         &crash::CRASH_SCREEN,
     ]

@@ -2108,6 +2108,8 @@ struct Game<'a> {
     numerals_seen: Option<u64>,
     /// Whether Vision's Low Latency was on last frame.
     low_latency_seen: Option<bool>,
+    /// Whether the Slow Mod Finder ran last frame.
+    slow_seen: bool,
     /// When the button that leaves the world was last pressed, where that asks for a second time.
     leave_pressed: Option<Instant>,
     /// The block entities last left out (`vision_mods::tweaks::entity_limits`).
@@ -12881,6 +12883,7 @@ impl<'a> Game<'a> {
             riding: None,
             numerals_seen: None,
             low_latency_seen: None,
+            slow_seen: false,
             leave_pressed: None,
             block_limits_seen: (true, true, None),
             waving_capes: Default::default(),
