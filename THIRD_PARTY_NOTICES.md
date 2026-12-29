@@ -140,6 +140,9 @@ its interface.
 - [AutoText](https://github.com/Polyfrost/AutoText) (`3f4f438128a97b38e801c400f8033f2df7e774e3`), Copyright (C)
   Polyfrost Inc. and contributors, AGPL-3.0. Auto Text, in `crates/vision-mods-agpl`: keys that send a line or write
   it into the chat, its page of rows, and the `/autotext` command.
+- [REDACTION](https://github.com/Polyfrost/REDACTION) (`f6e73d8d63560cbe8e35873ce9b7b1839dfb8888`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Black Bar, Inventory Snow and Hand View, and the classic main menu's
+  button for the last server.
 
 ## Catnip / Ponder
 

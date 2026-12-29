@@ -3,6 +3,7 @@
 //! the places the originals mixed into, and none of them reaches into the game.
 #![forbid(unsafe_code)]
 
+pub mod black_bar;
 pub mod block_overlay;
 pub mod chat;
 pub mod color_saturation;
@@ -11,6 +12,7 @@ pub mod damage_tint;
 pub mod fov;
 pub mod fullbright;
 pub mod glint;
+pub mod hand;
 pub mod hitboxes;
 pub mod keys;
 mod mix;
@@ -18,6 +20,7 @@ pub mod motion_blur;
 pub mod nametags;
 pub mod nick_hider;
 pub mod particles;
+pub mod snow;
 pub mod sounds;
 pub mod team_colors;
 pub mod time_changer;
@@ -48,6 +51,9 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &zoom::ZOOM,
         &views::VIEWS,
         &fov::FOV_CHANGER,
+        &hand::HAND_VIEW,
+        &black_bar::BLACK_BAR,
+        &snow::SNOW,
         &sounds::SOUNDS,
         &chat::BETTER_CHAT,
         &nick_hider::NICK_HIDER,

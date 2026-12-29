@@ -5,6 +5,8 @@ use crate::ui_theme::menu;
 /// leaves there.
 const MAIN_WIDTH: f32 = 172.0;
 const ICONS_WIDTH: f32 = 68.0;
+/// The button of the last server.
+pub(super) const REJOIN_BUTTON: u8 = 9;
 /// Between the wordmark's tagline and the first button.
 const MAIN_GAP: f32 = 14.0;
 /// The wordmark's top and height, and the column's left edge and first button's top, with `extra`
@@ -137,6 +139,8 @@ impl Title {
                 let extra = added.len() as f32;
                 let (x, y) = main_column(w, h, extra);
                 let shift = extra * 24.0;
+                let half = MAIN_WIDTH / 2.0 - 2.0;
+                let rejoin = self.rejoin.as_deref().filter(|_| self.allows_multiplayer);
                 let mut buttons = vec![
                     b(
                         x,
@@ -151,7 +155,7 @@ impl Title {
                     b(
                         x,
                         y + 24.0,
-                        MAIN_WIDTH,
+                        if rejoin.is_some() { half } else { MAIN_WIDTH },
                         &lang::get_or("menu.multiplayer", "Multiplayer"),
                         self.allows_multiplayer,
                         4,
@@ -171,6 +175,12 @@ impl Title {
                     .identified("minecraft-realms")
                     .key("menu.online"),
                 ];
+                if let Some(address) = rejoin {
+                    let shown = crate::net::shown_address(address);
+                    let right = x + MAIN_WIDTH / 2.0 + 2.0;
+                    let button = b(right, y + 24.0, half, &shown, true, REJOIN_BUTTON);
+                    buttons.push(button.identified("rejoin"));
+                }
                 for (i, (id, button)) in added.into_iter().enumerate() {
                     let mut added = b(
                         x,

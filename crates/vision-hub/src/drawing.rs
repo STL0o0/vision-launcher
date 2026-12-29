@@ -16,6 +16,7 @@ use vision_mods::crosshair::{
     presets::PRESETS,
     shapes::{Form, Shape, Shapes},
 };
+use vision_mods::snow::Cursor;
 
 const CANVAS: f32 = 304.0;
 const PAD: f32 = 16.0;
@@ -25,6 +26,8 @@ const SAVED: f32 = 88.0;
 const PRESET: f32 = 48.0;
 /// The strip a crosshair is shown on.
 const STRIP: f32 = 132.0;
+/// The snow's preview's height.
+const SNOW: f32 = 240.0;
 /// The steps one can go back.
 const STEPS: usize = 128;
 const THICKNESSES: [f32; 5] = [0.5, 1.0, 1.5, 2.0, 3.0];
@@ -397,8 +400,10 @@ fn draw_shapes(ui: &mut Ui, shapes: &[Shape], (x, y): (f32, f32), cell: f32) {
 
 /// What the editor or strip `name` takes, `w` wide.
 pub(crate) fn height(module: &dyn Module, name: &str, key: &str, w: f32) -> f32 {
-    if name != "crosshair" {
-        return STRIP + 2.0 * PAD;
+    match name {
+        "crosshair" => {}
+        "snow" => return SNOW + 2.0 * PAD,
+        _ => return STRIP + 2.0 * PAD,
     }
     let grid = Which::of(key).map_or(Grid::One, |w| CROSSHAIR.get().profile(w).grid);
     debug_assert_eq!(module.id(), CROSSHAIR.about().id);
@@ -425,8 +430,39 @@ impl Hub {
         let inner = [x + PAD, y + PAD, w - 2.0 * PAD, h - 2.0 * PAD];
         match (name, Which::of(target.key)) {
             ("crosshair", Some(which)) => self.crosshair(ui, target, which, inner, enabled),
+            ("snow", _) => self.snowing(ui, inner),
             _ => strip(ui, name, None, inner),
         }
+    }
+
+    /// The middle of the screen as a menu with the snow behind it has it.
+    fn snowing(&mut self, ui: &mut Ui, rect: Rect) {
+        for (button, right) in [(Mouse::Left, false), (Mouse::Right, true)] {
+            if ui.pressed(button) && ui.over(rect) {
+                self.stirred = Some(right);
+            }
+            if ui.released(button) && self.stirred == Some(right) {
+                self.stirred = None;
+            }
+        }
+        let stirred = self.stirred;
+        ui.clip(rect, |ui| {
+            let at = |p: (f32, f32)| <[f32; 2]>::from(ui.c.place.to_gui(p));
+            let [x, y, w, h] = rect;
+            let middle = at((x + w / 2.0, y + h / 2.0));
+            let mouse = at(ui.mouse);
+            let from = [
+                middle[0] - ui.c.batch.width / 2.0,
+                middle[1] - ui.c.batch.height / 2.0,
+            ];
+            ui.c.rect(rect, 0.0, 0xC810_1010);
+            let cursor = Cursor {
+                at: [mouse[0] - from[0], mouse[1] - from[1]],
+                left: stirred == Some(false),
+                right: stirred == Some(true),
+            };
+            self.snow.preview(ui.c.batch, ui.c.atlas, from, cursor);
+        });
     }
 
     fn crosshair(&mut self, ui: &mut Ui, target: Target, which: Which, rect: Rect, enabled: bool) {

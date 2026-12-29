@@ -139,6 +139,10 @@ impl Game<'_> {
     pub(super) fn render_transparent_background(&self, screen: &str, batch: &mut HudBatch) {
         let mut canceled = false;
         self.native_screen_transparent_background(screen, batch, &mut canceled);
+        let snow = self.vision_snow(screen, batch);
+        if snow == Some(false) {
+            vision_client::mods::snow::draw(batch, &self.gui.atlas);
+        }
         if !canceled {
             let atlas = &self.gui.atlas;
             // `fillGradient(0, 0, width, height, -1072689136, -804253680)`:
@@ -149,6 +153,9 @@ impl Game<'_> {
                 0xC010_1010,
                 0xD010_1010,
             );
+        }
+        if snow == Some(true) {
+            vision_client::mods::snow::draw(batch, &self.gui.atlas);
         }
     }
     /// `LevelExtractor` / `LevelRenderer`: the world border wall this frame.

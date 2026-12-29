@@ -73,6 +73,12 @@ pub fn outline(batch: &mut HudBatch, rect: [f32; 4], radius: f32, line: f32, col
     batch.rounded_shape(rect, radius, line, color);
 }
 
+/// A filled circle round `at`, wherever between the pixels that is.
+pub fn dot(batch: &mut HudBatch, [x, y]: [f32; 2], radius: f32, color: u32) {
+    let side = 2.0 * radius;
+    batch.rounded_shape([x - radius, y - radius, side, side], radius, 0.0, color);
+}
+
 /// Four corners in order round a shape, each its own colour.
 pub fn shaded(batch: &mut HudBatch, atlas: &HudAtlas, corners: [[f32; 2]; 4], colors: [u32; 4]) {
     batch.fill_quad_shaded(atlas, corners, colors);

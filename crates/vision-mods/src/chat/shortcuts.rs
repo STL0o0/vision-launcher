@@ -36,8 +36,12 @@ mod tests {
 
     #[test]
     fn a_shortcut_is_written_out() {
-        let list = [("g", "gamemode"), ("g c", "gamemode creative"), ("/s", "//set")]
-            .map(|(a, b)| (a.to_owned(), b.to_owned()));
+        let list = [
+            ("g", "gamemode"),
+            ("g c", "gamemode creative"),
+            ("/s", "//set"),
+        ]
+        .map(|(a, b)| (a.to_owned(), b.to_owned()));
         let to = |m| expand(m, &list);
         assert_eq!(to("/g survival"), "/gamemode survival");
         assert_eq!(to("/G"), "/gamemode");

@@ -323,6 +323,7 @@ impl Front {
 fn title_shows(title: &mut Title, prefs: &Prefs, screen: (f32, f32), gui: f32) -> Option<Which> {
     let lobby = prefs.main == Main::Lobby;
     title.lobby = lobby.then(|| logo_place(screen, gui));
+    title.rejoin = prefs.rejoin.then(|| prefs.last_server.clone()).filter(|s| !s.is_empty());
     if title.preparing() {
         return None;
     }

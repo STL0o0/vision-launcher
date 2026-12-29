@@ -2,6 +2,7 @@
 //! SelectWorldScreen, CreateWorldScreen layouts), drawn as HUD quads.
 #[path = "title/preset_buttons.rs"]
 mod preset_buttons;
+use preset_buttons::REJOIN_BUTTON;
 use crate::{
     dialog_screen::BOX,
     game_rules_screen::{Exit, RulesScreen},
@@ -531,6 +532,8 @@ pub struct Title {
     pub opening: Option<std::time::Instant>,
     /// The lobby stands in the main menu's place, whose own logo is there (`ui_theme::menu::Ends`).
     pub lobby: Option<[f32; 3]>,
+    /// The server the main menu has a button for, beside Multiplayer.
+    pub rejoin: Option<String>,
     search: String,
     search_focused: bool,
     /// The focused text field's cursor, selection and scroll.
@@ -1269,6 +1272,7 @@ impl Title {
             started: now,
             opening: None,
             lobby: None,
+            rejoin: None,
             search: String::new(),
             search_focused: false,
             caret: RefCell::default(),
@@ -3174,6 +3178,10 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             (Mode::Main, Some(4)) => {
                 self.open_server_list();
                 Action::None
+            }
+            (Mode::Main, Some(REJOIN_BUTTON)) => {
+                let address = self.rejoin.clone().unwrap_or_default();
+                self.join_saved(&address, &address)
             }
             (Mode::MultiplayerWarning { check }, Some(70)) => {
                 // SafetyScreen Proceed: the box saves the choice.

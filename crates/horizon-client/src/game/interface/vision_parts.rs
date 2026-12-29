@@ -186,6 +186,13 @@ thread_local!(static MOVES: RefCell<Moves> = RefCell::default());
 pub(super) struct Hotbar(Own);
 
 impl Hotbar {
+    /// Whether the player has it somewhere else.
+    pub(super) fn moved(batch: &HudBatch) -> bool {
+        let own = home(Which::Hotbar, batch);
+        let screen = ((batch.width, batch.height), batch.scale);
+        parts::part(Which::Hotbar)
+            .is_some_and(|p| parts::fix(&p, own, screen, (1.0, false)) != Fix::none(own))
+    }
     /// None when the player hid it. `draws` are the hotbar's own.
     pub(super) fn open(
         batch: &mut HudBatch,
@@ -223,8 +230,8 @@ impl Hotbar {
         self.0.turn(batch, Keep::Turned);
     }
     /// An item was drawn at `(x, y)`.
-    pub(super) fn item(&mut self, batch: &mut HudBatch, x: i32, y: i32) {
-        let mid = ((x + 8) as f32, (y + 8) as f32);
+    pub(super) fn item(&mut self, batch: &mut HudBatch, x: f32, y: f32) {
+        let mid = (x + 8.0, y + 8.0);
         self.0.turn(batch, Keep::About(mid));
     }
     pub(super) fn close(self, batch: &mut HudBatch) {

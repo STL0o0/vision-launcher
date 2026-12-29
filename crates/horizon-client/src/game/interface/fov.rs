@@ -322,6 +322,7 @@ impl Game<'_> {
             self.death_time(),
             self.camera_fluid(camera),
         ) / vision_client::mods::zoom::hand_divisor();
+        let vanilla = vision_client::mods::hand::fov(vanilla);
         if self.player.is_none() {
             return vanilla;
         }

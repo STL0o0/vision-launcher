@@ -10,6 +10,7 @@ use horizon_client::{
     text::Text,
 };
 use horizon_protocol::packets::play::{self, Serverbound as S};
+use vision_client::mods::black_bar;
 
 impl Game<'_> {
     /// `Util.getMillis` for the menu's fade.
@@ -126,9 +127,10 @@ impl Game<'_> {
             &self.skin_slots,
             &self.gui.atlas,
         );
-        let draws = self
+        let mut draws = self
             .spectator_gui
             .hotbar(w, h, now, &|slot| labels[slot].clone(), font, &live);
+        black_bar::spectator(&Self::vision_bar(batch, 0), &mut draws);
         hud_layout::paint(batch, &self.gui.atlas, &draws);
     }
 

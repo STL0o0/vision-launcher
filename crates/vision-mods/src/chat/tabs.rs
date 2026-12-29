@@ -158,7 +158,11 @@ impl Tab {
         } else {
             (message.formatted)()
         };
-        let text = if self.lower { text.to_lowercase() } else { text };
+        let text = if self.lower {
+            text.to_lowercase()
+        } else {
+            text
+        };
         !self.left_out.fits(&text) && (self.shown.is_empty() || self.shown.fits(&text))
     }
 }
@@ -223,7 +227,13 @@ fn defaults() -> Json {
 }
 
 fn read(json: &Json) -> Option<Vec<Tab>> {
-    Some(json["tabs"].as_array()?.iter().filter_map(Tab::read).collect())
+    Some(
+        json["tabs"]
+            .as_array()?
+            .iter()
+            .filter_map(Tab::read)
+            .collect(),
+    )
 }
 
 fn write_defaults(file: &Path) -> std::io::Result<()> {
@@ -363,7 +373,14 @@ mod tests {
                     "The guild invite from Example has expired.",
                 ],
             ),
-            ("PM", &["From [MVP+] Steve: hey", "To Steve: hey", "PM < [MVP+] Steve: hey"]),
+            (
+                "PM",
+                &[
+                    "From [MVP+] Steve: hey",
+                    "To Steve: hey",
+                    "PM < [MVP+] Steve: hey",
+                ],
+            ),
         ] {
             for text in messages {
                 assert_eq!(named(&list, text), [tab], "{text}");
@@ -384,18 +401,25 @@ mod tests {
     fn a_tab_with_little_in_the_file_still_filters() {
         let shows = |tab: Json, text: &str| {
             let tab = Tab::read(&tab).unwrap();
-            tab.shows(&Message { plain: text, formatted: &|| format!("§a{text}") })
+            tab.shows(&Message {
+                plain: text,
+                formatted: &|| format!("§a{text}"),
+            })
         };
         assert!(shows(json!({"enabled": true, "name": "A"}), "hello"));
         let only = json!({"enabled": true, "name": "A", "unformatted": true, "regex": ["a.*"]});
         assert!(shows(only.clone(), "abc") && !shows(only, "xabc"));
-        let not = json!({"enabled": true, "name": "A", "unformatted": true, "ignore_regex": ["a.*"]});
+        let not =
+            json!({"enabled": true, "name": "A", "unformatted": true, "ignore_regex": ["a.*"]});
         assert!(!shows(not.clone(), "abc") && shows(not, "xyz"));
         let coded = json!({"enabled": true, "name": "A", "lowercase": true, "starts": ["§ahi"]});
         assert!(shows(coded, "HI"));
         assert!(Tab::read(&json!({"enabled": false, "name": "A"})).is_none());
         let broken = json!({"enabled": true, "name": "A", "regex": ["("]});
-        assert!(!shows(broken, "x"), "a pattern that can't be read fits nothing");
+        assert!(
+            !shows(broken, "x"),
+            "a pattern that can't be read fits nothing"
+        );
     }
 
     #[test]
@@ -404,14 +428,24 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join(FILE);
         load(&folder);
-        let names = || labels().into_iter().map(|l| (l.name, l.on)).collect::<Vec<_>>();
+        let names = || {
+            labels()
+                .into_iter()
+                .map(|l| (l.name, l.on))
+                .collect::<Vec<_>>()
+        };
         let four = ["ALL", "PARTY", "GUILD", "PM"].map(|n| (n.to_owned(), n == "ALL"));
         assert_eq!(names(), four);
         assert!(file.exists());
         click(1, false);
         click(3, true);
         assert_eq!(prefix(), "/pc ");
-        let message = |plain| shows(&Message { plain, formatted: &|| plain.into() });
+        let message = |plain| {
+            shows(&Message {
+                plain,
+                formatted: &|| plain.into(),
+            })
+        };
         assert!(message("To Steve: hey") && message("P > Steve: hey") && !message("hey"));
         click(1, true);
         assert_eq!(prefix(), "/r ");

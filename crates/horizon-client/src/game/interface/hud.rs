@@ -428,6 +428,7 @@ impl Game<'_> {
                     };
                     draws.clear();
                     hud_layout::hotbar_into(wi, hi, &inputs, &mut draws);
+                    let down = g.vision_hotbar(batch, &mut draws);
                     let selected = g.selected as i32;
                     let Some(mut part) =
                         vision_parts::Hotbar::open(batch, &g.gui.atlas, &mut draws, selected)
@@ -437,6 +438,7 @@ impl Game<'_> {
                     batch.stock_hotbar_origin =
                         Some(hud_layout::hotbar_origin(wi, hi).map(|v| v as f32));
                     hud_layout::paint_with_scratch(batch, &g.gui.atlas, &draws, &mut glyph_scratch);
+                    g.vision_slot_labels(batch, down, true);
                     part.slots(batch);
                     let mut items = std::mem::take(&mut g.hotbar_items);
                     for d in &draws {
@@ -447,14 +449,14 @@ impl Game<'_> {
                                 g.inventory[slot as usize].as_ref()
                             };
                             if let Some(stack) = stack {
-                                g.draw_hotbar_item(
-                                    &mut items, batch, slot, stack, x as f32, y as f32,
-                                );
+                                let (x, y) = (x as f32, y as f32 + down);
+                                g.draw_hotbar_item(&mut items, batch, slot, stack, x, y);
                                 part.item(batch, x, y);
                             }
                         }
                     }
                     g.hotbar_items = items;
+                    g.vision_slot_labels(batch, down, false);
                     part.close(batch);
                 }
             });

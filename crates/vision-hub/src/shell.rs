@@ -136,6 +136,9 @@ pub struct Hub {
     pub(crate) gutter: f32,
     pub(crate) editor: Editor,
     pub(crate) drawing: crate::drawing::Drawing,
+    pub(crate) snow: vision_mods::snow::Fall,
+    /// The mouse button that is down on the snow's preview, the right one or the left.
+    pub(crate) stirred: Option<bool>,
     pub(crate) sounds: crate::sounds::Sounds,
     pub(crate) guide: Guide,
     opened: f64,
@@ -190,6 +193,8 @@ impl Hub {
             gutter: GUTTER,
             editor: Editor::default(),
             drawing: crate::drawing::Drawing::default(),
+            snow: Default::default(),
+            stirred: None,
             sounds: crate::sounds::Sounds::default(),
             guide: Guide::default(),
             opened: f64::MIN,

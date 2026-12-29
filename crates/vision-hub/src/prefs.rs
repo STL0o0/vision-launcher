@@ -139,6 +139,8 @@ settings! {
             Opt::switch("Music").about("Minecraft's music on the main menu.").at("Main menu", "Menu"),
         quit_asks: bool = true =>
             Opt::switch("Ask before quitting").at("Main menu", "Menu"),
+        rejoin: bool = false =>
+            Opt::switch("Rejoin button").about("A button beside Multiplayer for the last server you were on. The lobby always has one.").at("Main menu", "Menu").only_if("main", &["classic"]),
         reveal: Reveal = Reveal::Random =>
             Opt::radio("How the scene comes in", Reveal::CHOICES).at("Main menu", "Scene"),
         lobby_vignette: bool = true =>

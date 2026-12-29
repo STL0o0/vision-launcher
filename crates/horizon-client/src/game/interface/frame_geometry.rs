@@ -288,6 +288,7 @@ impl Game<'_> {
             eye[1].floor() as i32,
             eye[2].floor() as i32,
         );
+        let light = if vision_client::mods::hand::bright() { 0xFF } else { light };
         let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
         let shown = self.hands_shown();
         let used_hand = self.used_hand();
@@ -519,11 +520,6 @@ impl Game<'_> {
             }
             runs.push((out.len() as u32, item_id));
             self.mark_hand_material(out.len(), Some(&stack.item));
-            let light = self.world.light(
-                eye[0].floor() as i32,
-                eye[1].floor() as i32,
-                eye[2].floor() as i32,
-            );
             self.submit_item_world(
                 &state,
                 m,
