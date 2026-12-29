@@ -213,6 +213,7 @@ impl Game<'_> {
             horizon_client::command::MOD_COMMAND,
             &arguments,
         );
+        self.vision_hypixel_commands(&mut tree_with_mods);
         let tree = with_studio_commands(&with_native_commands(&tree_with_mods, &["studio"]))
             .with_profiler();
         if local {

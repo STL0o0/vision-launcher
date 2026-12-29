@@ -1548,6 +1548,7 @@ struct Game<'a> {
     /// The tabs, buttons and search of Vision's Better Chat.
     vision_chat: vision_chat::VisionChat,
     vision_chat_tweaks: vision_chat_tweaks::VisionChatTweaks,
+    hypixel: vision_hypixel::VisionHypixel,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -9032,6 +9033,7 @@ impl Game<'_> {
             self.pack.render.pixels.pack();
         }
         self.vision_tweaks_frame();
+        self.vision_hypixel_frame();
         self.vision_skins_frame();
         self.settings.roomy_gui = self.screen == Screen::Options
             && horizon_client::menu_style::surfaces() == horizon_client::menu_style::Surfaces::Flat;
@@ -10067,6 +10069,7 @@ impl Game<'_> {
         if !title {
             let cam = Self::vision_cam(at, view, fov_degrees, size);
             self.vision_hitboxes(&mut vision_shapes, alpha as f32, cam);
+            self.vision_hypixel_shapes(&mut vision_shapes, &cam);
             if let (Some(own), Some(hit)) = (own_mark, block_hit) {
                 self.vision_mark_block(own, &hit, &marked, &cam, &mut vision_shapes);
             }
@@ -12592,6 +12595,7 @@ impl<'a> Game<'a> {
             vision_names: Default::default(),
             vision_chat: Default::default(),
             vision_chat_tweaks: Default::default(),
+            hypixel: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),
             hud_layers_drawn: Default::default(),

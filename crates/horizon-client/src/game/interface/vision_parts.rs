@@ -866,6 +866,9 @@ impl Game<'_> {
     }
 
     pub(super) fn draw_message_part(&self, batch: &mut HudBatch) {
+        if self.hypixel.hides_action_bar() {
+            return;
+        }
         let partial = self.clock.fraction() as f32;
         message(
             &self.titles,

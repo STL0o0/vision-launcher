@@ -168,6 +168,25 @@ impl Chat {
             .map_or_else(Vec::new, |t| std::mem::take(&mut t.heard))
     }
 
+    /// Takes the message at `index` out of the chat, with its lines.
+    fn take_out(&mut self, index: usize) -> Message {
+        let above: usize = self.messages.iter().take(index).map(|m| m.wrapped).sum();
+        let old = self.messages.remove(index).expect("it was just found");
+        let from = above.min(self.lines.len());
+        let to = (above + old.wrapped).min(self.lines.len());
+        self.lines.drain(from..to);
+        self.scroll -= to.min(self.scroll) - from.min(self.scroll);
+        old
+    }
+
+    /// Takes the newest message that says `content` out of the chat, for one that comes in its
+    /// place.
+    pub fn take_back(&mut self, content: &Text) {
+        if let Some(index) = self.messages.iter().position(|m| m.content == *content) {
+            self.take_out(index);
+        }
+    }
+
     /// Joins `message` to one it repeats, which becomes the newest. False when there is none.
     pub(super) fn stack(&mut self, message: &mut Message) -> bool {
         let Some(stack) = self.tweak().and_then(|t| t.stack.as_ref()) else {
@@ -176,13 +195,7 @@ impl Chat {
         let Some(index) = repeated(&self.messages, message, stack) else {
             return false;
         };
-        let above: usize = self.messages.iter().take(index).map(|m| m.wrapped).sum();
-        let old = self.messages.remove(index).expect("it was just found");
-        let from = above.min(self.lines.len());
-        let to = (above + old.wrapped).min(self.lines.len());
-        self.lines.drain(from..to);
-        self.scroll -= to.min(self.scroll) - from.min(self.scroll);
-        message.repeats += old.repeats;
+        message.repeats += self.take_out(index).repeats;
         message.mark = vision::Mark::next();
         self.mark(message);
         if let Some(state) = &mut self.tweaks {

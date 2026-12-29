@@ -470,6 +470,9 @@ impl Game<'_> {
     }
     /// ChatScreen.handleChatInput fires the client event for chat, not commands.
     pub(super) fn send_chat_from_screen_body(&mut self, message: &str) {
+        if self.vision_hypixel_keeps(message) {
+            return;
+        }
         // The names behind those Vision's Nick Hider shows.
         let message = &*vision_client::mods::nick_hider::sent(message);
         if message.starts_with('/') || !mod_api::__private::listened(mod_api::HookId::ClientChat) {

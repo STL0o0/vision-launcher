@@ -155,6 +155,7 @@ impl Game<'_> {
                     e.client_blend = (has_effect, has_effect);
                 }
                 list.push(e);
+                self.vision_hypixel_effect(id);
             }
         }
     }

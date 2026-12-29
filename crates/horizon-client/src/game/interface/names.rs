@@ -382,7 +382,7 @@ impl Game<'_> {
             for (m, name, player) in named.chain(players) {
                 // `LevelRenderer.extractVisibleEntities` leaves out the camera entity while the
                 // view is attached to it, and its name tag with it.
-                if !m.alive() || self.hides_as_camera(m.id) {
+                if !m.alive() || self.hides_as_camera(m.id) || self.vision_hypixel_hides(m) {
                     continue;
                 }
                 // EntityAttachment.NAME_TAG: 0.5 above the box of the current pose.
@@ -571,6 +571,9 @@ impl Game<'_> {
                 // (F5): a server that films from an armor stand names it with what to show then.
                 // One whose `render_living_pre` a mod canceled is named by that mod.
                 if self.hides_as_camera(a.id) || self.render_canceled(a.id) {
+                    continue;
+                }
+                if self.hypixel.hides_name(a.id) || self.hypixel.hides_stand(a.position.y) {
                     continue;
                 }
                 if !hooks {
@@ -767,6 +770,7 @@ impl Game<'_> {
         out: &mut Vec<Vertex>,
         see_through: &mut Vec<Vertex>,
     ) {
+        self.vision_hypixel_middle(camera, see_through);
         let tags = self.collect_name_tags(
             camera,
             alpha,

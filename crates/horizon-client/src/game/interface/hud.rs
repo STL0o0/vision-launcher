@@ -511,6 +511,7 @@ impl Game<'_> {
             let kind = (!self.creative && !spectator)
                 .then(|| self.player_heart_kind())
                 .flatten();
+            let hidden_bars = self.vision_hypixel_bars();
             if let Some(kind) = kind
                 && let Some(p) = &mut self.player
             {
@@ -546,6 +547,7 @@ impl Game<'_> {
                 let mut native_health_hud = None;
                 self.native_health_hud(&inputs, wi, hi, &mut native_health_hud);
                 let mut still = true;
+                inputs.hardcore |= self.hypixel.hardcore();
                 vision_parts::status(&mut inputs, &mut still);
                 let health_draws: &[hud_layout::GuiDraw] = match &native_health_hud {
                     Some(native) => native.as_slice(),
@@ -562,6 +564,7 @@ impl Game<'_> {
                             &status_layout,
                             &mut draws,
                         );
+                        self.hypixel.keep(hidden_bars, &mut draws);
                         draws.as_slice()
                     }
                 };

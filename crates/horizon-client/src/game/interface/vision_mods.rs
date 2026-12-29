@@ -2,8 +2,8 @@
 //! what they are told of it, and what the game takes from them. The mods themselves work nothing
 //! out here.
 use super::{Game, Screen, vision_hub::with};
-use vision_client::{sprint, vision_hud::facts::Moves};
 use std::cell::Cell;
+use vision_client::{sprint, vision_hud::facts::Moves};
 use winit::{event::WindowEvent, keyboard::KeyCode};
 
 thread_local! {
@@ -27,15 +27,29 @@ impl Game<'_> {
     /// The server is one of Hypixel's.
     pub(in crate::game) fn vision_hypixel(&self) -> bool {
         let address = self.last_server.address().unwrap_or_default();
-        let host = address.split(':').next().unwrap_or_default().trim_end_matches('.');
+        let host = address
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('.');
         let host = host.to_ascii_lowercase();
         self.server_joined().is_some() && (host == "hypixel.net" || host.ends_with(".hypixel.net"))
     }
 
     /// A window event was heard: the mods that go by keys look at them.
     pub(super) fn vision_input(&mut self, event: &WindowEvent) {
-        if matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. }) {
+        if matches!(
+            event,
+            WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. }
+        ) {
             self.vision_toggles();
+            use winit::event::ElementState::Pressed;
+            let pressed = match event {
+                WindowEvent::KeyboardInput { event, .. } => event.state == Pressed && !event.repeat,
+                WindowEvent::MouseInput { state, .. } => *state == Pressed,
+                _ => false,
+            };
+            self.vision_hypixel_input(pressed);
         }
     }
 

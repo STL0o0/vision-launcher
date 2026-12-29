@@ -1139,7 +1139,8 @@ impl Game<'_> {
         self.flush_skin_slots();
         let playing = self.screen == super::Screen::Playing;
         let key = playing && self.keys.held(Action::Playerlist);
-        let list = super::vision_parts::List::open(key, playing, Some(self.own_uuid()));
+        let own = self.own_uuid();
+        let list = super::vision_parts::List::open(key, playing, Some(own));
         let key = list.as_ref().is_some_and(|l| l.shown);
         self.tab_list
             .set_style(list.as_ref().and_then(|l| l.style.as_ref()));
@@ -1235,8 +1236,18 @@ impl Game<'_> {
             replaced: None,
             style: list.style.as_ref(),
         };
-        let texts = mod_api::__private::listened(mod_api::HookId::DrawnText)
-            .then(|| self.tab_list.texts(&inputs));
+        let heard = mod_api::__private::listened(mod_api::HookId::DrawnText);
+        let texts = (heard || self.hypixel.tidies()).then(|| {
+            let mut texts = self.tab_list.texts(&inputs);
+            if self.hypixel.tidies() {
+                let ids = self.tab_list.displayed_ids(&players, board);
+                let listed: std::collections::HashMap<u128, &TabPlayer> =
+                    players.iter().map(|p| (p.uuid, p)).collect();
+                let shown: Vec<&TabPlayer> = ids.iter().map(|id| listed[id]).collect();
+                self.hypixel.tidy(&mut texts, &shown, own);
+            }
+            texts
+        });
         // The list is whole again here: a mod may read its header and footer while it answers.
         let replaced = texts.map(|mut texts| {
             use mod_api::DrawnTextKind as Kind;

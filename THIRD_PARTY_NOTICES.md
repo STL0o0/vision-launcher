@@ -185,6 +185,15 @@ its interface.
 - [ChatTweaks](https://github.com/Polyfrost/ChatTweaks) (`974a65e1f8032c32448b7720dcd79769ee91f749`), Copyright (C)
   Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Chat Tweaks (vision-mods/src/chat_tweaks), written from its
   README's description; no code was read.
+- [Hytils-Reborn](https://github.com/Polyfrost/Hytils-Reborn) (`b66caa44c1dd0c39f6c0d24f317eac88382fdd9f`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. The Hypixel mod (`crates/vision-mods/src/hypixel`): the automatic
+  messages, chat filters, shorter messages, tab list, bars, titles, sounds, build limit and game helpers and their
+  defaults are a port to Rust.
+- [DataStorageV2](https://github.com/Polyfrost/DataStorageV2) (`f895bb505565303623b7bec57a8e138e4643da05`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. What Hypixel writes, its game names, map heights and name tags
+  (`crates/vision-mods/assets/hypixel`).
+- [ModAPI](https://github.com/HypixelDev/ModAPI), Copyright (C) Hypixel Inc., MIT. The messages in which Hypixel says
+  where the player is (`crates/vision-mods/src/hypixel/place.rs`) follow its format.
 
 ## Catnip / Ponder
 

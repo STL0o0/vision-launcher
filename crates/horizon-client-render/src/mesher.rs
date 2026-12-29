@@ -4307,6 +4307,8 @@ impl Mesher<'_> {
             }
             None => tint,
         };
+        // Vision: wool where nothing more can be built is darker.
+        let tint = crate::vision::height_tint(world.y, id).or(tint);
         let look = match self.looks {
             true => QuadLook::new(
                 tint.unwrap_or(packed::WHITE),

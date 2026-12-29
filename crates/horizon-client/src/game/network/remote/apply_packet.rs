@@ -124,6 +124,7 @@ impl Game<'_> {
             C::CustomPayload(p) if p.channel == horizon_protocol::map_custom_data::CHANNEL => {
                 self.remote_map_custom_data(&p.data);
             }
+            C::CustomPayload(p) if self.vision_hypixel_message(&p.channel, &p.data) => {}
             // PingDebugMonitor.onPongReceived.
             C::PongResponse(p) => {
                 let delay = self.debug_millis() - p.time;
@@ -164,6 +165,7 @@ impl Game<'_> {
             }
             C::Login(p) => {
                 vision_client::mods::particles::forget();
+                self.vision_hypixel_arrives();
                 // A client's parts, from the tags it plays with.
                 if let Err(e) = self.bind_parts() {
                     log::warn!("Horizon: {e}");
@@ -293,6 +295,7 @@ impl Game<'_> {
             }
             C::Respawn(p) => {
                 self.ui.death_time = 0;
+                self.vision_hypixel_arrives();
                 // The new LocalPlayer copies reduced debug info through its setter.
                 self.debug_entries.invalidate();
                 let old_player = self.remote.as_ref().map(|r| (r.entity_id, r.profile));
@@ -2124,7 +2127,8 @@ impl Game<'_> {
                 if p.overlay {
                     self.say_system_queued(&narration);
                     self.titles.set_overlay(text, false);
-                } else if !self.vision_holds_chat(&text)
+                } else if let Some(text) = self.vision_hypixel_hears(text)
+                    && !self.vision_holds_chat(&text)
                     && self.add_chat_line(text, horizon_client::chat::ChatSource::Server)
                 {
                     // handleSystemMessage: said once the chat takes it.

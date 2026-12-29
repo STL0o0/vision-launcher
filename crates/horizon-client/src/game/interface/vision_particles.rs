@@ -83,6 +83,9 @@ impl Game<'_> {
 
     /// Whether a particle of `ty` the server put at `at` is of this player's own potions.
     pub(in crate::game) fn vision_hides_particle(&self, ty: ParticleType, at: [f64; 3]) -> bool {
+        if self.hypixel.hides_particle(ty.name()) {
+            return true;
+        }
         if ty == ParticleType::Block && particles::hides_running(self.none_seen_at(at)) {
             return true;
         }

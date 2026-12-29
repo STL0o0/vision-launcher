@@ -17,6 +17,7 @@ pub mod fullbright;
 pub mod glint;
 pub mod hand;
 pub mod hitboxes;
+pub mod hypixel;
 pub mod keys;
 mod mix;
 pub mod motion_blur;
@@ -70,6 +71,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &chat::BETTER_CHAT,
         &chat_tweaks::CHAT_TWEAKS,
         &nick_hider::NICK_HIDER,
+        &hypixel::HYPIXEL,
         &BETTER_SCREENS,
         &HOTBAR_SCROLLING,
         &NUMERALS,

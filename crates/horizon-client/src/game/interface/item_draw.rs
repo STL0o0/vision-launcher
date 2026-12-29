@@ -1134,6 +1134,9 @@ impl Game<'_> {
             if far {
                 return;
             }
+            let Some(larger) = self.hypixel.dropped(&item.stack.item) else {
+                return;
+            };
             // EntityRenderer.shouldRender: the item's 0.25 box, grown by 0.5,
             // in the view frustum. Checked before its model is resolved.
             if entity && let Some(view) = &self.view_frustum {
@@ -1296,7 +1299,8 @@ impl Game<'_> {
                 vision_client::mods::tweaks::dropped_items::seen(bob, spin, copies);
             let pose = glam::Mat4::from_translation(pos.as_vec3())
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, bob + min_offset_y, 0.0))
-                * glam::Mat4::from_rotation_y(spin);
+                * glam::Mat4::from_rotation_y(spin)
+                * glam::Mat4::from_scale(glam::Vec3::splat(larger));
             // `EntityRenderer.getPackedLightCoords`: an item entity is lit from
             // the block its light probe (its eye, 0.2125 up) is in, at 15 block
             // light while it burns. A pickup particle is not an entity and keeps

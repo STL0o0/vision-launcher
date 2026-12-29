@@ -4084,6 +4084,10 @@ impl Audio {
         let of = |id: &String| registry.get(id).and_then(|e| e.subtitle.clone());
         registry.names().map(|id| (id.clone(), of(id))).collect()
     }
+    /// Which sounds do not begin.
+    pub fn set_muted(&mut self, muted: Option<crate::sound_engine::Muted>) {
+        self.engine.muted = muted;
+    }
     /// Sets the player's own volumes for single sounds, on those that play too.
     pub fn set_own_volumes(&mut self, own: Option<Arc<crate::sound_engine::OwnVolumes>>) {
         let same = match (&self.engine.own_volumes, &own) {

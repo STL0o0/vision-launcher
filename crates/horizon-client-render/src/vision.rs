@@ -236,7 +236,11 @@ fn stroke(batch: &mut HudBatch, atlas: &HudAtlas, a: [f32; 2], b: [f32; 2], widt
 
 /// A chevron 3 wide and 6 high with its middle at `(x, y)`, pointing left or right.
 pub fn chevron(batch: &mut HudBatch, atlas: &HudAtlas, (x, y): (f32, f32), left: bool, c: u32) {
-    let (back, tip) = if left { (x + 1.5, x - 1.5) } else { (x - 1.5, x + 1.5) };
+    let (back, tip) = if left {
+        (x + 1.5, x - 1.5)
+    } else {
+        (x - 1.5, x + 1.5)
+    };
     stroke(batch, atlas, [back, y - 3.0], [tip, y], 1.0, c);
     stroke(batch, atlas, [tip, y], [back, y + 3.0], 1.0, c);
 }
@@ -275,11 +279,21 @@ pub fn track(
     (lit, live): (bool, bool),
 ) {
     rounded(batch, atlas, [x, y - 1.0, w, 2.0], 1.0, hex(0x3A4754, 255));
-    let fill = if live { hex(ACCENT_HOVER, 255) } else { hex(MUTED, 120) };
+    let fill = if live {
+        hex(ACCENT_HOVER, 255)
+    } else {
+        hex(MUTED, 120)
+    };
     rounded(batch, atlas, [x, y - 1.0, at - x, 2.0], 1.0, fill);
     if lit && live {
         let r = knob / 2.0 + 2.0;
-        rounded(batch, atlas, [at - r, y - r, r * 2.0, r * 2.0], r, hex(ACCENT_HOVER, 80));
+        rounded(
+            batch,
+            atlas,
+            [at - r, y - r, r * 2.0, r * 2.0],
+            r,
+            hex(ACCENT_HOVER, 80),
+        );
     }
     let r = knob / 2.0;
     let face = if live { 0xFFFFFF } else { 0x6B7482 };
@@ -289,8 +303,20 @@ pub fn track(
 /// A setting's card, and one that is pointed at or focused.
 pub fn setting(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], lit: bool) {
     let face = if lit { COMPONENT_HOVER } else { COMPONENT };
-    rounded(batch, atlas, rect, 5.0, hex(face, if lit { 255 } else { 190 }));
-    border(batch, atlas, rect, 5.0, hex(0xFFFFFF, if lit { 34 } else { 12 }));
+    rounded(
+        batch,
+        atlas,
+        rect,
+        5.0,
+        hex(face, if lit { 255 } else { 190 }),
+    );
+    border(
+        batch,
+        atlas,
+        rect,
+        5.0,
+        hex(0xFFFFFF, if lit { 34 } else { 12 }),
+    );
 }
 
 /// The settings' window: the page, the side with the list of pages `side` wide, and from `foot`
@@ -516,6 +542,34 @@ static BOOKS: AtomicBool = AtomicBool::new(false);
 /// How far block entities are drawn, as the bits of a number of blocks; 0 for Minecraft's.
 static BLOCK_ENTITIES: AtomicU32 = AtomicU32::new(0);
 
+/// Blocks in another colour where nothing more can be built (`vision_mods::hypixel`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Heights {
+    pub high: i32,
+    pub low: Option<i32>,
+    /// By a block's state: what its picture is multiplied by.
+    pub tints: std::collections::HashMap<u32, u32>,
+}
+static HEIGHTS: std::sync::RwLock<Option<Heights>> = std::sync::RwLock::new(None);
+static HAS_HEIGHTS: AtomicBool = AtomicBool::new(false);
+
+/// Sets them for the sections that are built from now on.
+pub fn block_heights(heights: Option<Heights>) {
+    HAS_HEIGHTS.store(heights.is_some(), Ordering::Relaxed);
+    *HEIGHTS.write().unwrap_or_else(|e| e.into_inner()) = heights;
+}
+
+pub(crate) fn height_tint(y: i32, state: u32) -> Option<u32> {
+    if !HAS_HEIGHTS.load(Ordering::Relaxed) {
+        return None;
+    }
+    let heights = HEIGHTS.read().unwrap_or_else(|e| e.into_inner());
+    let heights = heights.as_ref()?;
+    (y == heights.high || Some(y) == heights.low)
+        .then(|| heights.tints.get(&state).copied())
+        .flatten()
+}
+
 pub fn shadows_down(on: bool) {
     DOWN.store(on, Ordering::Relaxed);
 }
@@ -702,7 +756,9 @@ pub const LOGO: [f32; 2] = [98.0, 34.0];
 
 /// The character of an icon of [`icons`].
 pub fn icon(name: &str) -> Option<char> {
-    let i = icons::ICONS.binary_search_by_key(&name, |icon| icon.0).ok()?;
+    let i = icons::ICONS
+        .binary_search_by_key(&name, |icon| icon.0)
+        .ok()?;
     Some(icons::ICONS[i].1)
 }
 
@@ -725,17 +781,35 @@ pub fn logo_at(
             .map_styles(|style| style.font = Some(font.as_str().into()));
         // A line's baseline is seven pixels under its top.
         batch.text_styled(atlas, &text, snap(x), snap(baseline) - 7.0, color, false);
-        text.chars().map(|(c, style)| atlas.font.advance(c, style)).sum::<f32>()
+        text.chars()
+            .map(|(c, style)| atlas.font.advance(c, style))
+            .sum::<f32>()
     };
     let (em, mark) = (em / scale, mark / scale);
     for (name, shows) in MARK {
-        let glyph = icon(name).expect("the mark is one of the icons").to_string();
+        let glyph = icon(name)
+            .expect("the mark is one of the icons")
+            .to_string();
         let ink = tinted(color, hex(0xFF_FFFF, (shows * 255.0) as u32));
-        line(&glyph, Weight::Icons, mark * scale, x - MARK_EDGE * mark, y + mark / 2.0, ink);
+        line(
+            &glyph,
+            Weight::Icons,
+            mark * scale,
+            x - MARK_EDGE * mark,
+            y + mark / 2.0,
+            ink,
+        );
     }
     let name = (1.0 - 2.0 * MARK_EDGE) * mark + MARK_GAP * em;
     // Poppins' capitals are 0.7 em high.
-    name + line(NAME, Weight::Logo, em * scale, x + name, y + 0.35 * em, color)
+    name + line(
+        NAME,
+        Weight::Logo,
+        em * scale,
+        x + name,
+        y + 0.35 * em,
+        color,
+    )
 }
 
 /// Vision's logo with its top left at `x, y`, and the line under it.

@@ -57,6 +57,9 @@ impl Game<'_> {
             self.mining = None;
             return true;
         };
+        if start {
+            self.vision_hypixel_touches(hit.pos, false);
+        }
         let face = face_direction(hit.face);
         let state = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
         if self.res.facts().is_air(state) {

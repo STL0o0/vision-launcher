@@ -319,6 +319,14 @@ pub fn click(at: usize, more: bool) {
     tabs.version += 1;
 }
 
+/// Shows the first tab that puts `prefix` before a message, if there is one.
+pub fn choose(prefix: &str) {
+    let at = tabs().list.iter().position(|tab| tab.prefix == prefix);
+    if let Some(at) = at {
+        click(at, false);
+    }
+}
+
 /// Whether one of the chosen tabs shows `message`.
 pub fn shows(message: &Message<'_>) -> bool {
     let tabs = tabs();

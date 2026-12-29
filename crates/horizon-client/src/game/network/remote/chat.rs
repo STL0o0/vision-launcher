@@ -236,6 +236,12 @@ impl Game<'_> {
         if !error && !self.chat_received(system, false, sender, kind, player, &mut line) {
             return false;
         }
+        if !error {
+            let Some(shown) = self.vision_hypixel_hears(line) else {
+                return false;
+            };
+            line = shown;
+        }
         let source = horizon_client::chat::ChatSource::Player;
         let shown = self.signed_chat_line(line, source, signature, trust);
         if shown && error {

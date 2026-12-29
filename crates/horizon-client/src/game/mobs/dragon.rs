@@ -4281,13 +4281,16 @@ impl Game<'_> {
     /// The boss bars' draws on a `w` x `h` GUI.
     pub(super) fn boss_bar_draws(&self, w: i32, h: i32) -> Vec<hud_layout::GuiDraw> {
         let now = horizon_client::boss_overlay::now_millis();
-        let bars = self.boss_overlay.bars(now);
+        let all = self.boss_overlay.bars(now).into_iter().enumerate();
+        let (kept, bars): (Vec<_>, Vec<_>) = all
+            .filter(|(_, bar)| !self.hypixel.hides_boss_bar(&bar.name))
+            .unzip();
         // NeoForge's `CustomizeGuiOverlayEvent.BossEventProgress`, asked per
         // bar only while a mod listens.
         let customized = mod_api::__private::listened(mod_api::HookId::CustomizeBossEventProgress);
         hud_overlays::boss_overlay(w, h, &bars, &self.gui.atlas.font, |index, at| {
             let Some(bar) = customized
-                .then(|| self.boss_overlay.mod_bar(index, now))
+                .then(|| self.boss_overlay.mod_bar(kept[index], now))
                 .flatten()
             else {
                 return true;

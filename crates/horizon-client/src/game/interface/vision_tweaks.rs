@@ -16,7 +16,8 @@ pub(in crate::game) fn fade(vertices: &mut [Vertex], seen: f32) {
     let alpha = (seen * 255.0).round() as u32;
     for quad in vertices.chunks_mut(4) {
         if quad.iter().all(|v| v.color >> 24 == 0xFF) {
-            quad.iter_mut().for_each(|v| v.color = v.color & 0x00FF_FFFF | alpha << 24);
+            quad.iter_mut()
+                .for_each(|v| v.color = v.color & 0x00FF_FFFF | alpha << 24);
             horizon_client::gfx::mark_oit(quad);
         }
     }
@@ -48,12 +49,17 @@ impl Game<'_> {
             _ if mob.hostile() => Kind::Hostile,
             _ => Kind::Passive,
         };
-        entity_limits::limits().hides(kind, distance_squared)
+        entity_limits::limits().hides(kind, distance_squared) || self.vision_hypixel_hides(mob)
     }
 
     /// The frame rate Vision has for now in place of the options'.
     pub(super) fn vision_limit(&self) -> Option<i32> {
-        fps_limiter::limit(self.title.is_none(), self.focused)
+        let own = fps_limiter::limit(self.title.is_none(), self.focused);
+        let resting = self.hypixel.frames();
+        match (own, resting) {
+            (Some(own), Some(resting)) if own > 0 => Some(own.min(resting)),
+            _ => resting.or(own),
+        }
     }
 
     /// The ridden animal, when it is drawn another way than as it is: its id and how much of it

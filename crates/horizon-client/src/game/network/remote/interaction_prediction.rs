@@ -270,6 +270,7 @@ impl Game<'_> {
             {
                 return true;
             }
+            self.vision_hypixel_touches(hit.pos, true);
             use mod_api::InteractionResult as Answer;
             use mod_api::TriState;
             let spectator = self.spectator();

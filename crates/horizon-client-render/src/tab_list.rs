@@ -386,7 +386,10 @@ pub enum TabPing {
     None,
     Icon,
     /// In these colours, from fast to slow; at half the size with `small`.
-    Number { small: bool, inks: [u32; 6] },
+    Number {
+        small: bool,
+        inks: [u32; 6],
+    },
 }
 
 /// The text of a ping as a number and which of the six colours it has.
@@ -404,6 +407,9 @@ pub struct TabTexts {
     /// Before they are wrapped.
     pub header: Option<Text>,
     pub footer: Option<Text>,
+    /// The rows that are no players: they have no head and no ping.
+    pub bare: Vec<usize>,
+    pub no_ping: bool,
 }
 
 /// The vanilla width allotted to the ping icon, including padding.
@@ -655,6 +661,8 @@ impl TabList {
             rows,
             header: self.header.as_ref().map(Text::resolve_legacy),
             footer: self.footer.as_ref().map(Text::resolve_legacy),
+            bare: Vec::new(),
+            no_ping: false,
         }
     }
     fn build_layout<const COLLECT_SLOTS: bool>(
@@ -678,7 +686,7 @@ impl TabList {
         let mut max_name = 0;
         let mut max_score = 0;
         let mut entries = Vec::with_capacity(players.len());
-        for (p, (name, number)) in players.iter().zip(texts.rows) {
+        for (p, (name, number)) in players.iter().zip(texts.rows.iter().cloned()) {
             max_name = max_name.max(width(&name));
             let mut entry = Entry {
                 name,
@@ -732,14 +740,21 @@ impl TabList {
         };
         let fake = |ms: i32| i.style.is_some_and(|s| s.hide_fake) && !(2..999).contains(&ms);
         let number = |ms: i32| match i.style.map(|s| s.ping) {
+            _ if texts.no_ping => None,
             Some(TabPing::Number { small, inks }) if !fake(ms) => {
                 let (text, at) = ping_number(ms);
                 let wide = font.width(&text) as i32;
-                Some((text, inks[at], if small { (wide + 1) / 2 } else { wide }, small))
+                Some((
+                    text,
+                    inks[at],
+                    if small { (wide + 1) / 2 } else { wide },
+                    small,
+                ))
             }
             _ => None,
         };
         let latency_width = match i.style.map(|s| s.ping) {
+            _ if texts.no_ping => 0,
             Some(TabPing::None) => 0,
             Some(TabPing::Number { .. }) => {
                 let widths = players.iter().filter_map(|p| Some(number(p.latency)?.2));
@@ -810,7 +825,8 @@ impl TabList {
                 y1: yo + 8,
                 color: i.background,
             });
-            if show_head {
+            let bare = texts.bare.contains(&(n as usize));
+            if show_head && !bare {
                 let deep = i.style.is_some_and(|s| s.deep) && p.show_hat;
                 let flip = (i.upside_down)(p.uuid);
                 face(&mut out, &p.skin, xo, yo, 8, p.show_hat, flip, WHITE);
@@ -824,8 +840,8 @@ impl TabList {
                     out.push(hat);
                     out.push(GuiDraw::Pop);
                 }
-                xo += 9;
             }
+            xo += head;
             let spectator = p.game_mode == SPECTATOR;
             out.push(GuiDraw::Text {
                 text: entry.name.clone(),
@@ -883,7 +899,7 @@ impl TabList {
                 ));
             }
             let right = xo - head + slot_width;
-            if let Some((text, color, wide, small)) = number(p.latency) {
+            if let Some((text, color, wide, small)) = number(p.latency).filter(|_| !bare) {
                 let x = right - wide - 1;
                 let text = |x: i32, y: i32| GuiDraw::Text {
                     text: Text::literal(text),
@@ -903,7 +919,11 @@ impl TabList {
                 } else {
                     out.push(text(x, yo));
                 }
-            } else if i.style.is_none_or(|s| s.ping == TabPing::Icon) && !fake(p.latency) {
+            } else if i.style.is_none_or(|s| s.ping == TabPing::Icon)
+                && !fake(p.latency)
+                && !bare
+                && !texts.no_ping
+            {
                 out.push(sprite(ping_sprite(p.latency), right - 11, yo, 10, 8));
             } else if COLLECT_SLOTS {
                 // The slot's draw is there for whoever paints over it.

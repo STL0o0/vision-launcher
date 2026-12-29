@@ -479,6 +479,9 @@ impl Game<'_> {
             let Some((item, stack)) = item else {
                 continue;
             };
+            if self.hypixel.hides_armour(item) {
+                continue;
+            }
             if shown.hides(worn_slot, Drawn::Base) {
                 continue;
             }
@@ -2878,7 +2881,7 @@ impl Game<'_> {
         let epoch = skinning.then(|| self.stand_epoch());
         let hooks = self.stand_hooks();
         move |a, out| {
-            if self.hides_as_camera(a.id) {
+            if self.hides_as_camera(a.id) || self.hypixel.hides_stand(a.position.y) {
                 return;
             }
             // ArmorStand.shouldRenderAtSqrDistance: 256 times the box's mean

@@ -31,6 +31,8 @@ pub struct OwnVolumes {
     /// Sounds may get louder than the game lets them.
     pub uncapped: bool,
 }
+/// Whether a sound event is not played.
+pub type Muted = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 pub const MUSIC: usize = 1;
 pub const RECORDS: usize = 2;
 pub const WEATHER: usize = 3;
@@ -1173,6 +1175,8 @@ pub struct SoundEngine {
     pub source_volumes: [f32; 11],
     /// Vision's volumes for single sounds.
     pub own_volumes: Option<Arc<OwnVolumes>>,
+    /// Vision's silent places; the sounds of menus stay.
+    pub muted: Option<Muted>,
     /// A `SoundEventListener` is registered.
     pub listening: bool,
     /// Static channels positional sounds leave free for the ones played to the
@@ -1224,6 +1228,7 @@ impl SoundEngine {
             limits: [STATIC_CHANNELS, STREAMING_CHANNELS],
             source_volumes: [1.0; 11],
             own_volumes: None,
+            muted: None,
             listening: false,
             listener_reserve: 0,
             notifications: Vec::new(),
@@ -1609,6 +1614,12 @@ impl SoundEngine {
         }
         if !self.instances[&id].can_play_sound() {
             return PlayResult::NotStarted;
+        }
+        if let Some(muted) = &self.muted {
+            let instance = &self.instances[&id];
+            if instance.source != UI && muted(&instance.identifier) {
+                return PlayResult::NotStarted;
+            }
         }
         if !self.resolve(id) {
             return PlayResult::NotStarted;

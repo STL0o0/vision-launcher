@@ -169,3 +169,17 @@ fn a_mistyped_word_finds_what_was_meant() {
     assert!(find("xyz").is_empty());
     assert!(distance("dimond", "minecraft:diamond").is_some());
 }
+
+#[test]
+fn a_message_makes_room_for_the_one_in_its_place() {
+    let font = missing_font();
+    let mut chat = chat(&font, &tweaks());
+    for text in ["one", "two", "three"] {
+        say(&mut chat, &font, text);
+    }
+    let two = chat.messages[1].content.clone();
+    chat.take_back(&two);
+    chat.take_back(&Text::literal("never said"));
+    assert_eq!(shown(&chat), ["one", "three"]);
+    assert_eq!(chat.lines.len(), 2);
+}

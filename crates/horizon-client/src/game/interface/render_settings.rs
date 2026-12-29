@@ -302,7 +302,7 @@ impl Game<'_> {
 
     /// The client streams to its chosen distance within the server's one-chunk margin.
     pub(super) fn streaming_render_distance(&self, server_distance: Option<i32>) -> i32 {
-        let distance = self.settings.render_distance;
+        let distance = self.hypixel.chunks(self.settings.render_distance);
         server_distance.map_or(distance, |server| {
             distance.min(server.saturating_add(1)).max(2)
         })
@@ -314,7 +314,7 @@ impl Game<'_> {
     /// scale follow; the streaming radius keeps its own one-chunk margin.
     pub(super) fn effective_render_distance(&self) -> i32 {
         effective_render_distance(
-            self.settings.render_distance,
+            self.hypixel.chunks(self.settings.render_distance),
             self.remote
                 .as_ref()
                 .map_or(0, |remote| remote.view_distance),
