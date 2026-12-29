@@ -40,7 +40,7 @@ fn picture(batch: &mut HudBatch, rect: [f32; 4], uv: Rect, gui: f32, argb: u32, 
 }
 
 pub fn sprite(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, sprite: &Sprite) {
-    if let Some(uv) = atlas.sprite_or_missing("hud/crosshair") {
+    if let Some(uv) = atlas.sprite_or_missing("gui/sprites/hud/crosshair") {
         picture(batch, sprite.rect, uv, gui, sprite.argb, sprite.mix);
     }
 }
@@ -55,9 +55,9 @@ pub fn drawn(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, drawn: &Drawn) {
 pub fn bars(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, bars: &[Bar]) {
     for bar in bars {
         let name = match bar.piece {
-            Piece::Full => "hud/crosshair_attack_indicator_full",
-            Piece::Background => "hud/crosshair_attack_indicator_background",
-            Piece::Progress(_) => "hud/crosshair_attack_indicator_progress",
+            Piece::Full => "gui/sprites/hud/crosshair_attack_indicator_full",
+            Piece::Background => "gui/sprites/hud/crosshair_attack_indicator_background",
+            Piece::Progress(_) => "gui/sprites/hud/crosshair_attack_indicator_progress",
         };
         let Some(mut uv) = atlas.sprite_or_missing(name) else {
             continue;

@@ -42,8 +42,8 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 7 | EvergreenHUD: every HUD widget | GPL | HUD elements | todo |
 | 7b | EvergreenHUD's media card and lyrics, PolyPlus's pause-screen player | GPL | Now Playing (Spotify and any other player, through the system's media controls) and Lyrics | todo |
 | 8 | VanillaHUD | GPL | HUD elements | todo |
-| 9 | PolySprint | AGPL | Toggle Sprint | todo |
-| 10 | PolyCrosshair (with CrosshairV2) | GPL | Crosshair | todo |
+| 9 | PolySprint | AGPL | Toggle Sprint | done |
+| 10 | PolyCrosshair (with CrosshairV2) | GPL | Crosshair | done |
 | 11 | PolyHitbox | GPL | Hitboxes | todo |
 | 12 | PolyNametag | GPL | Nametags | todo |
 | 13 | TeamColors | GPL | Team Colours | todo |

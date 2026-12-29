@@ -92,6 +92,8 @@ its interface.
   GPL-3.0. The lobby and its scenes, the pause screen and the first-launch tours.
 - [PolySprint](https://github.com/Polyfrost/PolySprint) (`5f5bb133984942fedce610c54ff7fb0e0c07c721`), Copyright (C)
   Polyfrost Inc. and contributors, AGPL-3.0. Toggle Sprint, in `crates/vision-mods-agpl`.
+- [PolyCrosshair](https://github.com/Polyfrost/PolyCrosshair) (`16d1f49878e22d97ecb3601665558830c1ba2e29`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. The crosshair, its editor and its presets.
 
 ## Catnip / Ponder
 

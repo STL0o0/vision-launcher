@@ -625,7 +625,8 @@ impl Hub {
             HEIGHT - TOP - 1.0,
         ];
         let page = inset(area, 10.0);
-        ui.mark("page", page);
+        // A page's own top row starts right at the edge.
+        ui.mark("page", [page[0], page[1] - 9.0, page[2], page[3] + 9.0]);
         ui.mark("mods", [page[0], page[1], page[2], 330.0]);
         let moved = [area[0], area[1] + 10.0 * (1.0 - t), area[2], area[3]];
         ui.faded(t, |ui| match self.page().clone() {
