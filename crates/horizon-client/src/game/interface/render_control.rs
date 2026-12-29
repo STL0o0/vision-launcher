@@ -56,7 +56,7 @@ impl Game<'_> {
                 Ok(Some(json!({ "ok": true, "blocks": count })))
             }
             "particle" => {
-                use horizon_client::particles::{ParticleOptions, ParticleType};
+                use horizon_client::particles::ParticleType;
                 let ty = ParticleType::from_name(words.get(1).ok_or("missing particle")?)
                     .ok_or("unknown particle type")?;
                 let num = |i: usize, default: f64| -> Result<f64> {
@@ -65,25 +65,7 @@ impl Game<'_> {
                 let at = [num(2, 0.0)?, num(3, 0.0)?, num(4, 0.0)?];
                 let delta = [num(5, 0.0)?, num(6, 0.0)?, num(7, 0.0)?];
                 let count = num(8, 1.0)? as u32;
-                let options = match ty {
-                    ParticleType::Dust => ParticleOptions::dust([1.0, 0.0, 0.0], 1.0),
-                    ParticleType::Block
-                    | ParticleType::FallingDust
-                    | ParticleType::DustPillar
-                    | ParticleType::BlockMarker => {
-                        ParticleOptions::block(ty, "block/stone".into(), 0x808080)
-                    }
-                    ParticleType::Item => self.item_particle(
-                        &horizon_client::items::ItemStack::new("minecraft:apple", 1),
-                    ),
-                    ParticleType::ItemSlime
-                    | ParticleType::ItemSnowball
-                    | ParticleType::ItemCobweb => {
-                        self.ensure_item_particle_sprites();
-                        ParticleOptions::simple(ty)
-                    }
-                    _ => ParticleOptions::simple(ty),
-                };
+                let options = self.example_particle(ty);
                 // ServerLevel.sendParticles: count 0 uses the delta as velocity.
                 if count == 0 {
                     self.particles.create(&options, at, delta);

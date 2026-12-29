@@ -585,6 +585,23 @@ fn celestial_color(in: Out) -> vec4<f32> {
     return frame_stored(color);
 }
 
+// Below 0: a quad's own colour. Otherwise the grey its clear parts turn to, for the blend modes
+// that ignore opacity (gfx/vision_particles.rs).
+override NEUTRAL: f32 = -1.0;
+// A particle that mixes with the picture in one of Vision's own ways: an additive one's colour, cut
+// out where a plain particle is.
+@fragment fn fs_vision_particle(in: Out) -> @location(0) vec4<f32> {
+    var color = celestial_color(in);
+    if color.a < 0.1 * in.color.a { discard; }
+    if NEUTRAL >= 0.0 {
+        color = vec4(mix(vec3(NEUTRAL), color.rgb, color.a), color.a);
+    }
+    if HDR_WRITE_LIGHT && globals.hdr_light.w != 0.0 {
+        return vec4(hdr_written(color.rgb, 1.0, globals.hdr_settings), color.a);
+    }
+    return frame_stored(color);
+}
+
 // The sky's celestial pass (sun, moon, the End sky): fs_celestial's light,
 // premultiplied for an additive (one, one) blend. On the float frame, where the world is
 // lifted, a texel past its tier's window shines at the mark (hdr_mark) of its tier, so the

@@ -276,23 +276,36 @@ impl Hub {
         }
         // What is drawn, folds first: a fold's header, then its rows as far as it is open.
         let mut parts: Vec<(Option<&'static str>, Vec<&'static Opt>)> = Vec::new();
+        let mut heads: Vec<&'static Opt> = Vec::new();
         for row in rows {
+            if row.heads.is_some() {
+                heads.push(row);
+                parts.push((row.fold, Vec::new()));
+                continue;
+            }
             match parts.last_mut() {
                 Some((fold, list)) if *fold == row.fold => list.push(row),
                 _ => parts.push((row.fold, vec![row])),
             }
         }
+        let head_of = |fold: &Option<&str>| heads.iter().find(|o| o.fold == *fold).copied();
         let mut open = Vec::with_capacity(parts.len());
         let mut total = 0.0;
         for (fold, list) in &parts {
-            let full: f32 = list.iter().map(|o| self.height(ui, module, o, w)).sum();
             let t = match fold {
                 Some(name) => {
                     let of = id(("fold", module.id(), *name));
-                    let on = self.unfolded.contains(&of) || !self.filter.is_empty();
+                    let starts = head_of(fold).and_then(|o| o.heads) == Some(true);
+                    let on = self.unfolded.contains(&of) != starts || !self.filter.is_empty();
                     ui.ease(of, f32::from(on), SLOW)
                 }
                 None => 1.0,
+            };
+            // A page can have a hundred folds: only the open ones are measured.
+            let full = if t > 0.0 {
+                list.iter().map(|o| self.height(ui, module, o, w)).sum()
+            } else {
+                0.0
             };
             open.push((full, t));
             total += full * t + if fold.is_some() { 48.0 } else { 0.0 };
@@ -303,7 +316,10 @@ impl Hub {
         let mut at = y + 4.0;
         for ((fold, list), (full, t)) in parts.iter().zip(open) {
             if let Some(name) = fold {
-                self.fold_row(ui, module, name, [x, at, w, 48.0], t);
+                let row = [x, at, w, 48.0];
+                if ui.seen(row) {
+                    self.fold_row(ui, module, name, head_of(fold), row, t);
+                }
                 at += 48.0;
             }
             if t <= 0.0 {
@@ -335,12 +351,23 @@ impl Hub {
         ui: &mut Ui,
         module: &'static dyn Module,
         name: &str,
+        head: Option<&'static Opt>,
         rect: Rect,
         t: f32,
     ) {
         let of = id(("fold", module.id(), name));
-        let touch = ui.touch(id((of, "row")), rect);
-        let lit = ui.flag(id((of, "lit")), touch.over);
+        // The switch on it is no part of the row.
+        let mut row = rect;
+        let mut after = Touch::default();
+        if head.is_some() {
+            row[2] -= 104.0;
+            after = ui.touch(
+                id((of, "after")),
+                [rect[0] + rect[2] - 50.0, rect[1], 50.0, rect[3]],
+            );
+        }
+        let touch = ui.touch(id((of, "row")), row);
+        let lit = ui.flag(id((of, "lit")), touch.over || after.over);
         ui.c.rect(
             [rect[0] + 4.0, rect[1], rect[2] - 8.0, rect[3]],
             SM,
@@ -356,7 +383,18 @@ impl Hub {
         );
         let icon = if t > 0.5 { "up" } else { "down" };
         ui.c.icon(icon, (rect[0] + rect[2] - 26.0, mid), 16.0, ui.t.muted);
-        if touch.clicked {
+        if let Some(head) = head {
+            let target = Target::new(module, head.key);
+            let enabled = module.shown(head) == Shown::Yes;
+            let on = target.get().and_then(|v| v.as_bool()) == Some(true);
+            let at = (rect[0] + rect[2] - 98.0, mid - 10.5);
+            ui.faded(if enabled { 1.0 } else { 0.5 }, |ui| {
+                if let Some(on) = ui.switch(target.id(), at, on, enabled) {
+                    target.set(Value::Bool(on));
+                }
+            });
+        }
+        if touch.clicked || after.clicked {
             ui.mem.sound(Sound::Click);
             if !self.unfolded.remove(&of) {
                 self.unfolded.insert(of);

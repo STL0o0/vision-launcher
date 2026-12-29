@@ -13,6 +13,7 @@ use horizon_core::{
     },
     random::RandomSource,
 };
+use vision_client::mods::particles;
 
 impl Game<'_> {
     /// `Fox.handleEntityEvent(45)`: eight crumbs of the item in its mouth,
@@ -69,7 +70,8 @@ impl Game<'_> {
                 .mobs
                 .iter()
                 .find(|m| m.id == id && m.species() == Species::Rabbit);
-            m.map(|m| (m.position, m.velocity, f64::from(m.width()), m.supporting))
+            m.filter(|m| !particles::hides_running(m.is_invisible()))
+                .map(|m| (m.position, m.velocity, f64::from(m.width()), m.supporting))
         };
         if let Some((position, movement, width, support)) = hop {
             self.sprint_particle(position, movement, support, width, |game| {

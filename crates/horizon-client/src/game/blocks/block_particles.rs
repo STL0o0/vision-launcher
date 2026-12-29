@@ -1,6 +1,7 @@
 //! Block particles: the sprite and tint of a block's faces and particle material, honey slides,
 //! and the burst a destroyed block leaves (`ClientLevel.addDestroyBlockEffect`).
 use super::*;
+use vision_client::mods::particles;
 
 impl Game<'_> {
     /// `HoneyBlock.showSlideParticles` (entity event 53): five honey block
@@ -98,6 +99,7 @@ impl Game<'_> {
     /// block spawns no terrain particles (`BlockBehaviour.Properties.noTerrainParticles`).
     pub(super) fn destroy_particles(&mut self, pos: [i32; 3], state: BlockStateId) {
         if self.settings.extras.hide_block_particles
+            || particles::hides_digging()
             || !self.res.facts().get(state).spawn_terrain_particles
         {
             return;
@@ -118,7 +120,7 @@ impl Game<'_> {
     /// guard: one crumb on the face being mined, for a visible render shape
     /// that spawns terrain particles.
     pub(super) fn crack_particle(&mut self, pos: [i32; 3], face: [i32; 3], state: BlockStateId) {
-        if self.settings.extras.hide_block_particles {
+        if self.settings.extras.hide_block_particles || particles::hides_digging() {
             return;
         }
         let facts = self.res.facts().get(state);

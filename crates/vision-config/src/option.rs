@@ -155,6 +155,8 @@ pub struct Opt {
     pub was: &'static [&'static str],
     /// More words search finds it by.
     pub keywords: &'static [&'static str],
+    /// A switch that sits on its fold's header, and whether that fold starts open.
+    pub heads: Option<bool>,
 }
 
 impl Opt {
@@ -172,6 +174,7 @@ impl Opt {
             internal: false,
             was: &[],
             keywords: &[],
+            heads: None,
         }
     }
     pub fn switch(title: &'static str) -> Self {
@@ -242,6 +245,11 @@ impl Opt {
     }
     pub fn fold(mut self, name: &'static str) -> Self {
         self.fold = Some(name);
+        self
+    }
+    /// Puts the switch on its fold's header, which starts `open` or shut.
+    pub fn heads(mut self, open: bool) -> Self {
+        self.heads = Some(open);
         self
     }
     pub fn internal(mut self) -> Self {

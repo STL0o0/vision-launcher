@@ -1539,6 +1539,8 @@ struct Game<'a> {
     debug_hitboxes: Vec<mod_api::DebugEntityHitbox>,
     /// Vision's shapes in the world, kept for their room.
     vision_shapes: horizon_client::gfx::vision_shapes::Shapes,
+    /// The last tick of the particle Vision's menu shows in the world.
+    previewed: Option<u64>,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -9316,6 +9318,7 @@ impl Game<'_> {
         let camera_alpha = self.clock.camera_fraction();
         self.apply_requested_camera_type();
         self.vision_views_frame();
+        self.vision_particles_frame();
         self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();
@@ -9896,6 +9899,7 @@ impl Game<'_> {
             });
         }
         let mut additive = self.particles.take_additive();
+        let blended = self.particles.take_blended();
         if !title {
             let (built, static_sections, visible_static_sections, static_stats, skulls) =
                 spans::time("entity_geometry", || {
@@ -10167,6 +10171,7 @@ impl Game<'_> {
             see_through: &see_through,
             world_primitives: horizon_client::gfx::world_primitives::Batch {
                 shapes: Some(&vision_shapes),
+                particles: &blended,
                 ..world_geometry.batch_with(&self.pack.render.mod_pipelines)
             },
             shadow_only: &shadow_only,
@@ -12526,6 +12531,7 @@ impl<'a> Game<'a> {
             debug_hitboxes: Vec::new(),
             gizmo_scratch: Default::default(),
             vision_shapes: Default::default(),
+            previewed: None,
             hud_layer_next: None,
             hud_pass: Default::default(),
             hud_layers_drawn: Default::default(),

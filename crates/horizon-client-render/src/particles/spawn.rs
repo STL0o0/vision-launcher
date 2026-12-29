@@ -38,6 +38,9 @@ impl ParticleEngine {
             requests.push((options.clone(), p, v));
             return;
         }
+        if !self.made_plainly(options, p, v) {
+            return;
+        }
         // `client_particle_added` then `client_particle_options`: a mod may
         // cancel the particle, or recolour or resize it through its
         // options, before it is made; without a listener this costs one

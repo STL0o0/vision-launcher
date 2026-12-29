@@ -306,6 +306,7 @@ impl Game<'_> {
             target: id.into(),
             reach: distance as f32,
         });
+        self.vision_hit_particles(id);
         let now = self.started.elapsed().as_secs_f64();
         self.pvp.combo.attacked(id, now);
         self.pvp.reach.hit(distance, now);
@@ -347,6 +348,7 @@ impl Game<'_> {
         if own {
             self.pvp.combo.broken();
         } else {
+            self.vision_hurt_particles(id);
             let now = self.started.elapsed().as_secs_f64();
             self.pvp.combo.hurt(id, by_me, now);
         }

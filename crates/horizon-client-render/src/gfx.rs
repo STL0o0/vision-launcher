@@ -965,6 +965,7 @@ pub mod cube_capture;
 mod view;
 mod view_sections;
 mod vision_post;
+mod vision_particles;
 pub mod vision_shapes;
 mod visbuffer;
 mod water_mirror;
@@ -2402,6 +2403,7 @@ pub struct Renderer {
     /// Native mods' world primitives (`Frame::world_primitives`).
     world_primitives: world_primitives::WorldPrimitives,
     vision_shapes: vision_shapes::VisionShapes,
+    vision_particles: vision_particles::VisionParticles,
     /// What draws them over a Java shader pack's picture, made with the first such frame.
     pack_primitives: Option<pack_primitives::PackPrimitives>,
     text_polygon_offset_pipeline: wgpu::RenderPipeline,
@@ -5089,6 +5091,13 @@ impl Renderer {
                 attributes: &lightning_attributes,
             }),
         ];
+        let vision_particles = vision_particles::VisionParticles::new(
+            &device,
+            &entity_shader,
+            &entity_layout,
+            entity_bias,
+            (frame_format, linear_light),
+        );
         // BlendFunction.LIGHTNING: src alpha, one; no depth writes.
         let additive_descriptor = wgpu::RenderPipelineDescriptor {
             label: Some("Additive entities"),
@@ -6146,6 +6155,7 @@ impl Renderer {
             see_through_over_pack_pipeline,
             world_primitives,
             vision_shapes,
+            vision_particles,
             pack_primitives: None,
             text_polygon_offset_pipeline,
             world_text_pipeline,
@@ -10318,6 +10328,11 @@ impl Renderer {
                     vision_shapes::Globals::new(jittered, globals.fog, globals.fog_color, warp)
                 },
             );
+            self.vision_particles.prepare(
+                &self.device,
+                &mut |buffer, offset, bytes| uploads.buffer(encoder, buffer, offset, bytes),
+                frame.world_primitives.particles,
+            );
         }
         // Draw native world primitives with the world’s jittered projection and pixel widths.
         let world_primitives = !frame.title && {
@@ -13378,6 +13393,12 @@ impl Renderer {
                 hdr_gain,
             );
             self.own_timing = own_timing;
+            if self.vision_particles.draws() {
+                pass.stage(self.own_timing.as_mut(), "particles");
+                self.vision_particles.draw(&mut pass, &self.entity_group);
+                pass.set_bind_group(0, &self.group, &[]);
+                pack_frame(&mut pass);
+            }
             if mod_clouds && !pack_draws_clouds {
                 // A native mod's clouds: it draws into the open world pass where the vanilla
                 // clouds would, on the pass's own colour and reversed-depth attachments.

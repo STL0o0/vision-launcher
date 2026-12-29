@@ -460,7 +460,7 @@ macro_rules! joined {
 }
 
 #[doc(hidden)]
-pub fn join<S: Settings>(all: &mut Vec<Opt>, prefix: &str, change: fn(Opt) -> Option<Opt>) {
+pub fn join<S: Settings>(all: &mut Vec<Opt>, prefix: &str, change: impl Fn(Opt) -> Option<Opt>) {
     let name = |key: &'static str| -> &'static str {
         if prefix.is_empty() {
             key

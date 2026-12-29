@@ -163,6 +163,7 @@ impl Game<'_> {
                 }
             }
             C::Login(p) => {
+                vision_client::mods::particles::forget();
                 // A client's parts, from the tags it plays with.
                 if let Err(e) = self.bind_parts() {
                     log::warn!("Horizon: {e}");
@@ -1547,10 +1548,11 @@ impl Game<'_> {
                         if let Some(m) = m
                             && m.species() == horizon_client::mobs::Species::Rabbit
                         {
+                            let hidden = vision_client::mods::particles::hides_running(m.is_invisible());
                             let sample =
                                 (m.position, m.velocity, f64::from(m.width()), m.supporting);
                             horizon_client::mobs::rabbit::hop_event(m);
-                            Some(sample)
+                            (!hidden).then_some(sample)
                         } else {
                             None
                         }

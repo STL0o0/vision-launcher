@@ -124,6 +124,9 @@ its interface.
   between them.
 - [FOVTweaks](https://github.com/Polyfrost/FOVTweaks) (`95355b54c2b37de61fee0d06106de753722b52ca`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. FOV Changer: what widens and narrows the view.
+- [OverflowParticles](https://github.com/Polyfrost/OverflowParticles) (`6a60cf1537368d935967e954e0a7488e74e3903f`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Colours, sizes, amounts, fading and blend modes for each kind of
+  particle, the particle shield and the extra hit particles.
 
 ## Catnip / Ponder
 

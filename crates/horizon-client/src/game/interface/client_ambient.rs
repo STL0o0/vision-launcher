@@ -12,6 +12,7 @@ use horizon_client::particles::{ParticleEngine, ParticleOptions, ParticleType};
 use horizon_client::pose::Pose;
 use horizon_core::{geometry::Vec3, random::RandomSource};
 use mod_api::EntityRef;
+use vision_client::mods::particles;
 
 impl Game<'_> {
     pub(super) fn tick_client_ambient(&mut self) {
@@ -139,6 +140,13 @@ impl Game<'_> {
                 runners.push((m.position, movement, None, f64::from(m.width()), Some(i)));
             }
         }
+        // One Vision's Particles hides leaves none.
+        runners.retain(|(.., mob)| {
+            !particles::hides_running(match mob {
+                Some(i) => self.mobs[*i].is_invisible(),
+                None => self.own_invisible(),
+            })
+        });
         for (position, movement, support, width, mob) in runners {
             self.sprint_particle(position, movement, support, width, |game| {
                 // this.random: the runner's own, so one walking out of sight
@@ -273,7 +281,8 @@ impl Game<'_> {
         // are kept per type here, and this resolves them once (it returns at
         // once after).
         self.ensure_item_particle_sprites();
-        if let Some(p) = self.player.as_ref() {
+        let hidden = self.camera_type.is_first_person() && particles::hides_own();
+        if let Some(p) = self.player.as_ref().filter(|_| !hidden) {
             let effects = &self.potions.effects.list;
             let list: Vec<_> = effects
                 .iter()

@@ -523,6 +523,8 @@ impl Vision {
             figure: None,
             changed: false,
         };
+        // A preview has the menu step aside, so it is seen in the world.
+        let peeks = self.mode == Mode::Menu && vision_mods::particles::preview().is_some();
         let (events, at) = self.events.frame(gui);
         let frame = Frame {
             batch: around.batch,
@@ -536,7 +538,7 @@ impl Vision {
             host: &mut host,
             store: &mut self.store,
             modules: &self.modules,
-            open: self.mode != Mode::Closed,
+            open: self.mode != Mode::Closed && !peeks,
         };
         if self.mode == Mode::Editor {
             let bench = Bench {
@@ -561,6 +563,10 @@ impl Vision {
         requests.retain(
             |r| !matches!(r, Request::Action { module, key } if vision_mods::press(module, key)),
         );
+        if around.world.is_none() && vision_mods::particles::preview().is_some() {
+            vision_mods::particles::end_preview();
+            self.tell("Particles", "Join a world to see a preview.");
+        }
         if self.is_editing() && self.back && requests.contains(&Request::Close) {
             requests.retain(|r| *r != Request::Close);
             self.open();

@@ -14,6 +14,7 @@ pub mod keys;
 mod mix;
 pub mod motion_blur;
 pub mod nametags;
+pub mod particles;
 pub mod team_colors;
 pub mod time_changer;
 pub mod views;
@@ -33,6 +34,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &team_colors::TEAM_COLORS,
         &damage_tint::DAMAGE_TINT,
         &glint::GLINT,
+        &particles::PARTICLES,
         &color_saturation::COLOR_SATURATION,
         &motion_blur::MOTION_BLUR,
         &time_changer::TIME_CHANGER,
@@ -69,6 +71,7 @@ pub fn press(module: &str, key: &str) -> bool {
     match (module, Which::of(key)) {
         ("glint", _) => glint::press(key),
         ("time_changer", _) => time_changer::press(key),
+        ("particles", _) => particles::press(key),
         ("zoom", _) => zoom::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));

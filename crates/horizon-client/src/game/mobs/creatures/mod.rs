@@ -1980,16 +1980,16 @@ impl Game<'_> {
         let options = horizon_client::particles::ParticleOptions::simple(
             horizon_client::particles::ParticleType::Poof,
         );
-        for _ in 0..20 {
-            let r = self.particles.level_random();
+        self.particles.burst(options.ty, 20, |particles| {
+            let r = particles.level_random();
             let xa = r.next_gaussian() * 0.02;
             let ya = r.next_gaussian() * 0.02;
             let za = r.next_gaussian() * 0.02;
             let x = at[0] + width * (2.0 * r.next_double() - 1.0) - xa * 10.0;
             let y = at[1] + height * r.next_double() - ya * 10.0;
             let z = at[2] + width * (2.0 * r.next_double() - 1.0) - za * 10.0;
-            self.particles.add(&options, [x, y, z], [xa, ya, za]);
-        }
+            particles.add(&options, [x, y, z], [xa, ya, za]);
+        });
     }
     /// LivingEntity.die / dropAllDeathLoot.
     pub(super) fn mob_died(&mut self, m: &Mob) {

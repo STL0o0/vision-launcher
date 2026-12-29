@@ -38,6 +38,7 @@ mod collide;
 mod explosions;
 pub use explosions::ExplosionParticle;
 mod groups;
+pub mod looks;
 pub mod hooks;
 mod mod_behaviour;
 mod native;
@@ -1174,6 +1175,12 @@ pub struct ParticleEngine {
     polytone_ticks: u64,
     /// The last frame's additively blended quads (`take_additive`).
     additive: Mutex<Vec<Vertex>>,
+    /// Vision's own looks for the types of particles.
+    looks: Option<Arc<looks::ParticleLooks>>,
+    /// The particles being made are already as many as their look's amount asks for.
+    counted: bool,
+    /// The last frame's quads with a look's blend mode (`take_blended`).
+    blended: looks::Blended,
     /// Fast flag tracking whether `additive` holds unconsumed vertices so vanilla frames skip locking.
     has_additive: AtomicBool,
     /// Lazily-allocated 512-entry generation-stamped block-light cache reused across dense frames.
@@ -1401,6 +1408,9 @@ impl ParticleEngine {
             polytone_overrides: FxHashMap::default(),
             polytone_gpu: Vec::new(),
             polytone_ticks: 0,
+            looks: None,
+            counted: false,
+            blended: looks::Blended::default(),
             additive: Mutex::default(),
             has_additive: AtomicBool::new(false),
             dense_light_cache: Mutex::new(None),
@@ -1853,6 +1863,9 @@ impl ParticleEngine {
         body: TrackingBody,
         life: u32,
     ) {
+        if matches!(target, TrackingTarget::LocalPlayer) && self.looks().is_some_and(|l| l.clean) {
+            return;
+        }
         self.emit(&options, body);
         if life > 1 {
             self.emitters.push(TrackingEmitter {
@@ -1879,14 +1892,14 @@ impl ParticleEngine {
     }
     /// `TrackingEmitter.tick`: the spawn attempts use the tracked entity's
     /// current feet and dimensions.
-    fn emit(&mut self, options: &ParticleOptions, body: TrackingBody) {
+    pub fn emit(&mut self, options: &ParticleOptions, body: TrackingBody) {
         let TrackingBody {
             feet,
             width,
             height,
         } = body;
-        for _ in 0..16 {
-            let r = &mut self.random;
+        self.burst(options.ty, 16, |engine| {
+            let r = &mut engine.random;
             let xa = f64::from(r.next_float() * 2.0 - 1.0);
             let ya = f64::from(r.next_float() * 2.0 - 1.0);
             let za = f64::from(r.next_float() * 2.0 - 1.0);
@@ -1896,9 +1909,9 @@ impl ParticleEngine {
                     feet[1] + height * (0.5 + ya / 4.0),
                     feet[2] + width * (za / 4.0),
                 ];
-                self.add(options, p, [xa, ya + 0.2, za]);
+                engine.add(options, p, [xa, ya + 0.2, za]);
             }
-        }
+        });
     }
     /// Set each frame to the local player's eye while it scopes in first person.
     pub fn set_scope_eye(&mut self, eye: Option<[f64; 3]>) {
@@ -3851,6 +3864,9 @@ impl ParticleEngine {
                         }
                     }
                     PendingParticle::Ordinary(mut p) => {
+                        if !self.joins(&mut p) {
+                            continue;
+                        }
                         if !self.polytone_joins(&p, level) {
                             continue;
                         }
@@ -4829,6 +4845,7 @@ impl ParticleEngine {
     ) {
         let partial_f64 = f64::from(partial);
         let mut last_named: Option<(&'s str, Option<(Rect, bool)>)> = None;
+        let mut blended = Vec::new();
         let mut out_reserved = false;
         for (idx, p) in particles.iter().enumerate() {
             if p.no_render {
@@ -4849,6 +4866,16 @@ impl ParticleEngine {
                 Behaviour::Shriek { delay } if delay > 0 => continue,
                 _ => {}
             }
+            let look = self.looks.as_deref().and_then(|l| l.of_particle(p));
+            if let Some(looks) = self.looks.as_deref().filter(|l| l.shield > 0.0) {
+                let at = array::from_fn(|i| {
+                    p.previous[i] + (p.position[i] - p.previous[i]) * partial_f64
+                });
+                if looks.keeps_off(at, camera.to_array()) {
+                    continue;
+                }
+            }
+            let look_size = look.map_or(1.0, |l| l.size);
             let culled_geometry = if CULL {
                 let wx = p.previous[0] + (p.position[0] - p.previous[0]) * partial_f64;
                 let wy = p.previous[1] + (p.position[1] - p.previous[1]) * partial_f64;
@@ -4858,7 +4885,7 @@ impl ParticleEngine {
                     (wy - camera.y) as f32,
                     (wz - camera.z) as f32,
                 );
-                let size = p.quad_size(partial);
+                let size = p.quad_size(partial) * look_size;
                 // Every generated quad vertex is sqrt(2) * size from its center,
                 // including the rotated two-quad particle types.
                 let radius = f64::from(size.abs()) * std::f64::consts::SQRT_2 + 0.05;
@@ -4938,7 +4965,7 @@ impl ParticleEngine {
                         (wy - camera.y) as f32,
                         (wz - camera.z) as f32,
                     ),
-                    p.quad_size(partial),
+                    p.quad_size(partial) * look_size,
                 )
             });
             let mut alpha = p.rgba[3];
@@ -4966,16 +4993,27 @@ impl ParticleEngine {
                 }
                 _ => {}
             }
-            let light = particle_light(p, partial, light_cache, light_at);
+            let mut light = particle_light(p, partial, light_cache, light_at);
+            let look = look.map(|l| looks::drawn(l, p, [rgb[0], rgb[1], rgb[2], alpha]));
+            if let Some(looks::Drawn { rgba, .. }) = look {
+                [rgb[0], rgb[1], rgb[2], alpha] = rgba;
+            }
+            let blend_look = look.as_ref().map(|l| l.blend).unwrap_or_default();
+            if self.looks.as_deref().is_some_and(|l| l.bright)
+                || blend_look == looks::Blend::Invert
+            {
+                light = 240 | (240 << 8);
+            }
             let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u32;
             let color = (c(alpha) << 24) | (c(rgb[2]) << 16) | (c(rgb[1]) << 8) | c(rgb[0]);
             let additive = p.additive || blend == Some(ParticleBlend::Additive);
-            let overlay = if additive {
+            let own_blend = blend_look != looks::Blend::Normal;
+            let overlay = if additive || own_blend {
                 crate::gfx::ADDITIVE_PARTICLE_OVERLAY
             } else if match blend {
                 Some(ParticleBlend::Opaque) => false,
                 Some(ParticleBlend::Translucent) => true,
-                Some(_) | None => sprite_translucent,
+                Some(_) | None => sprite_translucent || look.is_some_and(|l| l.clear),
             } {
                 crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY
             } else {
@@ -4987,11 +5025,14 @@ impl ParticleEngine {
             // the stream keeps its order.
             if p.model.is_some()
                 && !additive
+                && !own_blend
                 && let Some(records) = quads.take()
             {
                 records.expand_into(out);
             }
-            let target: &mut Vec<Vertex> = if additive {
+            let target: &mut Vec<Vertex> = if own_blend {
+                looks::run(&mut blended, blend_look)
+            } else if additive {
                 additive_guard.get_or_insert_with(|| {
                     let mut guard = self.additive.lock().unwrap_or_else(|e| e.into_inner());
                     if !*additive_cleared {
@@ -5039,7 +5080,11 @@ impl ParticleEngine {
             // A quad that is not additive goes to the renderer as a record while it takes them.
             let mut target = QuadTarget {
                 vertices: target,
-                records: if additive { None } else { quads.as_deref_mut() },
+                records: if additive || own_blend {
+                    None
+                } else {
+                    quads.as_deref_mut()
+                },
             };
             let target = &mut target;
             let (du, dv) = (r.u1 - r.u0, r.v1 - r.v0);
@@ -5142,6 +5187,7 @@ impl ParticleEngine {
                 }
             }
         }
+        self.blended.add(blended);
     }
 
     fn render_inner<const CULL: bool>(
@@ -5156,6 +5202,7 @@ impl ParticleEngine {
         out: &mut Vec<Vertex>,
         mut quads: Option<&mut ParticleQuads>,
     ) {
+        self.blended.clear();
         if let Some(records) = quads.as_deref_mut() {
             records.clear();
             records.cut = out.len() as u32;

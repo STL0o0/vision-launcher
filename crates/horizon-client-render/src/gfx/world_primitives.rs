@@ -40,6 +40,8 @@ pub struct Batch<'a> {
     /// Vision's own shapes (hitboxes, block overlays), which draw before translucent terrain
     /// whether or not anything else is here.
     pub shapes: Option<&'a super::vision_shapes::Shapes>,
+    /// The particles Vision's looks give a blend mode, drawn after the game's own.
+    pub particles: &'a [(super::vision_shapes::Blend, Vec<crate::mesher::Vertex>)],
     /// Per-frame shader-pack uniform values submitted by mods via `set_pack_uniform`.
     pub pack_uniforms: &'a [(&'static str, mod_api::PackUniformValue)],
 }

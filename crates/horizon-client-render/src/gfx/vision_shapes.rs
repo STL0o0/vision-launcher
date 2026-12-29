@@ -32,7 +32,7 @@ impl Blend {
     ];
 
     /// The grey that leaves the picture as it is, for the modes that ignore opacity.
-    fn neutral(self) -> Option<u32> {
+    pub(super) fn neutral(self) -> Option<u32> {
         match self {
             Self::Multiply | Self::Darken => Some(255),
             Self::Screen | Self::Invert | Self::Lighten => Some(0),
@@ -53,7 +53,7 @@ impl Blend {
         opacity << 24 | channel(16) | channel(8) | channel(0)
     }
 
-    fn state(self) -> wgpu::BlendState {
+    pub(super) fn state(self) -> wgpu::BlendState {
         use wgpu::{BlendComponent, BlendFactor as F, BlendOperation as Op};
         let part = |src_factor, dst_factor, operation| BlendComponent {
             src_factor,
