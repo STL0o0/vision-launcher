@@ -10,12 +10,33 @@ use std::{
 /// Longer answers are cut off, which then don't parse.
 const MOST: u64 = 8 << 20;
 
-pub fn get(url: &str) -> Option<Vec<u8>> {
-    let agent = ureq::AgentBuilder::new()
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
         .user_agent("Vision")
-        .build();
-    let answer = agent.get(url).call();
+        .build()
+}
+
+pub fn get(url: &str) -> Option<Vec<u8>> {
+    body(url, agent().get(url).call())
+}
+
+/// Sends a form, for something the player asked to send.
+pub fn post_form(url: &str, fields: &[(&str, &str)]) -> Option<serde_json::Value> {
+    let answer = agent().post(url).send_form(fields);
+    serde_json::from_slice(&body(url, answer)?).ok()
+}
+
+/// Sends plain text, for something the player asked to send.
+pub fn post_text(url: &str, text: &str) -> Option<serde_json::Value> {
+    let post = agent().post(url);
+    let answer = post
+        .set("Content-Type", "text/plain; charset=utf-8")
+        .send_string(text);
+    serde_json::from_slice(&body(url, answer)?).ok()
+}
+
+fn body(url: &str, answer: Result<ureq::Response, ureq::Error>) -> Option<Vec<u8>> {
     if let Err(e) = &answer {
         // The address may hold where the player lives.
         let host = url.split('/').nth(2).unwrap_or_default();

@@ -16,6 +16,7 @@ use vision_hub::{
     prefs::{Main, PauseStyle},
 };
 use vision_hud::{Facts, LAYER, Stage, When, widgets};
+use vision_mods::crash;
 
 choice! { enum Shape { Cross "cross" "Cross", Dot "dot" "Dot", Circle "circle" "Circle" } }
 choice! { enum Many { A "a" "First", B "b" "Second", C "c" "Third", D "d" "Fourth", E "e" "Fifth", F "f" "Sixth", G "g" "Seventh" } }
@@ -751,10 +752,44 @@ fn rows() -> Vec<Row> {
     .collect()
 }
 
+fn trouble(kind: crash::Kind, cause: &str, tips: &str, more: (&'static str, String)) {
+    let tab = |name, text| crash::Tab { name, text };
+    let crashed = kind == crash::Kind::Crash;
+    crash::show(crash::Trouble {
+        kind,
+        cause: cause.into(),
+        tabs: vec![tab("What to try", tips.into()), tab(more.0, more.1)],
+        file: crashed.then(|| "report.txt".into()),
+        place: Some(if crashed {
+            crash::Place::World("b".into())
+        } else {
+            crash::Place::Server("smp.example.net".into())
+        }),
+    });
+}
+
 /// The lobby and the pause screen.
 fn screens(p: &mut Preview) {
     p.menus = Some(Menus::default());
     let show = |p: &mut Preview, which| p.menus.as_mut().unwrap().show(Some(which));
+    let tips = "•  Update the graphics driver from the site of whoever made your graphics card.\n•  Turn off overclocking of the graphics card, and look whether it gets very hot.\n•  Close recorders and overlays, then try again.\n•  If it happens again, choose another graphics API in the video settings.";
+    let report = "Description: Unexpected error\n\tat horizon::a::b (c.rs:1:2)\n".repeat(60);
+    trouble(
+        crash::Kind::Crash,
+        "Your graphics driver",
+        tips,
+        ("Crash report", report),
+    );
+    show(p, Which::Crash);
+    p.shot("crash");
+    trouble(
+        crash::Kind::Lost,
+        "No answer in time",
+        tips,
+        ("Reason", "Timed out".into()),
+    );
+    p.shot("crash_lost");
+    crash::dismiss();
     p.media = Some(song("A Song With Quite a Long Name for a Card", true));
     show(p, Which::Lobby);
     p.shot("lobby");

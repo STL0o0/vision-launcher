@@ -21,7 +21,7 @@ pub(super) fn is_open() -> bool {
 
 /// Whether a menu of Vision's has the places the game's toasts would take.
 pub(super) fn covers() -> bool {
-    with(|v| v.is_open() || v.shows() == Some(Which::Pause))
+    with(|v| v.is_open() || matches!(v.shows(), Some(Which::Pause | Which::Crash)))
 }
 
 /// Whether something of Vision's moves on the screen, so the HUD can't be held over.
@@ -39,6 +39,18 @@ pub(super) fn show_folder(path: &std::path::Path) {
         std::fs::create_dir_all(path).and_then(|()| horizon_client::desktop::open_path(path))
     {
         log::warn!("Vision: could not open {}: {error}", path.display());
+    }
+}
+
+/// Shows a file or a page in the system's own program for it.
+pub(super) fn show(request: &Request) {
+    let shown = match request {
+        Request::OpenFile(path) => horizon_client::desktop::open_path(path),
+        Request::OpenLink(link) => horizon_client::desktop::open_uri(link),
+        _ => Ok(()),
+    };
+    if let Err(error) = shown {
+        log::warn!("Vision: could not open it: {error}");
     }
 }
 
@@ -156,7 +168,7 @@ impl Game<'_> {
             return;
         }
         // The lobby and the pause screen were drawn in the title's and the pause menu's place.
-        if with(|v| matches!(v.shows(), Some(Which::Game(_)))) {
+        if with(|v| matches!(v.shows(), Some(Which::Game(_) | Which::Crash))) {
             self.draw_vision_menus(batch);
         }
         // The game changed the screen on its own: a death, a kick, a world opened from a link.
@@ -220,6 +232,7 @@ impl Game<'_> {
                 // The lobby's and the pause screen's (`vision_todo`).
                 Request::OpenMenu | Request::Menu(_) | Request::Scene(_) => {}
                 Request::OpenFolder(path) => show_folder(&path),
+                Request::OpenFile(_) | Request::OpenLink(_) => show(&request),
                 Request::Action { module, key } => {
                     log::warn!("Vision: nothing answers the button {module}.{key}");
                 }

@@ -97,6 +97,37 @@ impl Room {
 }
 
 #[test]
+fn the_crash_screen_brings_the_player_back() {
+    use vision_mods::crash::{self, Kind, Place, Tab, Trouble};
+    let trouble = || {
+        crash::show(Trouble {
+            kind: Kind::Crash,
+            cause: "Something".into(),
+            tabs: vec![Tab {
+                name: "Crash report",
+                text: "boom\n".repeat(500),
+            }],
+            file: None,
+            place: Some(Place::World("two".into())),
+        });
+    };
+    trouble();
+    let mut room = Room::new(Which::Crash);
+    assert!(room.menus.takes_all());
+    let two = Request::Menu(Ask::World("two".into()));
+    assert_eq!(room.click("back"), [two]);
+    assert_eq!(crash::trouble(), None);
+    trouble();
+    assert_eq!(room.click("close"), []);
+    assert_eq!(crash::trouble(), None);
+    trouble();
+    room.key("escape");
+    assert_eq!(crash::trouble(), None);
+    // Nothing to show is nothing to press.
+    assert_eq!(room.frame(Vec::new()), []);
+}
+
+#[test]
 fn play_starts_the_last_world() {
     let mut room = Room::new(Which::Lobby);
     let one = Request::Menu(Ask::World("one".into()));

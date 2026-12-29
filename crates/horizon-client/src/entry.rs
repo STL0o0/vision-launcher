@@ -225,6 +225,10 @@ pub fn start<G>(
     game::startup_progress::install(side == "server");
     // Mod loading emits refusals; both client and dedicated logs must exist first.
     let (packages, _loaded_code) = load(&mut native, &launch);
+    if side == "client" {
+        // Vision's crash screen: what a crash leaves for the next start.
+        crash::on_report(vision_client::mods::crash::keep);
+    }
     if !is_convert {
         crash::install(home.clone(), side);
     }

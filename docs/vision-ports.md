@@ -68,7 +68,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 32 | Small tweaks: RenderTweaks, DroppedItemTweaks, ShakeTweaks, MountOpacity, ScrollTweaks, BetterScreens, NumericalEnchantments, FPSLimiter, LegacyTweaks, Easeify, Spice | GPL, LGPL | Render Tweaks, Dropped Items, Steady View, Mount Opacity, Hotbar Scrolling, Better Screens, Numerical Enchantments, FPS Limiter, Overlays | done |
 | 33 | ConfirmDisconnect, OverlayTweaks, WindowedFullscreen, PolyPatcher's client tweaks | CC-NC: from the README | Entity Limits, Overlays, Render Tweaks, Ask before leaving (borderless full screen was there) | done |
 | 34 | LegacySkinLayers, LegacyWaveyCapes | GPL | 3D Skins, Wavy Capes | done |
-| 35 | CrashPatch | GPL | crash screen | todo |
+| 35 | CrashPatch | GPL | Crash Screen | done |
 | 36 | Hytils-Reborn | GPL | Hypixel | todo |
 | 37 | PolyDebug | GPL | frame cost page | todo |
 | 38 | PolyReflex | GPL | Low Latency | todo |

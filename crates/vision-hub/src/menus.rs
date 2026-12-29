@@ -1,6 +1,7 @@
 //! The menus that take the whole screen: the lobby, which is the main menu with the player in a
 //! scene from their worlds, and the pause screen. What is in them and where follows PolyPlus's
 //! (Polyfrost, GPL-3.0, `THIRD_PARTY_NOTICES.md`), as far as it doesn't need their servers.
+mod crash;
 mod customize;
 mod kit;
 mod lobby;
@@ -32,6 +33,8 @@ pub(crate) use pause::Pause;
 pub enum Which {
     Lobby,
     Pause,
+    /// What went wrong, after a crash or a lost connection.
+    Crash,
     /// One of the game's own, by the name its tour goes by.
     Game(&'static str),
 }
@@ -185,6 +188,7 @@ pub struct Menus {
     pub(crate) guide: Guide,
     pub(crate) lobby: Lobby,
     pub(crate) pause: Pause,
+    pub(crate) crash: crash::Crash,
     pub(crate) covers: Covers,
     pub(crate) frames: widgets::Frames,
     which: Option<Which>,
@@ -200,6 +204,7 @@ impl Default for Menus {
             guide: Guide::default(),
             lobby: Lobby::default(),
             pause: Pause::default(),
+            crash: crash::Crash::default(),
             covers: Covers::default(),
             frames: widgets::Frames::default(),
             which: None,
@@ -289,6 +294,7 @@ impl Menus {
                 self.pause = Pause::default();
                 self.guide.first("pause");
             }
+            Some(Which::Crash) => self.crash = crash::Crash::default(),
             Some(Which::Game(_)) | None => {}
         }
     }
@@ -305,7 +311,7 @@ impl Menus {
     /// Whether the game's own cursor and keys have nothing to do here.
     pub fn takes_all(&self) -> bool {
         match self.which {
-            Some(Which::Lobby | Which::Pause) => true,
+            Some(Which::Lobby | Which::Pause | Which::Crash) => true,
             Some(Which::Game(_)) => self.is_touring(),
             None => false,
         }
@@ -357,6 +363,10 @@ impl Menus {
                 if prefs.pause_style != PauseStyle::Classic {
                     self.draw_pause(ui, facts, &prefs, shown);
                 }
+            }
+            Which::Crash => {
+                let shown = ui.ease_from(id("menu in"), 0.0, 1.0, SLOW);
+                self.draw_crash(ui, facts, shown);
             }
             Which::Game(_) => {}
         }

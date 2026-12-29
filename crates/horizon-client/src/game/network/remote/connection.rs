@@ -135,6 +135,8 @@ impl Game<'_> {
         }
         if !lan && !realm {
             super::super::vision_menus::went_to_server(address);
+        } else {
+            vision_client::mods::crash::now_at(None);
         }
         self.join_world_rest()?;
         self.client_logging_out();

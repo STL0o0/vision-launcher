@@ -23,6 +23,7 @@ use std::{
 };
 use vision_client::{
     Around, Asked, PREFERENCES, Request, Show, Step, Vision,
+    mods::crash,
     prefs::{Main, PauseStyle, Prefs, Source},
     screens::{
         Ask, Figure, Kind, Open, Row, Spot, State, Where, Which, logo_place,
@@ -62,6 +63,8 @@ pub(super) struct Front {
     pub making: Making,
     /// The camera before the pause screen turned it to the player.
     camera: Option<CameraType>,
+    /// The main menu shows and the crash screen knows it.
+    in_menu: bool,
     /// The mod menu was opened from the pause screen, which it goes back to.
     pub from_pause: bool,
 }
@@ -319,13 +322,70 @@ impl Front {
     }
 }
 
+/// Tells the crash screen where the player is and whether the connection was lost.
+fn note_trouble(title: &Title) {
+    static ARRIVED: std::sync::Once = std::sync::Once::new();
+    ARRIVED.call_once(|| {
+        // The settings are read when Vision is first asked for.
+        with(|_| ());
+        crash::arrive(&horizon_client::logging::game_home());
+    });
+    match &title.mode {
+        // Back from wherever they were. The next world is noted while this menu still shows.
+        Mode::Main if !front(|f| std::mem::replace(&mut f.in_menu, true)) => crash::now_at(None),
+        Mode::Multiplayer(multiplayer::Screen::Disconnected { reason, .. }) => {
+            front(|f| f.in_menu = false);
+            let mut keys = Vec::new();
+            translations(reason, &mut keys);
+            crash::lost(Some((&reason.plain(), &keys)), crash::here);
+            return;
+        }
+        _ => {}
+    }
+    crash::lost(None, || None);
+}
+
+/// Minecraft's names of the texts in `text`.
+fn translations(text: &Text, into: &mut Vec<String>) {
+    fn look(value: &serde_json::Value, into: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                into.extend(
+                    map.get("translate")
+                        .and_then(|t| t.as_str())
+                        .map(Into::into),
+                );
+                map.values().for_each(|v| look(v, into));
+            }
+            serde_json::Value::Array(list) => list.iter().for_each(|v| look(v, into)),
+            _ => {}
+        }
+    }
+    if let Some(component) = text.source_component() {
+        look(component, into);
+    }
+}
+
 /// The menu the title is, once it is all there.
 fn title_shows(title: &mut Title, prefs: &Prefs, screen: (f32, f32), gui: f32) -> Option<Which> {
+    note_trouble(title);
     let lobby = prefs.main == Main::Lobby;
     title.lobby = lobby.then(|| logo_place(screen, gui));
-    title.rejoin = prefs.rejoin.then(|| prefs.last_server.clone()).filter(|s| !s.is_empty());
+    title.rejoin = prefs
+        .rejoin
+        .then(|| prefs.last_server.clone())
+        .filter(|s| !s.is_empty());
     if title.preparing() {
         return None;
+    }
+    let ready = match &title.mode {
+        Mode::Main if lobby => title.lobby_opens().1,
+        Mode::Main => title.settled(),
+        Mode::Multiplayer(multiplayer::Screen::Disconnected { .. }) => true,
+        _ => false,
+    };
+    if ready && crash::trouble().is_some() {
+        return Some(Which::Crash);
     }
     match &title.mode {
         Mode::Main if lobby => title.lobby_opens().1.then_some(Which::Lobby),
@@ -540,6 +600,7 @@ fn ask_title(title: &mut Title, ask: &Ask) -> Action {
 
 /// Remembers what the player went to, for the lobby to offer it first.
 pub(in crate::game) fn went_to_world(folder: &str) {
+    crash::now_at(Some(crash::Place::World(folder.to_owned())));
     if PREFERENCES.get().last_world != folder {
         PREFERENCES.change(|p| p.last_world = folder.to_owned());
     }
@@ -547,6 +608,7 @@ pub(in crate::game) fn went_to_world(folder: &str) {
 }
 
 pub(in crate::game) fn went_to_server(address: &str) {
+    crash::now_at(Some(crash::Place::Server(address.to_owned())));
     if PREFERENCES.get().last_server != address {
         PREFERENCES.change(|p| p.last_server = address.to_owned());
     }
@@ -666,7 +728,7 @@ impl Game<'_> {
                 f.scene(self.renderer.as_mut(), &self.gui.panorama, &prefs);
             });
         } else {
-            front(|f| (f.model, f.model_since) = (None, None));
+            front(|f| (f.model, f.model_since, f.in_menu) = (None, None, false));
         }
     }
 
@@ -948,6 +1010,7 @@ impl Game<'_> {
                 Request::OpenMenu => self.open_vision(Vision::open),
                 Request::EditHud => self.open_vision(Vision::edit),
                 Request::OpenFolder(path) => super::vision_hub::show_folder(&path),
+                Request::OpenFile(_) | Request::OpenLink(_) => super::vision_hub::show(&request),
                 Request::Menu(Ask::Row(id)) => {
                     if self.screen == Screen::Paused {
                         self.execute_pause_action(id)?;
@@ -1050,6 +1113,7 @@ impl Loading {
                 Request::OpenMenu => with(Vision::open),
                 Request::EditHud => with(Vision::edit),
                 Request::OpenFolder(path) => super::vision_hub::show_folder(&path),
+                Request::OpenFile(_) | Request::OpenLink(_) => super::vision_hub::show(&request),
                 Request::Menu(ask) => {
                     if let Some(title) = &mut self.menu.title {
                         let action = ask_title(title, &ask);

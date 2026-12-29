@@ -57,6 +57,10 @@ pub enum Request {
     EditHud,
     /// Shows a folder in the system's file browser.
     OpenFolder(std::path::PathBuf),
+    /// Shows a file in the program for its kind.
+    OpenFile(std::path::PathBuf),
+    /// Shows a page in the browser.
+    OpenLink(String),
     /// A mod's button.
     Action {
         module: &'static str,

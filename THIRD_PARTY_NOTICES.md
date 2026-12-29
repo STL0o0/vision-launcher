@@ -180,6 +180,8 @@ its interface.
   players and player heads
 - [LegacyWaveyCapes](https://github.com/Polyfrost/LegacyWaveyCapes) (`8d2a5c56d452d9bd1372d7f94ba7e8d1d3b4378e`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Capes that wave as cloth
+- [CrashPatch](https://github.com/Polyfrost/CrashPatch) (`deb6fe63f466e874c45255bf8a6e0cbde7b4292c`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. What went wrong and what helps, after a crash or a lost connection.
 
 ## Catnip / Ponder
 
