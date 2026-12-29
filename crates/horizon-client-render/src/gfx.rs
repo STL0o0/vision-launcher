@@ -8840,7 +8840,11 @@ impl Renderer {
             &mut encoder,
             &frame.sky,
             frame.darkness.1,
-            (self.gamma - frame.darkness.0).max(0.0),
+            (horizon_hooks::look::engine::get()
+                .gamma
+                .unwrap_or(self.gamma)
+                - frame.darkness.0)
+                .max(0.0),
             frame.night_vision,
             frame.block_flicker,
             frame.boss_darken,

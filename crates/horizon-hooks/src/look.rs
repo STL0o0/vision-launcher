@@ -47,6 +47,8 @@ pub struct Look {
     pub moon: Option<u8>,
     /// The weather of Vision's Weather Changer, before [`Look::weather`].
     pub sky: Option<SkyWeather>,
+    /// The Brightness of Vision's Full Bright, in place of the option's 0 to 1.
+    pub gamma: Option<f32>,
     /// The enchantment glint's two strokes, in place of vanilla's one.
     pub glints: Option<Glints>,
     /// The frame's colours, `None` for as they are.
@@ -73,6 +75,7 @@ impl Default for Look {
             clock: None,
             moon: None,
             sky: None,
+            gamma: None,
             glints: None,
             grade: None,
             blur: None,
@@ -346,6 +349,9 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     }
     if next.sky != before.sky {
         cur.sky = next.sky;
+    }
+    if next.gamma != before.gamma {
+        cur.gamma = next.gamma;
     }
     if next.grade != before.grade {
         cur.grade = next.grade;

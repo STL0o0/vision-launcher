@@ -115,6 +115,8 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. Time Changer: the time of day and the moon only the player sees.
 - [PolyWeather](https://github.com/Polyfrost/PolyWeather) (`183b43b5a634cafd6d9f4e84145af4872ffa4622`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Weather Changer: the weather only the player sees.
+- [PolyFullBright](https://github.com/Polyfrost/PolyFullBright) (`2ef39961cca2d5e7cd53a2fd1c82389c07426389`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Full Bright: light in the dark.
 
 ## Catnip / Ponder
 

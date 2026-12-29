@@ -6,6 +6,7 @@
 pub mod color_saturation;
 pub mod crosshair;
 pub mod damage_tint;
+pub mod fullbright;
 pub mod glint;
 pub mod hitboxes;
 pub mod keys;
@@ -33,6 +34,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &motion_blur::MOTION_BLUR,
         &time_changer::TIME_CHANGER,
         &weather_changer::WEATHER_CHANGER,
+        &fullbright::FULL_BRIGHT,
     ]
 }
 
@@ -45,6 +47,7 @@ pub fn frame() {
         motion_blur::dress(look);
         time_changer::dress(look);
         weather_changer::dress(look);
+        fullbright::dress(look);
     });
 }
 
