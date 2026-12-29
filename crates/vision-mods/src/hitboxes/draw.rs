@@ -1,5 +1,5 @@
 //! The faces a hitbox is drawn with. Everything is relative to the camera, in blocks.
-use super::{Inks, Line, Look, flat::Flat};
+use super::{Inks, Line, Look, Subject, flat::Flat};
 use horizon_client_render::gfx::vision_shapes::{Paint, Shapes};
 
 /// Minecraft's line width in pixels, which is one unit of width here.
@@ -178,8 +178,8 @@ fn pieces(line: Line, length: f64, dash: f64) -> impl Iterator<Item = (f64, f64)
 }
 
 impl Pen<'_> {
-    pub fn draw(&mut self, view: &View, look: &Look, aimed: bool, hurt: bool) {
-        let inks = look.inks(aimed, hurt);
+    pub fn draw(&mut self, view: &View, look: &Look, subject: &Subject) {
+        let inks = look.inks(subject);
         let mut stroke = Stroke {
             cam: self.cam,
             thin: self.thin,

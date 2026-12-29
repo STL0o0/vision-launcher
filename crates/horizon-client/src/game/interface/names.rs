@@ -19,7 +19,10 @@ use horizon_client::{
     text::Text,
 };
 use std::borrow::Cow;
-use vision_client::mods::nametags::{self, Style as Look, Whose};
+use vision_client::mods::{
+    nametags::{self, Style as Look, Whose},
+    team_colors,
+};
 
 /// The world size of one text pixel in a name tag: `Matrix4f.scale(0.025F, -0.025F, 0.025F)`.
 pub(super) const NAME_TAG_UNIT: f32 = 0.025;
@@ -76,6 +79,16 @@ impl Ink {
                 radius: look.radius,
             },
         }
+    }
+
+    /// With a background of the colour `rgb`, where there is one.
+    fn behind(mut self, rgb: Option<u32>) -> Self {
+        if let Some(rgb) = rgb
+            && self.background != 0
+        {
+            self.background = self.background & 0xFF00_0000 | abgr(rgb) & 0xFF_FFFF;
+        }
+        self
     }
 
     pub(super) fn draw(
@@ -293,6 +306,8 @@ impl Game<'_> {
             return Vec::new();
         }
         let look = nametags::style();
+        let teams = team_colors::teams(team_colors::On::Tags);
+        let tint = |team: Option<&sb::Team>| teams.as_ref()?.rgb(team?.color.as_deref()?);
         let hidden = self.ui.hide_gui;
         let shows = |whose| look.is_none_or(|look| look.shows(whose, hidden));
         // F1 for Minecraft's own rules, unless the mod keeps such names.
@@ -467,6 +482,7 @@ impl Game<'_> {
                             at: p,
                             lines: vec![(text, 0.0)],
                             above: None,
+                            team: tint(team),
                             light: l,
                             discrete,
                             marks: Marks::default(),
@@ -537,6 +553,7 @@ impl Game<'_> {
                     at,
                     lines,
                     above,
+                    team: tint(team),
                     light: l,
                     discrete,
                     marks,
@@ -641,6 +658,7 @@ impl Game<'_> {
                     at: glam::DVec3::new(at.x, at.y + height + 0.5, at.z),
                     lines,
                     above: None,
+                    team: tint(team),
                     light: l,
                     discrete: false,
                     marks: Marks::default(),
@@ -721,6 +739,9 @@ impl Game<'_> {
                             lines
                         },
                         above: None,
+                        team: teams
+                            .as_ref()
+                            .and_then(|t| self.vision_team_rgb(t, frame.id)),
                         light: self.world.light(
                             center.x.floor() as i32,
                             center.y.floor() as i32,
@@ -786,6 +807,7 @@ impl Game<'_> {
                     &tag.lines,
                     look.as_ref(),
                     tag.above.as_ref(),
+                    tag.team,
                     faded,
                     true,
                     0,
@@ -807,6 +829,7 @@ impl Game<'_> {
                 &tag.lines,
                 look.as_ref(),
                 tag.above.as_ref(),
+                tag.team,
                 0xFF,
                 false,
                 0,
@@ -824,6 +847,7 @@ impl Game<'_> {
                 &tag.lines,
                 look.as_ref(),
                 tag.above.as_ref(),
+                tag.team,
                 faded,
                 true,
                 2,
@@ -870,6 +894,7 @@ impl Game<'_> {
         self.styled_name_tag_quads_into(
             o,
             lines,
+            None,
             None,
             None,
             text_alpha,
@@ -975,6 +1000,7 @@ impl Game<'_> {
         lines: &[(Text, f64)],
         look: Option<&Look>,
         above: Option<&Text>,
+        team: Option<u32>,
         text_alpha: u32,
         background: bool,
         text_layer: u32,
@@ -990,7 +1016,8 @@ impl Game<'_> {
         let ink = match look {
             Some(look) => Ink::of(look, text_alpha, background, text_layer == 2),
             None => Ink::plain(text_alpha, background),
-        };
+        }
+        .behind(team);
         let height = look.map_or(0.0, |look| look.height);
         let text_layer = if text_layer == 0 && self.gui.atlas.text_shaders.has_normal() {
             horizon_client::gfx::WORLD_TEXT_OVERLAY
@@ -1228,6 +1255,8 @@ struct NameTag {
     lines: Vec<(Text, f64)>,
     /// A line above the name: a ping.
     above: Option<Text>,
+    /// The colour of the background, by the Team Colors mod.
+    team: Option<u32>,
     light: u8,
     discrete: bool,
     marks: Marks,

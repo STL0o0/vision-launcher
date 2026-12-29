@@ -2,7 +2,10 @@
 use super::Game;
 use horizon_client::{gfx::vision_shapes::Shapes, projectiles::ProjectileKind};
 use mod_api::CrosshairTarget;
-use vision_client::mods::hitboxes::{self, Cam, Now, Pen, Sort, Subject, View};
+use vision_client::mods::{
+    hitboxes::{self, Cam, Now, Pen, Sort, Subject, View},
+    team_colors::{self, Teams},
+};
 
 /// The kind of hitbox a projectile has.
 pub(super) fn sort_of(kind: &ProjectileKind) -> Sort {
@@ -22,6 +25,18 @@ pub(super) fn sort_of(kind: &ProjectileKind) -> Sort {
 const RAY: f64 = 2.0;
 
 impl Game<'_> {
+    /// The colour the Team Colors mod has for the team of the entity `id`.
+    pub(super) fn vision_team_rgb(&self, teams: &Teams, id: u32) -> Option<u32> {
+        let me = self.remote.as_ref().map(|r| r.entity_id as u32);
+        let model = self.player_model.as_ref().map(|m| m.id);
+        let team = if Some(id) == me || Some(id) == model {
+            self.player_team()
+        } else {
+            self.mob_team(id)
+        };
+        teams.rgb(team?.color.as_deref()?)
+    }
+
     /// Adds the frame's hitboxes to `shapes`.
     pub(in crate::game) fn vision_hitboxes(
         &self,
@@ -67,6 +82,7 @@ impl Game<'_> {
                 ]);
             }
         };
+        let teams = team_colors::teams(team_colors::On::Boxes);
         let mut pen = Pen {
             cam: Cam::new(at, axis(2, -1.0), axis(0, 1.0), f64::from(fov), size),
             thin: frame.thin(),
@@ -82,6 +98,7 @@ impl Game<'_> {
                 aimed: aimed == Some(id),
                 hurt: shape.hurt,
                 grounded: shape.grounded,
+                team: teams.as_ref().and_then(|t| self.vision_team_rgb(t, id)),
             };
             let Some(look) = frame.look(&subject) else {
                 return;
@@ -104,7 +121,7 @@ impl Game<'_> {
                     ],
                 ],
             };
-            pen.draw(&view, look, subject.aimed, subject.hurt);
+            pen.draw(&view, look, &subject);
         });
     }
 }

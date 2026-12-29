@@ -7,6 +7,7 @@ pub mod crosshair;
 pub mod hitboxes;
 mod mix;
 pub mod nametags;
+pub mod team_colors;
 
 pub use mix::Mix;
 
@@ -18,6 +19,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &crosshair::CROSSHAIR,
         &hitboxes::HITBOXES,
         &nametags::NAMETAGS,
+        &team_colors::TEAM_COLORS,
     ]
 }
 

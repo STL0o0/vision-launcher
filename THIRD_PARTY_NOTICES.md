@@ -100,6 +100,8 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. The hitboxes: which entities, their shapes and their looks.
 - [PolyNametag](https://github.com/Polyfrost/PolyNametag) (`df84fc09ff6821f329d098e31b791c939988359d`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Name Tags: what names show and how they look.
+- [TeamColors](https://github.com/Polyfrost/TeamColors) (`3b9ba73adf1b8b1355ddbb182ff4d8c641a48d29`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Team Colors for names and hitboxes, by ImToggle.
 
 ## Catnip / Ponder
 

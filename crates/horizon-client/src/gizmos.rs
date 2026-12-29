@@ -18,6 +18,8 @@ pub struct Line {
 pub struct Gizmos {
     pub lines: Vec<Line>,
     pub on_top: Vec<Line>,
+    /// The colour of the next entities' boxes, where it isn't Minecraft's.
+    pub main: Option<u32>,
 }
 
 /// `CommonColors`.
@@ -368,6 +370,7 @@ impl Gizmos {
         } else {
             WHITE
         };
+        let main = self.main.unwrap_or(main);
         self.cuboid(h.min, h.max, main, STROKE_WIDTH);
         if let Some((riding, vehicle_width, entity_width)) = h.vehicle_slab {
             // Half the narrower width either side, 0.0625 high, `-256`.

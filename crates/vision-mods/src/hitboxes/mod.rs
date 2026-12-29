@@ -278,6 +278,8 @@ pub struct Subject {
     pub hurt: bool,
     /// An arrow stuck in a block.
     pub grounded: bool,
+    /// The `0xrrggbb` of its team, for the outline and the sides unless it is aimed at or hurt.
+    pub team: Option<u32>,
 }
 
 /// Starts a frame, or `None` when none of the hitboxes show.
@@ -306,6 +308,7 @@ pub fn frame(now: Now<'_>) -> Option<Frame> {
                 aimed: true,
                 hurt: false,
                 grounded: false,
+                team: None,
             })
             .is_some()
     });
@@ -356,7 +359,8 @@ impl Frame {
 }
 
 impl Look {
-    pub(crate) fn inks(&self, aimed: bool, hurt: bool) -> Inks {
+    pub(crate) fn inks(&self, subject: &Subject) -> Inks {
+        let (aimed, hurt) = (subject.aimed, subject.hurt);
         let pick = |usual: &Colour, hover: &Colour, hit: &Colour| {
             if self.hurt && hurt {
                 hit.now()
@@ -366,9 +370,15 @@ impl Look {
                 usual.now()
             }
         };
+        let team = subject.team.filter(|_| !aimed && !hurt);
+        let teamed = |ink: u32| team.map_or(ink, |rgb| ink & 0xFF00_0000 | rgb);
         Inks {
-            sides: pick(&self.sides_color, &self.sides_hover, &self.sides_hurt),
-            outline: pick(&self.outline_color, &self.outline_hover, &self.outline_hurt),
+            sides: teamed(pick(&self.sides_color, &self.sides_hover, &self.sides_hurt)),
+            outline: teamed(pick(
+                &self.outline_color,
+                &self.outline_hover,
+                &self.outline_hurt,
+            )),
             eyes: pick(&self.eyes_color, &self.eyes_hover, &self.eyes_hurt),
             ray: pick(&self.ray_color, &self.ray_hover, &self.ray_hurt),
         }

@@ -31,7 +31,14 @@ fn drawn(look: &Look, x: f64, blocks: &dyn Fn([i32; 3], &mut Vec<[f64; 6]>)) -> 
         shapes: &mut shapes,
         blocks,
     };
-    pen.draw(&zombie(x), look, false, false);
+    let subject = Subject {
+        sort: Sort::Monster,
+        aimed: false,
+        hurt: false,
+        grounded: false,
+        team: None,
+    };
+    pen.draw(&zombie(x), look, &subject);
     shapes
 }
 
@@ -178,4 +185,21 @@ fn every_option_is_kept_and_its_conditions_exist() {
         .map(|o| o.key)
         .collect();
     assert_eq!(grounded, ["arrow_grounded"]);
+}
+
+#[test]
+fn a_team_colours_the_outline_and_sides_until_it_is_aimed_at() {
+    let look = Look::default();
+    let mut subject = Subject {
+        sort: Sort::Player,
+        aimed: false,
+        hurt: false,
+        grounded: false,
+        team: Some(0x12_3456),
+    };
+    let inks = look.inks(&subject);
+    assert_eq!((inks.outline, inks.sides), (0xFF12_3456, 0x3F12_3456));
+    assert_eq!(inks.eyes, 0xFFFF_0000);
+    subject.aimed = true;
+    assert_eq!(look.inks(&subject).outline, 0xFFFF_FFFF);
 }

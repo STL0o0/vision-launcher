@@ -19,7 +19,10 @@ use horizon_core::geometry::{Axis, Vec3};
 use horizon_core::nbt::Tag;
 use horizon_protocol::packets::play::{BlockEntityTagQuery, EntityTagQuery, Serverbound};
 use std::time::{Duration, Instant};
-use vision_client::mods::hitboxes::{self, Sort};
+use vision_client::mods::{
+    hitboxes::{self, Sort},
+    team_colors,
+};
 use winit::keyboard::KeyCode;
 
 /// `ChatFormatting.YELLOW` and `RED`.
@@ -1118,7 +1121,10 @@ impl Game<'_> {
         if show_entity_hitboxes && !hitboxes::is_on() {
             let singleplayer_server = self.has_singleplayer_server();
             let show_local_server = show_local_server_entity_hitboxes();
-            self.for_each_debug_hitbox(alpha, |_, _, part_of, shape| {
+            let teams = team_colors::teams(team_colors::On::Boxes);
+            self.for_each_debug_hitbox(alpha, |id, _, part_of, shape| {
+                let rgb = teams.as_ref().and_then(|t| self.vision_team_rgb(t, id));
+                g.main = rgb.map(|rgb| 0xFF00_0000 | rgb);
                 let [min, max] = shape.bounds;
                 if part_of.is_some() {
                     draw_dragon_part(&mut g, shape.bounds);
@@ -1147,6 +1153,7 @@ impl Game<'_> {
                     );
                 }
             });
+            g.main = None;
         }
         g
     }
