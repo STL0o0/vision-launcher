@@ -7,7 +7,7 @@
 //! the parity fixture can compare them with the vanilla client.
 use crate::{
     font::Font,
-    hud_layout::{Blend, GuiDraw, WHITE},
+    hud_layout::{Blend, GuiDraw, PoseOp, WHITE},
     scoreboard::{Comp, NumberFormat, Objective, RenderType, Scoreboard, comp_text},
     text::Text,
 };
@@ -355,6 +355,45 @@ pub struct TabInputs<'a> {
     pub mark: &'a dyn Fn(u128) -> Option<NameMark>,
     /// What to draw instead of [`TabList::texts`], in the same order; `None` draws those.
     pub replaced: Option<&'a TabTexts>,
+    /// The player's own look for the list; `None` is vanilla's.
+    pub style: Option<&'a TabStyle>,
+}
+
+/// How the player has the list (`TabInputs::style`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabStyle {
+    /// At most this many players.
+    pub most: usize,
+    /// This player first.
+    pub first: Option<u128>,
+    /// Names are never cut short.
+    pub whole: bool,
+    pub header: bool,
+    pub footer: bool,
+    pub heads: bool,
+    /// The hat stands out from the head.
+    pub deep: bool,
+    pub ping: TabPing,
+    /// Leaves out pings no connection has.
+    pub hide_fake: bool,
+    pub shadow: bool,
+    /// The bands behind the header, the players and the footer.
+    pub bands: [u32; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TabPing {
+    None,
+    Icon,
+    /// In these colours, from fast to slow; at half the size with `small`.
+    Number { small: bool, inks: [u32; 6] },
+}
+
+/// The text of a ping as a number and which of the six colours it has.
+fn ping_number(latency: i32) -> (String, usize) {
+    let steps = [75, 145, 200, 300, 400];
+    let at = steps.iter().position(|to| latency < *to).unwrap_or(5);
+    (latency.max(0).to_string(), at)
 }
 
 /// Every text the list draws, hearts aside.
@@ -409,6 +448,8 @@ pub struct TabList {
     health: HashMap<u128, HealthState>,
     cache: Option<LayoutCache>,
     order: Option<(Vec<TabPlayer>, Scoreboard, Vec<u128>)>,
+    /// The most players shown and who comes first (`TabStyle`), by default vanilla's.
+    picked: Option<(usize, Option<u128>)>,
 }
 #[derive(Clone)]
 struct LayoutCache {
@@ -422,6 +463,7 @@ struct LayoutCache {
     latency: (i32, bool),
     flags: Vec<bool>,
     replaced: Option<TabTexts>,
+    style: Option<TabStyle>,
     /// Shared with the caller: a cache hit hands this out instead of
     /// deep-cloning every draw (each styled text span allocates) per frame.
     draws: Arc<[GuiDraw]>,
@@ -455,6 +497,14 @@ impl TabList {
         self.header = None;
         self.footer = None;
     }
+    /// Takes the order and the number of players from the player's style.
+    pub fn set_style(&mut self, style: Option<&TabStyle>) {
+        let picked = style.map(|s| (s.most, s.first));
+        if self.picked != picked {
+            self.picked = picked;
+            self.order = None;
+        }
+    }
     /// Share the cached display order with skin residency selection.
     pub fn displayed_ids(&mut self, players: &[TabPlayer], board: &Scoreboard) -> &[u128] {
         if self.order.as_ref().is_none_or(|(old, previous, _)| {
@@ -467,10 +517,15 @@ impl TabList {
                 })
                 || previous != board
         }) {
-            let ids = sorted_players(players, board)
+            let (most, first) = self.picked.unwrap_or((80, None));
+            let mut ids: Vec<u128> = ordered_players(players, board)
                 .iter()
                 .map(|p| p.uuid)
                 .collect();
+            if let Some(at) = ids.iter().position(|id| Some(*id) == first) {
+                ids[..=at].rotate_right(1);
+            }
+            ids.truncate(most);
             self.order = Some((players.to_vec(), board.clone(), ids));
         }
         &self.order.as_ref().unwrap().2
@@ -506,6 +561,7 @@ impl TabList {
                 && c.latency == latency
                 && c.flags == flags
                 && c.replaced.as_ref() == i.replaced
+                && c.style.as_ref() == i.style
                 && match (&c.language, &language) {
                     (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
                     (None, None) => true,
@@ -530,6 +586,7 @@ impl TabList {
                 latency,
                 flags,
                 replaced: i.replaced.cloned(),
+                style: i.style.cloned(),
                 draws: draws.into(),
                 insertions,
             });
@@ -660,7 +717,7 @@ impl TabList {
             cols += 1;
             rows = (slots + cols - 1) / cols;
         }
-        let show_head = i.online_mode;
+        let show_head = i.online_mode && i.style.is_none_or(|s| s.heads);
         let width_for_score = match i.objective {
             Some(o) if o.render_type == RenderType::Hearts => 90,
             Some(_) => max_score,
@@ -668,12 +725,33 @@ impl TabList {
         };
         let sw = i.screen_width;
         let head = if show_head { 9 } else { 0 };
-        let max_slot_width = sw.saturating_sub(50) / cols;
+        let max_slot_width = if i.style.is_some_and(|s| s.whole) {
+            i32::MAX / cols - 5
+        } else {
+            sw.saturating_sub(50) / cols
+        };
+        let fake = |ms: i32| i.style.is_some_and(|s| s.hide_fake) && !(2..999).contains(&ms);
+        let number = |ms: i32| match i.style.map(|s| s.ping) {
+            Some(TabPing::Number { small, inks }) if !fake(ms) => {
+                let (text, at) = ping_number(ms);
+                let wide = font.width(&text) as i32;
+                Some((text, inks[at], if small { (wide + 1) / 2 } else { wide }, small))
+            }
+            _ => None,
+        };
+        let latency_width = match i.style.map(|s| s.ping) {
+            Some(TabPing::None) => 0,
+            Some(TabPing::Number { .. }) => {
+                let widths = players.iter().filter_map(|p| Some(number(p.latency)?.2));
+                latency_width.max(widths.max().unwrap_or(0) + 4)
+            }
+            _ => latency_width,
+        };
         let content_width = head + max_name + width_for_score;
         let latency_width = latency_width.min(
             max_slot_width
                 .saturating_sub(content_width)
-                .max(LATENCY_WIDTH),
+                .max(latency_width.min(LATENCY_WIDTH)),
         );
         let slot_width = content_width
             .saturating_add(latency_width)
@@ -689,21 +767,23 @@ impl TabList {
                     .collect::<Vec<_>>()
             })
         };
-        let header = split(&texts.header);
-        let footer = split(&texts.footer);
+        let header = split(&texts.header).filter(|_| i.style.is_none_or(|s| s.header));
+        let footer = split(&texts.footer).filter(|_| i.style.is_none_or(|s| s.footer));
+        let bands = i.style.map_or([0x8000_0000; 3], |s| s.bands);
+        let shadow = i.style.is_none_or(|s| s.shadow);
         for line in header.iter().chain(footer.iter()).flatten() {
             max_line = max_line.max(width(line));
         }
         let mut out = Vec::new();
-        let band = |y0: i32, y1: i32| GuiDraw::Fill {
+        let band = |y0: i32, y1: i32, color: u32| GuiDraw::Fill {
             x0: sw / 2 - max_line / 2 - 1,
             y0,
             x1: sw / 2 + max_line / 2 + 1,
             y1,
-            color: 0x8000_0000,
+            color,
         };
         if let Some(lines) = &header {
-            out.push(band(yyo - 1, yyo + lines.len() as i32 * 9));
+            out.push(band(yyo - 1, yyo + lines.len() as i32 * 9, bands[0]));
             for line in lines {
                 let w = width(line);
                 out.push(GuiDraw::Text {
@@ -711,13 +791,13 @@ impl TabList {
                     x: sw / 2 - w / 2,
                     y: yyo,
                     color: 0xFFFF_FFFF,
-                    shadow: true,
+                    shadow,
                 });
                 yyo += 9;
             }
             yyo += 1;
         }
-        out.push(band(yyo - 1, yyo + rows * 9));
+        out.push(band(yyo - 1, yyo + rows * 9, bands[1]));
         for (n, (p, entry)) in players.iter().zip(&entries).enumerate() {
             let n = n as i32;
             let (col, row) = (n / rows, n % rows);
@@ -731,16 +811,19 @@ impl TabList {
                 color: i.background,
             });
             if show_head {
-                face(
-                    &mut out,
-                    &p.skin,
-                    xo,
-                    yo,
-                    8,
-                    p.show_hat,
-                    (i.upside_down)(p.uuid),
-                    WHITE,
-                );
+                let deep = i.style.is_some_and(|s| s.deep) && p.show_hat;
+                let flip = (i.upside_down)(p.uuid);
+                face(&mut out, &p.skin, xo, yo, 8, p.show_hat, flip, WHITE);
+                if deep && let Some(hat) = out.pop() {
+                    let mid = ((xo + 4) as f32, (yo + 4) as f32);
+                    out.push(GuiDraw::Push(vec![
+                        PoseOp::Translate(mid.0, mid.1),
+                        PoseOp::Scale(1.125, 1.125),
+                        PoseOp::Translate(-mid.0, -mid.1),
+                    ]));
+                    out.push(hat);
+                    out.push(GuiDraw::Pop);
+                }
                 xo += 9;
             }
             let spectator = p.game_mode == SPECTATOR;
@@ -749,7 +832,7 @@ impl TabList {
                 x: xo,
                 y: yo,
                 color: if spectator { 0x90FF_FFFF } else { 0xFFFF_FFFF },
-                shadow: true,
+                shadow,
             });
             if let Some(objective) = i.objective.filter(|_| !spectator) {
                 let left = xo + max_name + 1;
@@ -772,7 +855,7 @@ impl TabList {
                             x: right - entry.score_width,
                             y: yo,
                             color: 0xFFFF_FFFF,
-                            shadow: true,
+                            shadow,
                         });
                     }
                 }
@@ -799,17 +882,38 @@ impl TabList {
                     },
                 ));
             }
-            out.push(sprite(
-                ping_sprite(p.latency),
-                xo - head + slot_width - 11,
-                yo,
-                10,
-                8,
-            ));
+            let right = xo - head + slot_width;
+            if let Some((text, color, wide, small)) = number(p.latency) {
+                let x = right - wide - 1;
+                let text = |x: i32, y: i32| GuiDraw::Text {
+                    text: Text::literal(text),
+                    x,
+                    y,
+                    color,
+                    shadow,
+                };
+                // A mod that paints over the ping leaves out one draw.
+                if small && !COLLECT_SLOTS {
+                    out.push(GuiDraw::Push(vec![
+                        PoseOp::Translate(x as f32, yo as f32 + 2.0),
+                        PoseOp::Scale(0.5, 0.5),
+                    ]));
+                    out.push(text(0, 0));
+                    out.push(GuiDraw::Pop);
+                } else {
+                    out.push(text(x, yo));
+                }
+            } else if i.style.is_none_or(|s| s.ping == TabPing::Icon) && !fake(p.latency) {
+                out.push(sprite(ping_sprite(p.latency), right - 11, yo, 10, 8));
+            } else if COLLECT_SLOTS {
+                // The slot's draw is there for whoever paints over it.
+                out.push(GuiDraw::Push(Vec::new()));
+                out.push(GuiDraw::Pop);
+            }
         }
         if let Some(lines) = &footer {
             yyo += rows * 9 + 1;
-            out.push(band(yyo - 1, yyo + lines.len() as i32 * 9));
+            out.push(band(yyo - 1, yyo + lines.len() as i32 * 9, bands[2]));
             for line in lines {
                 let w = width(line);
                 out.push(GuiDraw::Text {
@@ -947,6 +1051,7 @@ mod tests {
         let mut list = TabList::default();
         let mut inputs = TabInputs {
             replaced: None,
+            style: None,
             players: &players,
             board: &board,
             objective: None,
@@ -1013,6 +1118,7 @@ mod tests {
                 _ => {}
             }
             let inputs = TabInputs {
+                style: None,
                 replaced: None,
                 players: &players,
                 board: &board,
@@ -1054,6 +1160,7 @@ mod tests {
         };
         let inputs = TabInputs {
             replaced: None,
+            style: None,
             players: &players,
             board: &board,
             objective: None,

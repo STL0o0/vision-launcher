@@ -1323,7 +1323,9 @@ impl Game<'_> {
         );
         self.keep_status_rows(&draws, w, h);
         self.gui_layer("minecraft:vehicle_health", batch, |g, batch| {
-            horizon_client::hud_layout::paint(batch, &g.gui.atlas, &draws);
+            let scratch = &mut horizon_client::hud::HudGlyphScratch::new();
+            let hunger = vision_client::vision_hud::vanilla::Which::Hunger;
+            super::vision_parts::icons(hunger, batch, &g.gui.atlas, &draws, scratch, false);
         });
         hearts
     }
@@ -2765,8 +2767,7 @@ mod tests {
             "the click ends at the horse's own food branch"
         );
         assert_eq!(
-            game.mobs[0].extra.in_love,
-            0,
+            game.mobs[0].extra.in_love, 0,
             "wheat does not put a whole horse in love"
         );
         assert_eq!(
@@ -2802,8 +2803,7 @@ mod tests {
             .unwrap()
         );
         assert_eq!(
-            game.mobs[0].extra.in_love,
-            600,
+            game.mobs[0].extra.in_love, 600,
             "Animal.mobInteract breeds it"
         );
         assert_eq!(

@@ -10,7 +10,7 @@ use horizon_client::{
         args::{IntRange, Selector},
     },
     hud::HudBatch,
-    hud_layout, hud_overlays,
+    hud_overlays,
     lan::{guest::Guest, playerdata::ints_uuid},
     save::{self, uuid_from_text, uuid_text},
     scoreboard::{self as sb, Comp, Scoreboard, literal},
@@ -1100,15 +1100,7 @@ impl Game<'_> {
                 self.drawn_text(Kind::SidebarScore, &mut line.score);
             }
         }
-        let draws = hud_overlays::sidebar_draws(
-            batch.width as i32,
-            batch.height as i32,
-            contents,
-            &self.gui.atlas.font,
-            self.settings.text_background(0.3),
-            self.settings.text_background(0.4),
-        );
-        hud_layout::paint(batch, &self.gui.atlas, &draws);
+        self.draw_sidebar_part(batch, contents);
     }
 }
 
@@ -1145,7 +1137,12 @@ impl Game<'_> {
         // Player heads and the player list both draw from the same skin
         // slots: a new frame, with what the last one drew.
         self.flush_skin_slots();
-        let key = self.screen == super::Screen::Playing && self.keys.held(Action::Playerlist);
+        let playing = self.screen == super::Screen::Playing;
+        let key = playing && self.keys.held(Action::Playerlist);
+        let list = super::vision_parts::List::open(key, playing, Some(self.own_uuid()));
+        let key = list.as_ref().is_some_and(|l| l.shown);
+        self.tab_list
+            .set_style(list.as_ref().and_then(|l| l.style.as_ref()));
         let count = self.remote.as_ref().map_or_else(
             || {
                 1 + self
@@ -1197,9 +1194,9 @@ impl Game<'_> {
             // PlayerTabOverlay.setVisible: the names, said as the list comes up.
             self.say_system_now(&tab_list::narration(&players, &self.score.board));
         }
-        if !shown {
+        let Some(list) = list.filter(|_| shown) else {
             return;
-        }
+        };
         // The faces of the players the list shows.
         let faces: std::collections::HashSet<u128> = self
             .tab_list
@@ -1230,13 +1227,13 @@ impl Game<'_> {
             online_mode,
             gui_ticks: self.visual_ticks() as i64,
             // Horizon has no "chat background only" option: vanilla's default (on).
-            background: tab_list::row_background(
-                true,
-                f64::from(self.settings.text_background_opacity),
-            ),
+            background: list.row().unwrap_or_else(|| {
+                tab_list::row_background(true, f64::from(self.settings.text_background_opacity))
+            }),
             upside_down: &up,
             mark: &marked,
             replaced: None,
+            style: list.style.as_ref(),
         };
         let texts = mod_api::__private::listened(mod_api::HookId::DrawnText)
             .then(|| self.tab_list.texts(&inputs));
@@ -1266,27 +1263,29 @@ impl Game<'_> {
             draw_latency.then_some(&mut slots),
         );
         let atlas = &self.gui.atlas;
-        let mut start = 0;
-        for slot in slots {
-            let at = slot.sprite_at;
-            horizon_client::hud_layout::paint(batch, atlas, &draws[start..at]);
-            let mark = batch.vertices.len();
-            let mut canceled = false;
-            self.native_tab_list_latency_draw(
-                slot.player.uuid,
-                &slot.player.name,
-                slot.player.latency,
-                slot.bounds,
-                batch,
-                &mut canceled,
-            );
-            if batch.vertices.len() != mark {
-                let [x0, y0, x1, y1] = slot.bounds.map(|n| n as f32);
-                batch.clip_since(mark, x0, y0, x1, y1);
+        list.draw(batch, atlas, &draws, false, |batch| {
+            let mut start = 0;
+            for slot in slots {
+                let at = slot.sprite_at;
+                horizon_client::hud_layout::paint(batch, atlas, &draws[start..at]);
+                let mark = batch.vertices.len();
+                let mut canceled = false;
+                self.native_tab_list_latency_draw(
+                    slot.player.uuid,
+                    &slot.player.name,
+                    slot.player.latency,
+                    slot.bounds,
+                    batch,
+                    &mut canceled,
+                );
+                if batch.vertices.len() != mark {
+                    let [x0, y0, x1, y1] = slot.bounds.map(|n| n as f32);
+                    batch.clip_since(mark, x0, y0, x1, y1);
+                }
+                start = at + usize::from(canceled);
             }
-            start = at + usize::from(canceled);
-        }
-        horizon_client::hud_layout::paint(batch, atlas, &draws[start..]);
+            horizon_client::hud_layout::paint(batch, atlas, &draws[start..]);
+        });
     }
 }
 

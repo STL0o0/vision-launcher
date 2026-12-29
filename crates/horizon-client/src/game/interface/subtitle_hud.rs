@@ -5,7 +5,6 @@
 use super::Game;
 use horizon_client::{
     hud::HudBatch,
-    hud_layout,
     hud_overlays::{SubtitleFrame, SubtitleOverlay, now_ms},
 };
 use std::cell::RefCell;
@@ -53,6 +52,6 @@ impl Game<'_> {
             .overlay
             .borrow_mut()
             .extract(&frame, &atlas.font, now_ms());
-        hud_layout::paint(batch, atlas, &draws);
+        self.draw_captions_part(batch, draws);
     }
 }

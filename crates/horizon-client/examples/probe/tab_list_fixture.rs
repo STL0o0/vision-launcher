@@ -165,6 +165,7 @@ pub fn main() -> Result<()> {
             if visible {
                 let up = |id: u128| upside.contains(&id);
                 let inputs = TabInputs {
+                    style: None,
                     replaced: None,
                     players: &players,
                     board: &board,

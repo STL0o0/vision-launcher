@@ -84,7 +84,8 @@ pub struct Editor {
     attaching: bool,
     shortcuts: bool,
     grid: bool,
-    vanilla: bool,
+    /// Leaves out the parts of the game's own HUD.
+    bare: bool,
     undo: Vec<Json>,
     redo: Vec<Json>,
     now: Option<Json>,
@@ -99,12 +100,17 @@ pub struct Editor {
     screen: (f32, f32),
 }
 
+/// Whether it is one the player added, and no part of the game's HUD.
+fn own(shown: &Shown) -> bool {
+    shown.piece.kind.native.is_none()
+}
+
 const HISTORY: usize = 100;
 
 fn stamp() -> u64 {
     let mut hasher = DefaultHasher::new();
     LAYER.version().hash(&mut hasher);
-    for piece in LAYER.pieces().iter() {
+    for piece in LAYER.everything() {
         (piece.id, piece.version()).hash(&mut hasher);
     }
     hasher.finish()
@@ -124,7 +130,7 @@ impl Editor {
 
     /// The HUDs that are picked and moved together with `id`.
     fn unit(&self, id: u32) -> Vec<u32> {
-        let pieces = LAYER.pieces();
+        let pieces = LAYER.everything();
         let group = pieces
             .iter()
             .find(|p| p.id == id)
@@ -210,10 +216,11 @@ impl Hub {
         let kept = std::mem::take(&mut self.editor);
         self.editor = Editor {
             open: true,
+            // Off only while the player has it off.
+            bare: kept.bare,
             panel_at: kept.panel_at,
             bar_at: kept.bar_at,
             grid: kept.grid,
-            vanilla: kept.vanilla,
             clip: kept.clip,
             ..Editor::default()
         };
@@ -243,7 +250,10 @@ impl Hub {
         let place = Place::centred(frame.screen, frame.gui, (WIDTH, HEIGHT), prefs.size);
         self.clock = frame.now;
         self.editor.screen = frame.screen;
-        self.editor.shown = bench.stage.shown().to_vec();
+        let bare = self.editor.bare;
+        let shown = bench.stage.shown().iter();
+        let shown = shown.filter(|s| !bare || s.piece.kind.native.is_none());
+        self.editor.shown = shown.copied().collect();
         let theme = prefs.theme();
         let canvas = Canvas {
             batch: frame.batch,
@@ -341,7 +351,7 @@ impl Hub {
             self.editor.grid = !self.editor.grid;
         }
         if ui.take_key("key.keyboard.v", 0) {
-            self.editor.vanilla = !self.editor.vanilla;
+            self.editor.bare = !self.editor.bare;
         }
         for (key, x, y) in [
             ("left", -1.0, 0.0),
@@ -461,6 +471,10 @@ impl Hub {
             }
             Do::ResetPlace => {
                 for piece in pieces.iter().filter(|p| !p.state().locked) {
+                    if piece.kind.native.is_some() {
+                        piece.change(|s| s.place = vision_hud::Place::HOME);
+                        continue;
+                    }
                     let Some([_, _, w, h]) = editor.rect(piece.id) else {
                         continue;
                     };
@@ -473,7 +487,7 @@ impl Hub {
             }
             Do::Group => {
                 if pieces.len() > 1 {
-                    let all = LAYER.pieces();
+                    let all = LAYER.everything();
                     let next = all.iter().filter_map(|p| p.state().group).max();
                     let group = next.map_or(1, |g| g.wrapping_add(1));
                     let into = |p: &&Piece| p.change(|s| s.group = Some(group));
@@ -515,7 +529,10 @@ impl Hub {
                 pieces.iter().for_each(|p| p.change(|s| s.order = to));
             }
             Do::All => {
-                let free = editor.shown.iter().filter(|s| !s.piece.state().locked);
+                let free = editor
+                    .shown
+                    .iter()
+                    .filter(|s| own(s) && !s.piece.state().locked);
                 editor.picked = free.map(|s| s.piece.id).collect();
             }
             Do::Undo | Do::Redo => _ = editor.step(what == Do::Undo),
@@ -550,6 +567,7 @@ impl Hub {
             let any =
                 |test: fn(&vision_hud::State) -> bool| pieces.iter().any(|p| test(&p.state()));
             let (hide, lock) = (any(|s| !s.hidden), any(|s| !s.locked));
+            let native = pieces.iter().all(|p| p.kind.native.is_some());
             items = vec![
                 item("cog", "Settings", Do::Settings),
                 item("copy", "Copy", Do::Copy),
@@ -567,8 +585,27 @@ impl Hub {
                 ),
                 item("layers", "Bring to front", Do::Front),
                 item("layers", "Send to back", Do::Back),
-                item("refresh", "Back to the middle", Do::ResetPlace),
+                item(
+                    "refresh",
+                    if native {
+                        "Back to its place"
+                    } else {
+                        "Back to the middle"
+                    },
+                    Do::ResetPlace,
+                ),
             ];
+            if native {
+                let never = [
+                    Do::Copy,
+                    Do::Cut,
+                    Do::Duplicate,
+                    Do::Front,
+                    Do::Back,
+                    Do::Delete,
+                ];
+                items.retain(|i| !matches!(&i.act, Act::Hud(what) if never.contains(what)));
+            }
             if any(|s| s.place.tie.is_some()) {
                 items.push(item("x-circle", "Detach", Do::Detach));
             } else {
@@ -579,7 +616,9 @@ impl Hub {
             } else if pieces.len() > 1 {
                 items.push(item("group", "Group", Do::Group));
             }
-            items.push(item("trash", "Delete", Do::Delete));
+            if !native {
+                items.push(item("trash", "Delete", Do::Delete));
+            }
         } else {
             items.push(item("plus", "Add a HUD", Do::Add));
             items.push(item("select-all", "Select all", Do::All).on(!editor.shown.is_empty()));
@@ -615,7 +654,7 @@ impl Hub {
                     ("Change the size", "Drag a corner"),
                     ("Change width and height", "Shift + Drag a corner"),
                     ("Grid", "G"),
-                    ("Outlines of the game's own HUD", "V"),
+                    ("The parts of Minecraft's own HUD", "V"),
                     ("Back to the middle", "R"),
                     ("Attach to another HUD", "T"),
                 ],
@@ -691,7 +730,12 @@ fn saved(ids: &[u32]) -> Vec<Json> {
 impl Editor {
     fn delete(&mut self) {
         for id in std::mem::take(&mut self.picked) {
-            if LAYER.find(id).is_some_and(|p| !p.state().locked) {
+            let piece = LAYER.find(id).filter(|p| !p.state().locked);
+            if let Some(part) = piece.filter(|p| p.kind.native.is_some()) {
+                // The game's own can only be hidden.
+                part.change(|s| s.hidden = true);
+                self.picked.push(id);
+            } else if piece.is_some() {
                 LAYER.remove(id);
             } else {
                 self.picked.push(id);

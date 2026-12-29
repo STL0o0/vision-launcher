@@ -487,8 +487,21 @@ fn main() {
     let resources = args.next();
     std::fs::create_dir_all(&out).expect("the folder");
     let root = out.join("settings");
-    let modules: Vec<&'static dyn Module> =
-        vec![&vision_mods::crosshair::CROSSHAIR, &DEMO, &L1, &L2, &L3, &L4, &L5, &L6, &L7, &L8, &L9, &M1, &M2];
+    let modules: Vec<&'static dyn Module> = vec![
+        &vision_mods::crosshair::CROSSHAIR,
+        &DEMO,
+        &L1,
+        &L2,
+        &L3,
+        &L4,
+        &L5,
+        &L6,
+        &L7,
+        &L8,
+        &L9,
+        &M1,
+        &M2,
+    ];
     let mut documents: Vec<&'static dyn vision_config::Document> = vec![&PREFS];
     documents.extend(
         modules

@@ -249,6 +249,8 @@ pub struct Kind {
     pub background: bool,
     /// Made of tiles that each have the background and the padding.
     pub tiled: bool,
+    /// It is a part of the game's own HUD, which the game draws.
+    pub native: Option<crate::vanilla::Native>,
     rows: fn() -> Vec<Row>,
     make: fn() -> Box<dyn Widget>,
     table: OnceLock<Table>,
@@ -274,6 +276,7 @@ impl Kind {
             least: (6.0, 6.0),
             background: true,
             tiled: false,
+            native: None,
             rows,
             make,
             table: OnceLock::new(),
@@ -308,10 +311,19 @@ impl Kind {
         self
     }
 
+    /// A part of the game's HUD.
+    pub const fn native(mut self, native: crate::vanilla::Native) -> Self {
+        self.native = Some(native);
+        self
+    }
+
     fn table(&self) -> &Table {
         self.table.get_or_init(|| {
             let mut rows = (self.rows)();
-            rows.extend(crate::look::rows(self));
+            rows.extend(match &self.native {
+                Some(native) => native.rows(),
+                None => crate::look::rows(self),
+            });
             Table {
                 start: rows.iter().map(|r| (r.opt.key, r.value.clone())).collect(),
                 options: rows.into_iter().map(|r| r.opt).collect(),

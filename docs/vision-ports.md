@@ -30,18 +30,18 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | # | Original | Licence | In Vision | State |
 | --- | --- | --- | --- | --- |
 | 0 | Vision's base: menus, speed, opening animation | | | doing |
-| 1 | OneConfig: config tree, option kinds, files | LGPL+ | settings model | todo |
-| 2 | OneConfig: settings screen, mod cards, search | LGPL+ | Right Shift menu | todo |
-| 3 | OneConfig: HUD editor | LGPL+ | HUD editor | todo |
-| 4 | OneConfig: keybinds page | LGPL+ | Keybinds | todo |
-| 5 | OneConfig: profiles, themes, notifications | LGPL+ | Profiles, Themes | todo |
-| 6 | OneClient: main menu, bundle and mod screen | GPL | main menu, Mods | todo |
-| 6b | PolyPlus: the lobby (main menu with the player in a scene), switchable with Vision's own menu | GPL | Main menu style | todo |
-| 6c | PolyPlus, OneConfig: first-launch setup and a tour on every menu, replayable | GPL, LGPL+ | Tours | todo |
+| 1 | OneConfig: config tree, option kinds, files | LGPL+ | settings model | done |
+| 2 | OneConfig: settings screen, mod cards, search | LGPL+ | Right Shift menu | done |
+| 3 | OneConfig: HUD editor | LGPL+ | HUD editor | done |
+| 4 | OneConfig: keybinds page | LGPL+ | Keybinds | done |
+| 5 | OneConfig: profiles, themes, notifications | LGPL+ | Profiles, Themes | done |
+| 6 | OneClient: main menu, bundle and mod screen | GPL | main menu, Mods | done |
+| 6b | PolyPlus: the lobby (main menu with the player in a scene), switchable with Vision's own menu | GPL | Main menu style | done |
+| 6c | PolyPlus, OneConfig: first-launch setup and a tour on every menu, replayable | GPL, LGPL+ | Tours | done |
 | 6d | OneClient's other features Vision lacks (survey first) | GPL | | todo |
-| 7 | EvergreenHUD: every HUD widget | GPL | HUD elements | todo |
-| 7b | EvergreenHUD's media card and lyrics, PolyPlus's pause-screen player | GPL | Now Playing (Spotify and any other player, through the system's media controls) and Lyrics | todo |
-| 8 | VanillaHUD | GPL | HUD elements | todo |
+| 7 | EvergreenHUD: every HUD widget | GPL | HUD elements | done |
+| 7b | EvergreenHUD's media card and lyrics, PolyPlus's pause-screen player | GPL | Now Playing (Spotify and any other player, through the system's media controls) and Lyrics | done |
+| 8 | VanillaHUD | GPL | HUD elements | done |
 | 9 | PolySprint | AGPL | Toggle Sprint | done |
 | 10 | PolyCrosshair (with CrosshairV2) | GPL | Crosshair | done |
 | 11 | PolyHitbox | GPL | Hitboxes | todo |

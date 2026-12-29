@@ -28,6 +28,8 @@ pub struct Place {
     /// The edge it was snapped by (0 to 1), which it then grows away from.
     pub held: (Option<f32>, Option<f32>),
     pub tie: Option<Tie>,
+    /// A part of the game's own HUD that is where the game has it.
+    pub home: bool,
 }
 
 fn share(third: Third) -> f32 {
@@ -51,6 +53,14 @@ fn kept(at: f32, size: f32, screen: f32) -> f32 {
 }
 
 impl Place {
+    pub const HOME: Self = Self {
+        third: (0, 0),
+        away: (0.0, 0.0),
+        held: (None, None),
+        tie: None,
+        home: true,
+    };
+
     /// At `(x, y)` with this size on a screen this big.
     pub fn at((x, y): (f32, f32), size: (f32, f32), screen: (f32, f32)) -> Self {
         let mut place = Self::default();
@@ -93,6 +103,7 @@ impl Place {
         };
         let (h, ax) = on(x, size.0, screen.0, self.held.0);
         let (v, ay) = on(y, size.1, screen.1, self.held.1);
+        self.home = false;
         self.third = (h, v);
         self.away = (ax, ay);
     }
@@ -119,6 +130,7 @@ impl Place {
         };
         let (ox, tx, ax) = on(own[0], own[2], theirs[0], theirs[2]);
         let (oy, ty, ay) = on(own[1], own[3], theirs[1], theirs[3]);
+        self.home = false;
         self.tie = Some(Tie {
             to,
             own: (ox, oy),
@@ -128,6 +140,9 @@ impl Place {
     }
 
     pub fn to_json(self) -> Json {
+        if self.home {
+            return json!({ "home": true });
+        }
         let mut out = json!({
             "section": [self.third.0, self.third.1],
             "offset": [self.away.0, self.away.1],
@@ -152,6 +167,9 @@ impl Place {
             let of = |i: usize| v.get(i)?.as_f64().filter(|n| n.is_finite());
             Some((of(0)? as f32, of(1)? as f32))
         };
+        if json.get("home").and_then(Json::as_bool) == Some(true) {
+            return Some(Self::HOME);
+        }
         let third = pair(json.get("section")?)?;
         let whole = |v: f32| v.clamp(0.0, 2.0) as Third;
         let held = json.get("held");
@@ -172,6 +190,7 @@ impl Place {
             away: pair(json.get("offset")?)?,
             held: (edge(0), edge(1)),
             tie,
+            home: false,
         })
     }
 }
@@ -229,5 +248,6 @@ mod tests {
         place.tie_to(3, [1.0; 4], [2.0; 4]);
         assert_eq!(Place::from_json(&place.to_json()), Some(place));
         assert_eq!(Place::from_json(&json!({"section": [0]})), None);
+        assert_eq!(Place::from_json(&Place::HOME.to_json()), Some(Place::HOME));
     }
 }

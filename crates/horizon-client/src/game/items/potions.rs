@@ -24,7 +24,7 @@ use horizon_client::{
     brewing,
     effects::{EffectAction, EffectInstance, OmenTick, PlayerEffects},
     hud::HudBatch,
-    hud_layout, hud_overlays, inventory_effects,
+    hud_overlays, inventory_effects,
     items::ItemStack,
     mesher::Vertex,
     mobs::{Damage, DamageKind, Mob, NamedDamage, Who},
@@ -3315,8 +3315,7 @@ impl Game<'_> {
             .iter()
             .map(hud_overlays::EffectIcon::from)
             .collect();
-        let draws = hud_overlays::effects(batch.width as i32, false, &icons);
-        hud_layout::paint(batch, &self.gui.atlas, &draws);
+        self.draw_effects_part(batch, &icons);
     }
     /// `EffectsInInventory`: panels to the right of survival/creative inventory.
     /// The caller draws the returned tooltip after every other tooltip.

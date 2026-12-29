@@ -59,25 +59,6 @@ pub struct Resize {
     top: bool,
 }
 
-/// The game's own HUD on a screen this big, for the outlines.
-pub fn vanilla((w, h): (f32, f32)) -> [(&'static str, Rect); 9] {
-    let (mid, sidebar) = (w / 2.0, 96.0);
-    [
-        ("Hotbar", [mid - 91.0, h - 22.0, 182.0, 22.0]),
-        ("Experience", [mid - 91.0, h - 29.0, 182.0, 5.0]),
-        ("Health", [mid - 91.0, h - 39.0, 81.0, 9.0]),
-        ("Hunger", [mid + 10.0, h - 39.0, 81.0, 9.0]),
-        ("Armour", [mid - 91.0, h - 49.0, 81.0, 9.0]),
-        ("Boss bar", [mid - 91.0, 3.0, 182.0, 14.0]),
-        ("Effects", [w - 50.0, 1.0, 49.0, 24.0]),
-        (
-            "Scoreboard",
-            [w - sidebar - 1.0, h / 2.0 - 60.0, sidebar, 90.0],
-        ),
-        ("Chat", [0.0, h - 130.0, 324.0, 90.0]),
-    ]
-}
-
 fn pixels(length: f32) -> String {
     let tenths = (length.abs() * 10.0).round();
     if tenths % 10.0 == 0.0 {
@@ -167,10 +148,7 @@ impl Editor {
     /// Everything else on the screen, for a drag of `moved`.
     fn snapper(&self, moved: &[u32]) -> Snapper {
         let others = self.shown.iter().filter(|s| !moved.contains(&s.piece.id));
-        let mut rects: Vec<Rect> = others.map(|s| s.rect).collect();
-        if self.vanilla {
-            rects.extend(vanilla(self.screen).map(|v| v.1));
-        }
+        let rects: Vec<Rect> = others.map(|s| s.rect).collect();
         Snapper::new(self.screen, rects)
     }
 
@@ -280,7 +258,8 @@ impl Editor {
             let value = resize.before.values.get(key).and_then(Value::as_number);
             value.unwrap_or(1.0) as f32
         };
-        let size = if free {
+        // The parts of the game's HUD only have one size.
+        let size = if free && kind.native.is_none() {
             let (w, h) = (
                 (tw / resize.scale).max(kind.least.0).round(),
                 (th / resize.scale).max(kind.least.1).round(),
@@ -584,7 +563,7 @@ impl Hub {
         None
     }
 
-    /// The grid and the game's own HUD, under everything.
+    /// The grid, under everything.
     fn lines(&mut self, ui: &mut Ui) {
         let [x, y, w, h] = ui.bounds;
         let step = snap::GRID / ui.c.place.scale;
@@ -595,16 +574,6 @@ impl Hub {
             }
             for i in 1..(h / step) as i32 + 1 {
                 ui.c.rect([x, y + i as f32 * step, w, 1.0], 0.0, ink);
-            }
-        }
-        if self.editor.vanilla {
-            for (name, rect) in vanilla(self.editor.screen) {
-                let rect = on_board(ui, rect);
-                dashed_box(ui, rect, DASH, 0x66FF_FFFF);
-                let mid = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
-                if rect[3] >= 14.0 {
-                    ui.text(name, mid, CAPTION, Align::Centre, 0x99FF_FFFF);
-                }
             }
         }
     }
@@ -710,9 +679,14 @@ impl Hub {
         };
         let hidden = pieces.iter().all(|p| p.state().hidden);
         let locked = pieces.iter().all(|p| p.state().locked);
+        let native = pieces.iter().all(|p| p.kind.native.is_some());
         let mut buttons = vec![
             ("cog", "Settings", Do::Settings),
-            ("copy-plus", "Duplicate", Do::Duplicate),
+            if native {
+                ("refresh", "Back to its place", Do::ResetPlace)
+            } else {
+                ("copy-plus", "Duplicate", Do::Duplicate)
+            },
             if hidden {
                 ("eye-off", "Hidden in game", Do::Hide)
             } else {
@@ -729,7 +703,9 @@ impl Hub {
         } else if pieces.len() > 1 {
             buttons.push(("group", "Group", Do::Group));
         }
-        buttons.push(("trash", "Delete", Do::Delete));
+        if !native {
+            buttons.push(("trash", "Delete", Do::Delete));
+        }
         let [x, y, w, h] = on_board(ui, rect);
         let (bw, bh) = (buttons.len() as f32 * 28.0 + 8.0, 34.0);
         let [sx, sy, sw, sh] = ui.bounds;
@@ -813,7 +789,7 @@ impl Hub {
         );
         // Out of the way of a HUD on its way under it.
         let shown = ui.ease(id("bar shown"), if busy { 0.15 } else { 1.0 }, QUICK);
-        if self.editor.shown.is_empty() && self.editor.library.is_none() {
+        if !self.editor.shown.iter().any(super::own) && self.editor.library.is_none() {
             let mid = (bx + bw / 2.0, by + bh / 2.0);
             let text = "No HUDs yet. Add your first one with the button below.";
             ui.text(
@@ -855,13 +831,7 @@ impl Hub {
                         false,
                     ),
                     ("grid", "Grid", None, true, self.editor.grid),
-                    (
-                        "hud",
-                        "Outlines of the game's HUD",
-                        None,
-                        true,
-                        self.editor.vanilla,
-                    ),
+                    ("hud", "Minecraft's own HUD", None, true, !self.editor.bare),
                     ("undo", "Undo", Some(Do::Undo), undo, false),
                     ("redo", "Redo", Some(Do::Redo), redo, false),
                     (
@@ -882,7 +852,7 @@ impl Hub {
                         match does {
                             Some(does) => what = Some(does),
                             None if icon == "grid" => self.editor.grid = !self.editor.grid,
-                            None => self.editor.vanilla = !self.editor.vanilla,
+                            None => self.editor.bare = !self.editor.bare,
                         }
                     }
                     if icon == "paintbrush" {

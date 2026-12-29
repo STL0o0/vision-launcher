@@ -6,6 +6,7 @@ mod heard;
 mod host;
 mod hud;
 mod menus;
+pub mod parts;
 #[cfg(test)]
 mod tests;
 
@@ -29,7 +30,7 @@ use vision_config::{
 use vision_hub::{
     Bench, Event, Frame, Hub, Menus, Mouse, PREFS, menus::scenes::Scenes, prefs::Font,
 };
-use vision_hud::{Facts, LAYER, look::STYLE};
+use vision_hud::{Facts, LAYER, look::STYLE, vanilla::MINECRAFT};
 use winit::{
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::{ModifiersState, PhysicalKey},
@@ -53,6 +54,7 @@ pub fn song() -> Option<Now> {
 pub fn modules() -> Vec<&'static dyn Module> {
     let mut all = vision_mods::modules();
     all.extend(vision_mods_agpl::modules());
+    all.push(&MINECRAFT);
     all.sort_by_key(|m| m.about().name);
     all
 }
@@ -545,6 +547,13 @@ impl Vision {
         settings |= host.changed;
         settings |= self.same_font(around.settings);
         let mut requests = self.hub.take_requests();
+        for r in &mut requests {
+            if matches!(r, Request::Action { module, key }
+                if *module == vision_hud::vanilla::ID && *key == "edit")
+            {
+                *r = Request::EditHud;
+            }
+        }
         requests.retain(
             |r| !matches!(r, Request::Action { module, key } if vision_mods::press(module, key)),
         );

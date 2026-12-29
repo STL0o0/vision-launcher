@@ -3348,6 +3348,37 @@ impl HudBatch {
             v.pos[1] = cy + (v.pos[1] - cy) * sy;
         }
     }
+    /// Moves the scissors of what was drawn since `start`, as `[x, y, w, h]` in GUI pixels: for
+    /// whoever moved the vertices themselves.
+    pub fn move_clips_since(&mut self, start: usize, to: impl Fn([f32; 4]) -> [f32; 4]) {
+        let gui = self.scale;
+        let depth = |[x, y, w, h]: [u32; 4]| {
+            let [x, y, w, h] = to([x, y, w, h].map(|v| v as f32 / gui));
+            let (left, top) = ((x * gui).max(0.0), (y * gui).max(0.0));
+            let (right, bottom) = (((x + w) * gui).max(left), ((y + h) * gui).max(top));
+            [left, top, right - left, bottom - top].map(|v| v.round() as u32)
+        };
+        let core = |clip: [u32; 4]| {
+            let [x0, y0, x1, y1] = clip.map(f32::from_bits);
+            let [x, y, w, h] = to([x0, y0, x1 - x0, y1 - y0]);
+            [x, y, x + w, y + h].map(f32::to_bits)
+        };
+        for (range, blend) in self.blends.iter_mut().rev() {
+            if (range.end as usize) <= start {
+                break;
+            }
+            match blend {
+                Blend::Depth(clip)
+                | Blend::DepthGlint(clip)
+                | Blend::DepthDynamicTexture(clip, _, _)
+                | Blend::DepthScene { clip, .. } => *clip = depth(*clip),
+                Blend::GuiFill(_, Some(clip)) | Blend::PackBlitClipped(_, clip) => {
+                    *clip = core(*clip);
+                }
+                _ => {}
+            }
+        }
+    }
     pub fn clip_since(&mut self, start: usize, x0: f32, y0: f32, x1: f32, y1: f32) {
         let start_vertex = start as u32;
         let first = self

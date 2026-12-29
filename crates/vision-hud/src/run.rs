@@ -72,11 +72,24 @@ pub struct Stage {
     shown: Vec<Shown>,
     style: Option<(u64, Arc<Style>)>,
     samples: HashMap<&'static str, Box<dyn Widget>>,
+    /// The game's own HUD, which is drawn before all of this.
+    pub parts: crate::vanilla::Parts,
 }
 
 impl Stage {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Where a part of the game's HUD goes ([`crate::vanilla::Parts::fix`]).
+    pub fn fix(
+        &mut self,
+        part: &crate::vanilla::Part,
+        own: Rect,
+        screen: ((f32, f32), f32),
+        how: (f32, bool),
+    ) -> crate::vanilla::Fix {
+        self.parts.fix(part, own, screen, &self.shown, how)
     }
 
     /// What was drawn last, the lowest first.
@@ -154,7 +167,8 @@ impl Stage {
 
     /// A click at `at` (GUI pixels) while a menu is open. Whether a widget took it.
     pub fn press(&mut self, at: (f32, f32)) -> bool {
-        for shown in self.shown.iter().rev().filter(|s| !s.example) {
+        let own = |s: &&Shown| !s.example && s.piece.kind.native.is_none();
+        for shown in self.shown.iter().rev().filter(own) {
             let [x, y, w, h] = shown.rect;
             if !(x..x + w).contains(&at.0) || !(y..y + h).contains(&at.1) {
                 continue;
@@ -189,6 +203,8 @@ impl Stage {
         let player = self.shown.iter().find(|s| s.piece.kind.id == "media");
         let player = player.map(|s| s.rect[2]);
         self.shown.clear();
+        self.shown.extend(self.parts.shown());
+        let natives: HashMap<u32, Rect> = self.shown.iter().map(|s| (s.piece.id, s.rect)).collect();
         let pieces = LAYER.pieces();
         self.live
             .retain(|id, live| pieces.iter().any(|p| p.id == *id && p.kind == live.kind));
@@ -227,7 +243,7 @@ impl Stage {
         let screen = (batch.width, batch.height);
         let rects: HashMap<u32, Rect> = laid
             .iter()
-            .map(|(piece, ..)| (piece.id, whole(piece.id, &laid, screen, 0)))
+            .map(|(piece, ..)| (piece.id, whole(piece.id, &laid, &natives, screen, 0)))
             .collect();
         for (piece, state, one, made_up) in &laid {
             let rect = rects[&piece.id];
@@ -333,15 +349,24 @@ pub fn natural(
 type Set4 = (&'static Piece, Arc<State>, Laid, bool);
 
 /// A widget's box, on the point of the one it is tied to when there is one.
-fn whole(id: u32, laid: &[Set4], screen: (f32, f32), depth: u8) -> Rect {
+fn whole(
+    id: u32,
+    laid: &[Set4],
+    natives: &HashMap<u32, Rect>,
+    screen: (f32, f32),
+    depth: u8,
+) -> Rect {
+    if let Some(rect) = natives.get(&id) {
+        return *rect;
+    }
     let Some((_, state, one, _)) = laid.iter().find(|(p, ..)| p.id == id) else {
         return [0.0; 4];
     };
     let size = (one.size.0 * one.scale, one.size.1 * one.scale);
     let tied = state.place.tie.and_then(|tie| {
         // Two tied to each other would go on for ever.
-        let there = laid.iter().any(|(p, ..)| p.id == tie.to);
-        (there && depth < 16).then(|| whole(tie.to, laid, screen, depth + 1))
+        let there = natives.contains_key(&tie.to) || laid.iter().any(|(p, ..)| p.id == tie.to);
+        (there && depth < 16).then(|| whole(tie.to, laid, natives, screen, depth + 1))
     });
     let (x, y) = state.place.corner(size, screen, tied);
     [x, y, size.0, size.1]

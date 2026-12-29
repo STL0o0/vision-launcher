@@ -7,8 +7,8 @@ use crate::{
 };
 use horizon_protocol::packets::play::{BossAction, BossEvent};
 
-/// `LerpingBossEvent.LERP_MILLISECONDS`.
-const LERP_MS: u128 = 100;
+/// `LerpingBossEvent.LERP_MILLISECONDS`, which Vision's boss bar settings change.
+pub static LERP_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
 
 /// `Util.getMillis`.
 pub fn now_millis() -> u128 {
@@ -38,7 +38,11 @@ struct Event {
 impl Event {
     /// `LerpingBossEvent.getProgress`.
     fn displayed(&self, now: u128) -> f32 {
-        let t = ((now.saturating_sub(self.set_at)) as f32 / LERP_MS as f32).clamp(0.0, 1.0);
+        let over = LERP_MS.load(std::sync::atomic::Ordering::Relaxed);
+        if over == 0 {
+            return self.target;
+        }
+        let t = ((now.saturating_sub(self.set_at)) as f32 / over as f32).clamp(0.0, 1.0);
         self.progress + (self.target - self.progress) * t
     }
     /// `LerpingBossEvent.setProgress`: the bar starts the next lerp from

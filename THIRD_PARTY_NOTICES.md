@@ -94,6 +94,8 @@ its interface.
   Polyfrost Inc. and contributors, AGPL-3.0. Toggle Sprint, in `crates/vision-mods-agpl`.
 - [PolyCrosshair](https://github.com/Polyfrost/PolyCrosshair) (`16d1f49878e22d97ecb3601665558830c1ba2e29`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. The crosshair, its editor and its presets.
+- [VanillaHUD](https://github.com/Polyfrost/VanillaHUD) (`25e53b72bccf614fbe2b7fe5e2709ae1d2868ce3`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Minecraft's own HUD as parts to move and style.
 
 ## Catnip / Ponder
 

@@ -4273,8 +4273,7 @@ impl Game<'_> {
     /// `BossHealthOverlay.extractRenderState`: whatever `publish_boss_bars`
     /// (or a server's packets) put on this client's overlay.
     pub(super) fn draw_boss_bars(&self, batch: &mut HudBatch) {
-        let draws = self.boss_bar_draws(batch.width as i32, batch.height as i32);
-        hud_layout::paint(batch, &self.gui.atlas, &draws);
+        self.draw_boss_part(batch);
     }
     /// The boss bars' draws on a `w` x `h` GUI.
     pub(super) fn boss_bar_draws(&self, w: i32, h: i32) -> Vec<hud_layout::GuiDraw> {

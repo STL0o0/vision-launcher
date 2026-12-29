@@ -1,9 +1,9 @@
 //! A widget the player has put on the screen.
-use crate::{Place, kind::Kind, kind::Values};
+use crate::{Place, kind::Kind, kind::Values, vanilla::Which};
 use serde_json::{Map, Value as Json, json};
 use std::sync::{
     Arc, RwLock,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use vision_config::{
     About, Category, Colour, Document, Keybind, Module, Opt, Value, option::Kind as Shape,
@@ -31,6 +31,8 @@ pub struct Piece {
     pub kind: &'static Kind,
     state: RwLock<Arc<State>>,
     version: AtomicU64,
+    /// A part of the game's HUD the player changed nothing about.
+    plain: AtomicBool,
 }
 
 /// What an entry of a list option looks like.
@@ -56,7 +58,12 @@ impl Piece {
         let mut values = kind.start().clone();
         // The player's own style, but for what is this kind's alone.
         let style = crate::look::STYLE.get();
-        for opt in <crate::look::Style as vision_config::Settings>::options() {
+        let styled = if kind.native.is_some() {
+            &[][..]
+        } else {
+            <crate::look::Style as vision_config::Settings>::options()
+        };
+        for opt in styled {
             use vision_config::Settings;
             let started = crate::look::Style::default().value(opt.key);
             if values.get(opt.key) == started.as_ref()
@@ -71,14 +78,44 @@ impl Piece {
             kind,
             state: RwLock::new(Arc::new(State {
                 values,
-                place: Place::default(),
+                place: if kind.native.is_some() {
+                    Place::HOME
+                } else {
+                    Place::default()
+                },
                 hidden: false,
                 locked: false,
                 order: 0,
                 group: None,
             })),
             version: AtomicU64::new(0),
+            plain: AtomicBool::new(true),
         }))
+    }
+
+    /// Whether it is a part of the game's HUD that is as the game has it.
+    pub fn is_plain(&self) -> bool {
+        self.plain.load(Ordering::Relaxed)
+    }
+
+    /// Which part of the game's HUD it is.
+    pub fn which(&self) -> Option<Which> {
+        self.kind.native.as_ref()?;
+        crate::vanilla::find(self.kind.id)
+    }
+
+    /// Makes a part of the game's HUD what the game has.
+    pub fn go_home(&self) {
+        self.change(|state| {
+            *state = State {
+                values: self.kind.start().clone(),
+                place: Place::HOME,
+                hidden: false,
+                locked: false,
+                order: 0,
+                group: None,
+            };
+        });
     }
 
     pub fn state(&self) -> Arc<State> {
@@ -90,6 +127,8 @@ impl Piece {
         let mut next = State::clone(&slot);
         change(&mut next);
         if next != **slot {
+            let plain = next.place.home && !next.hidden && next.values == *self.kind.start();
+            self.plain.store(plain, Ordering::Relaxed);
             *slot = Arc::new(next);
             drop(slot);
             self.version.fetch_add(1, Ordering::Release);
@@ -234,6 +273,11 @@ impl Document for Piece {
 impl Piece {
     pub fn key(&self) -> Keybind {
         let state = self.state();
-        state.values["key"].as_keys().cloned().unwrap_or_default()
+        state
+            .values
+            .get("key")
+            .and_then(Value::as_keys)
+            .cloned()
+            .unwrap_or_default()
     }
 }

@@ -23,6 +23,7 @@ pub mod run;
 #[cfg(test)]
 mod tests;
 pub mod text;
+pub mod vanilla;
 pub mod widgets;
 
 pub use facts::{Facts, Happened, Stack};

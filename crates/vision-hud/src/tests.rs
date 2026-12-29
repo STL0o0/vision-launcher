@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 use vision_config::{Document, Module, Value};
 
 /// The layer and the style are the game's one and only.
-fn alone() -> MutexGuard<'static, ()> {
+pub(crate) fn alone() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
     ONE.lock().unwrap_or_else(|e| e.into_inner())
 }

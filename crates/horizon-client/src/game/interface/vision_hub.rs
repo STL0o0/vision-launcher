@@ -166,6 +166,12 @@ impl Game<'_> {
         } else if self.screen == Screen::Vision && (!open || self.title.is_some()) {
             self.close_vision();
         }
+        if with(|v| v.is_editing()) {
+            if self.title.is_some() {
+                vision_client::parts::begin_parts();
+            }
+            self.draw_part_examples(batch);
+        }
         let skin = is_open().then(|| self.player_face_skin(self.own_uuid()));
         let (player, version, mouse) = (self.options.player_name(), version(), self.cursor.pixel());
         // The editor shows the game as it is, which holds the settings the menu may change.

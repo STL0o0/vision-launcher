@@ -1,7 +1,7 @@
 //! The HUD pass: `hud_into` over every screen, and `hud_layers_into`, the
 //! world's HUD and the screen over it, laid out into one `HudBatch`.
 use super::subtitles::{Subtitles, in_game_ui, subtitles};
-use super::{Game, GuiMetrics, Screen};
+use super::{Game, GuiMetrics, Screen, vision_parts};
 use horizon_client::{
     hud::{HudAtlas, HudBatch},
     hud_layout, hud_overlays,
@@ -321,6 +321,7 @@ impl Game<'_> {
             && !gui_canceled
             && !self.replay.playing()
             && !self.vision_hides_hud();
+        vision_client::parts::begin_parts();
         // Hud.extractRenderState asks `Screen.isInGameUi` twice: such a screen
         // defers the subtitles over itself, and keeps them while F1 hides the
         // rest of the HUD.
@@ -426,9 +427,16 @@ impl Game<'_> {
                     };
                     draws.clear();
                     hud_layout::hotbar_into(wi, hi, &inputs, &mut draws);
+                    let selected = g.selected as i32;
+                    let Some(mut part) =
+                        vision_parts::Hotbar::open(batch, &g.gui.atlas, &mut draws, selected)
+                    else {
+                        return;
+                    };
                     batch.stock_hotbar_origin =
                         Some(hud_layout::hotbar_origin(wi, hi).map(|v| v as f32));
                     hud_layout::paint_with_scratch(batch, &g.gui.atlas, &draws, &mut glyph_scratch);
+                    part.slots(batch);
                     let mut items = std::mem::take(&mut g.hotbar_items);
                     for d in &draws {
                         if let hud_layout::GuiDraw::Item { slot, x, y, .. } = *d {
@@ -441,10 +449,12 @@ impl Game<'_> {
                                 g.draw_hotbar_item(
                                     &mut items, batch, slot, stack, x as f32, y as f32,
                                 );
+                                part.item(batch, x, y);
                             }
                         }
                     }
                     g.hotbar_items = items;
+                    part.close(batch);
                 }
             });
             batch.stock_hotbar_origin = None;
@@ -505,7 +515,7 @@ impl Game<'_> {
                 // Hud.extractAirBubbles: `isEyeInFluidMatching`, so the eyes are below
                 // the surface, not merely in the water block.
                 let under_water = p.is_eye_in_fluid(horizon_client::motion::WATER);
-                let inputs = hud_layout::HealthInputs {
+                let mut inputs = hud_layout::HealthInputs {
                     tick: visual_ticks as i32,
                     millis: visual_millis,
                     health: p.health.health(),
@@ -532,11 +542,14 @@ impl Game<'_> {
                 // that answers draws every row instead.
                 let mut native_health_hud = None;
                 self.native_health_hud(&inputs, wi, hi, &mut native_health_hud);
+                let mut still = true;
+                vision_parts::status(&mut inputs, &mut still);
                 let health_draws: &[hud_layout::GuiDraw] = match &native_health_hud {
                     Some(native) => native.as_slice(),
                     None => {
                         let mut blink = self.health_hud.heart_blink(inputs.tick);
                         self.native_heart_blink(&mut blink);
+                        blink &= still;
                         draws.clear();
                         self.health_hud.layout_into_with_heart_blink_and_status(
                             &inputs,
@@ -553,11 +566,12 @@ impl Game<'_> {
                 // The rows draw in one pass here, so a mod's `player_health`
                 // layer stands for the armor, food and air rows too.
                 self.gui_layer("minecraft:player_health", batch, |g, batch| {
-                    hud_layout::paint_with_scratch(
+                    vision_parts::rows(
                         batch,
                         &g.gui.atlas,
                         health_draws,
                         &mut glyph_scratch,
+                        false,
                     );
                 });
                 // Hud.playAirBubblePoppedSound: Player.playSound (PLAYERS), heard
@@ -574,7 +588,23 @@ impl Game<'_> {
                 }
             }
             // After the health rows (Hud.extractHotbarAndDecorations): jump, locator or XP bar.
+            // Vision's setting: the locator bar's dots over the bar it takes the place of.
+            let mut locator = status_layout.contextual_bar == hud_layout::ContextualBar::Locator;
+            if (locator || has_waypoints) && vision_parts::locator_on_top() {
+                locator = true;
+                status_layout.contextual_bar = if jumpable_vehicle {
+                    hud_layout::ContextualBar::JumpableVehicle
+                } else if has_experience {
+                    hud_layout::ContextualBar::Experience
+                } else {
+                    status_layout.contextual_bar
+                };
+            }
             self.gui_layer("minecraft:contextual_info_bar", batch, |g, batch| {
+                let start = batch.vertices.len();
+                let bar = (status_layout.contextual_bar != hud_layout::ContextualBar::Empty)
+                    .then(|| vision_parts::Bar::open(batch, &g.gui.atlas, false));
+                let mut number = Vec::new();
                 if status_layout.contextual_bar == hud_layout::ContextualBar::JumpableVehicle {
                     g.draw_jump_bar(batch, wi, hi);
                 }
@@ -606,12 +636,20 @@ impl Game<'_> {
                         &width,
                         &mut draws,
                     );
+                    let texts = draws
+                        .iter()
+                        .position(|d| matches!(d, hud_layout::GuiDraw::Text { .. }));
+                    number = draws.split_off(texts.unwrap_or(draws.len()));
                     hud_layout::paint_with_scratch(batch, atlas, &draws, &mut glyph_scratch);
                 }
-                if status_layout.contextual_bar == hud_layout::ContextualBar::Locator {
+                if locator {
                     let draws = g.locator_bar_draws(wi, hi);
                     hud_layout::paint_with_scratch(batch, &g.gui.atlas, &draws, &mut glyph_scratch);
                 }
+                if let Some(bar) = bar {
+                    bar.close(batch, start);
+                }
+                vision_parts::level(batch, &g.gui.atlas, number, &mut glyph_scratch, false);
             });
             // Hud.extractHotbarAndDecorations, after the contextual bar: the held item's name,
             // or SpectatorGui.extractAction for a spectator (NeoForge's `spectator_tooltip`).
