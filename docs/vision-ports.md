@@ -38,7 +38,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 6 | OneClient: main menu, bundle and mod screen | GPL | main menu, Mods | done |
 | 6b | PolyPlus: the lobby (main menu with the player in a scene), switchable with Vision's own menu | GPL | Main menu style | done |
 | 6c | PolyPlus, OneConfig: first-launch setup and a tour on every menu, replayable | GPL, LGPL+ | Tours | done |
-| 6d | OneClient's other features Vision lacks (survey first) | GPL | | todo |
+| 6d | PolyPlus: chat emoji and their picker, the watermark, the time the game took to load, the window's title, the sensitivity converter | GPL | Chat Emoji, Watermark, Settings | done |
 | 7 | EvergreenHUD: every HUD widget | GPL | HUD elements | done |
 | 7b | EvergreenHUD's media card and lyrics, PolyPlus's pause-screen player | GPL | Now Playing (Spotify and any other player, through the system's media controls) and Lyrics | done |
 | 8 | VanillaHUD | GPL | HUD elements | done |

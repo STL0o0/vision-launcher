@@ -151,6 +151,10 @@ impl Game<'_> {
         if self.mod_browser_press(right) {
             return;
         }
+        if !right && self.vision_watermark_grabs() {
+            self.inv_clicks.skip_release();
+            return;
+        }
         // AbstractRecipeBookScreen lets the book handle its buttons before
         // AbstractContainerScreen starts a drag or chooses an outside slot.
         // Toggling it can move the inventory under the pointer before release.

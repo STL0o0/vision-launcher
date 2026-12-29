@@ -263,6 +263,10 @@ impl Game<'_> {
                     self.close_vision();
                     self.vision_open_editor();
                 }
+                Request::Action {
+                    module: "vision",
+                    key: "convert",
+                } => self.vision_convert_sensitivity(),
                 Request::Action { module, key } => {
                     log::warn!("Vision: nothing answers the button {module}.{key}");
                 }

@@ -1548,6 +1548,7 @@ struct Game<'a> {
     /// The tabs, buttons and search of Vision's Better Chat.
     vision_chat: vision_chat::VisionChat,
     vision_chat_tweaks: vision_chat_tweaks::VisionChatTweaks,
+    vision_extras: vision_extras::VisionExtras,
     hypixel: vision_hypixel::VisionHypixel,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
@@ -11539,7 +11540,10 @@ impl Game<'_> {
                             self.chat_release()
                         }
                         Screen::Creative if pressed => {
-                            self.click_creative(button == MouseButton::Right);
+                            let right = button == MouseButton::Right;
+                            if right || !self.vision_watermark_grabs() {
+                                self.click_creative(right);
+                            }
                         }
                         Screen::Creative => {
                             if button == MouseButton::Left {
@@ -12613,6 +12617,7 @@ impl<'a> Game<'a> {
             vision_names: Default::default(),
             vision_chat: Default::default(),
             vision_chat_tweaks: Default::default(),
+            vision_extras: Default::default(),
             hypixel: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),

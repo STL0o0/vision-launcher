@@ -159,6 +159,9 @@ impl Game<'_> {
         if snow == Some(true) {
             vision_client::mods::snow::draw(batch, &self.gui.atlas);
         }
+        if super::vision_bar::CONTAINERS.contains(&screen) {
+            self.vision_watermark(batch);
+        }
     }
     /// `LevelExtractor` / `LevelRenderer`: the world border wall this frame.
     pub(super) fn border_draw(

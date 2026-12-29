@@ -126,6 +126,13 @@ impl Chat {
         }
     }
 
+    /// Whether emoji are pictures; the lines are laid out again when that changes.
+    pub fn set_emoji(&mut self, atlas: &HudAtlas, on: bool) {
+        if std::mem::replace(&mut self.emoji, on) != on {
+            self.rewrap(&atlas.font);
+        }
+    }
+
     fn tweak(&self) -> Option<&Tweaks> {
         self.tweaks.as_ref().map(|t| &t.set)
     }

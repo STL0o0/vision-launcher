@@ -53,7 +53,7 @@ pub(super) fn window_title() -> String {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
-        .unwrap_or_else(|| "Vision".to_owned())
+        .unwrap_or_else(|| format!("Vision - Minecraft {}", horizon_protocol::GAME_VERSION))
 }
 
 #[cfg(test)]

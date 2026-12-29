@@ -183,3 +183,18 @@ fn a_message_makes_room_for_the_one_in_its_place() {
     assert_eq!(shown(&chat), ["one", "three"]);
     assert_eq!(chat.lines.len(), 2);
 }
+
+#[test]
+fn emoji_become_pictures_and_are_copied_as_their_names() {
+    let atlas = HudAtlas::boot();
+    let mut chat = Chat::default();
+    say(&mut chat, &atlas.font, "oh no :sob:");
+    assert_eq!(shown(&chat), ["oh no :sob:"]);
+    chat.set_emoji(&atlas, true);
+    let sob = crate::vision::emoji::named("sob").unwrap();
+    assert_eq!(shown(&chat), [format!("oh no {sob}")]);
+    assert_eq!(chat.copied(0, true, false).unwrap(), "oh no :sob:");
+    assert_eq!(chat.copied(0, false, false).unwrap(), "oh no :sob:");
+    chat.set_emoji(&atlas, false);
+    assert_eq!(shown(&chat), ["oh no :sob:"]);
+}

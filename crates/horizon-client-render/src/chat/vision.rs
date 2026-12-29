@@ -621,7 +621,7 @@ impl Chat {
         let message = self.messages.iter().find(|m| m.mark.id == of.mark.id);
         let text = match message.filter(|_| !alone) {
             Some(message) => &message.content,
-            None => &of.content,
+            None => &crate::vision::emoji::undress(&of.content),
         };
         Some(if codes {
             coded(text)

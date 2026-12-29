@@ -5,6 +5,7 @@
 use crate::hud::{HudAtlas, HudBatch, rgba};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+pub mod emoji;
 pub mod heads;
 pub mod icons;
 
@@ -854,6 +855,21 @@ pub fn logo_at(
         y + 0.35 * em,
         color,
     )
+}
+
+/// How wide [`logo_at`] is at this `size`, in GUI pixels.
+pub fn logo_width(batch: &HudBatch, atlas: &HudAtlas, size: f32) -> f32 {
+    let scale = batch.scale.max(1.0);
+    let em = (size * scale).round().max(4.0);
+    let font = sized_font(Weight::Logo, em as u32);
+    let text =
+        crate::text::Text::literal(NAME).map_styles(|style| style.font = Some(font.as_str().into()));
+    let letters: f32 = text
+        .chars()
+        .map(|(c, style)| atlas.font.advance(c, style))
+        .sum();
+    let mark = (em * MARK_EM).round() / scale;
+    (1.0 - 2.0 * MARK_EDGE) * mark + MARK_GAP * em / scale + letters
 }
 
 /// Vision's logo with its top left at `x, y`, and the line under it.

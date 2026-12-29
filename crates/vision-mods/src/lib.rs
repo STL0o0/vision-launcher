@@ -12,6 +12,7 @@ pub mod color_saturation;
 pub mod crash;
 pub mod crosshair;
 pub mod damage_tint;
+pub mod emoji;
 pub mod fov;
 pub mod fullbright;
 pub mod glint;
@@ -25,6 +26,7 @@ pub mod nametags;
 pub mod nick_hider;
 pub mod old;
 pub mod particles;
+pub mod sensitivity;
 pub mod skin_layers;
 pub mod slow;
 pub mod smart_search;
@@ -34,6 +36,7 @@ pub mod team_colors;
 pub mod time_changer;
 pub mod tweaks;
 pub mod views;
+pub mod watermark;
 pub mod weather_changer;
 pub mod zoom;
 
@@ -74,6 +77,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &sounds::SOUNDS,
         &chat::BETTER_CHAT,
         &chat_tweaks::CHAT_TWEAKS,
+        &emoji::CHAT_EMOJI,
         &nick_hider::NICK_HIDER,
         &hypixel::HYPIXEL,
         &BETTER_SCREENS,
@@ -83,6 +87,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &DROPPED_ITEMS,
         &MOUNT_OPACITY,
         &OVERLAYS,
+        &watermark::WATERMARK,
         &RENDER_TWEAKS,
         &FPS_LIMITER,
         &tweaks::low_latency::LOW_LATENCY,
@@ -99,6 +104,7 @@ pub fn frame() {
     tweaks::overlays::frame();
     tweaks::entity_limits::frame();
     chat_tweaks::frame();
+    emoji::frame();
     old::frame();
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);

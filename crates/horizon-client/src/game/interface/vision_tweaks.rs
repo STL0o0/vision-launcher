@@ -45,6 +45,7 @@ impl Game<'_> {
         self.settings.menu_scale = if inventory { screens::scale() } else { None };
         horizon_client::vision::panels(screens::opacity());
         self.vision_slow_frame();
+        self.vision_extras_frame();
         let limits = horizon_client::vision::block_entity_limits();
         if std::mem::replace(&mut self.block_limits_seen, limits) != limits {
             self.res.block_entity_render().invalidate_static_geometry();

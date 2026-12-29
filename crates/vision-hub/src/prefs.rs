@@ -133,6 +133,13 @@ settings! {
         again: () = () =>
             Opt::button("Every tour again", "Show again").about("Each menu shows its tour once more.").at("General", "Tours"),
 
+        load_time: bool = false =>
+            Opt::switch("Say how long the game took to load").at("General", "Game"),
+        old_sensitivity: f32 = 100.0 =>
+            Opt::slider("My old sensitivity", 0.0, 200.0).step(1.0).unit("%").about("From a Minecraft with Raw Input off. There the speed of your Windows pointer counted too, here it doesn't.").at("General", "Mouse"),
+        convert: () = () =>
+            Opt::button("Make it feel the same here", "Convert").about("Sets your sensitivity to what turns you as fast as the old one did.").at("General", "Mouse"),
+
         main: Main = Main::Lobby =>
             Opt::radio("Main menu", Main::CHOICES).about("The lobby has you standing in a place from your worlds. Classic is a list of buttons over the panorama.").at("Main menu", "Menu"),
         lobby_music: bool = true =>

@@ -408,6 +408,8 @@ pub struct Chat {
     pub vision: Option<Box<vision::State>>,
     /// Vision's Chat Tweaks, while they are on.
     tweaks: Option<Box<tweaks::State>>,
+    /// Emoji are pictures (`vision::emoji`).
+    emoji: bool,
     /// The tests' clock in place of the local time.
     #[cfg(test)]
     clock: Option<(u8, u8)>,
@@ -831,11 +833,13 @@ impl Chat {
     /// without Chat Colors its `§` codes are stripped (stripColor); with
     /// them the font draws them as formatting.
     fn displayed(&self, content: &Text) -> Text {
-        if self.options.colors {
+        let text = if self.options.colors {
             content.resolve_legacy()
         } else {
             content.strip_legacy()
-        }
+        };
+        let dressed = self.emoji.then(|| crate::vision::emoji::dress(&text));
+        dressed.flatten().unwrap_or(text)
     }
     /// A message's lines before wrapping: [`Chat::displayed`], with PvP & HUD's time before it
     /// and count after it, in grey.
@@ -2119,8 +2123,7 @@ impl ChatScreen {
                     c.dispatcher
                         .client_suggestions_asking(parse, cursor_b, c.registries);
                 if list.is_empty() && !ask {
-                    (range, list) =
-                        near(c, &command[..cursor_b], start).unwrap_or((range, list));
+                    (range, list) = near(c, &command[..cursor_b], start).unwrap_or((range, list));
                 }
                 if ask {
                     // ClientSuggestionProvider.customSuggestion: the
@@ -2223,6 +2226,27 @@ impl ChatScreen {
         list.extend(builder.out);
         let (range, list) = merge_suggestions(partial, list);
         self.pending = Some((range.0, list));
+    }
+    /// Shows the list by itself, as a command's: a word that begins an emoji's name.
+    pub fn show_chat_suggestions(&mut self, m: &Measure) {
+        if self.suggestions.is_none() && self.auto_suggestions {
+            self.show_suggestions(m, false);
+        }
+    }
+    /// Writes `text` for the emoji's name begun before the cursor, or there.
+    pub fn put_emoji(&mut self, m: &Measure, c: &Commands, text: &str) {
+        let begun =
+            crate::vision::emoji::begun(self.word()).map_or(0, |name| name.chars().count() + 1);
+        for _ in 0..begun {
+            self.input
+                .key(m, winit::keyboard::KeyCode::Backspace, false, false);
+        }
+        self.type_text(m, c, text);
+    }
+    /// The word before the cursor.
+    pub fn word(&self) -> &str {
+        let partial = &self.input.value[..byte_at(&self.input.value, self.input.cursor)];
+        &partial[last_word_index(partial)..]
     }
     /// `ClientSuggestionProvider.completeCustomSuggestions`: the server's
     /// completions for request `id`, with `range` in UTF-16 units of the
@@ -2353,7 +2377,8 @@ impl ChatScreen {
         if list.is_empty() {
             return;
         }
-        let width = list.iter().map(|s| m.width_str(&s.text)).max().unwrap_or(0);
+        let wide = |s: &Suggestion| m.width(&crate::vision::emoji::suggestion(&s.text));
+        let width = list.iter().map(wide).max().unwrap_or(0);
         let value = self.input.value.clone();
         let x = clamp(
             self.input.screen_x(m, chars_to(&value, start)),
@@ -2806,7 +2831,7 @@ impl ChatScreen {
             };
             d::text(
                 out,
-                Text::literal(s.text.clone()),
+                crate::vision::emoji::suggestion(&s.text),
                 rx + 1,
                 ry + 2 + 12 * i as i32,
                 color,

@@ -1039,6 +1039,48 @@ fn load_bitmap(
     }
     out
 }
+/// The chat's emoji, at the size of the game's letters: eight pixels over the line and one under.
+fn emoji(metrics_only: bool) -> Provider {
+    use crate::vision::emoji::{COLUMNS, SHEET, all};
+    let os = crate::vision::font_scale();
+    let glyph = Glyph {
+        rect: None,
+        left: 0.0,
+        top: -1.0,
+        right: 9.0,
+        bottom: 8.0,
+        advance: 10.0,
+        offset: 0.5,
+    };
+    let filter = Filter::of(&serde_json::Value::Null);
+    if metrics_only {
+        let same = |c| (c, BitmapGlyph::Atlas(glyph));
+        return Provider::Bitmap(filter, all().map(|(c, _)| same(c)).collect());
+    }
+    let (width, _, sheet) = crate::hud::decode_bytes(SHEET).expect("the sheet is a picture");
+    let (cell, size) = (width / COLUMNS, (9.0 * os) as u32);
+    let info = Arc::new(SheetInfo::new("the emoji"));
+    let cut = |(c, at): (char, u32)| {
+        let (x, y) = (at % COLUMNS * cell, at / COLUMNS * cell);
+        let row = |line| {
+            let from = ((line * width + x) * 4) as usize;
+            &sheet[from..from + cell as usize * 4]
+        };
+        let picture: Vec<u8> = (y..y + cell).flat_map(row).copied().collect();
+        let picture = crate::vision::resized(&(cell, cell, picture), (size, size));
+        let strip = SheetStrip::new(Arc::clone(&info), size, picture.into(), false);
+        let cell = SheetCell {
+            sheet: Arc::new(strip),
+            x: 0,
+            y: 0,
+            w: size,
+            h: size,
+            glyph,
+        };
+        (c, BitmapGlyph::Sheet(cell))
+    };
+    Provider::Bitmap(filter, all().map(cut).collect())
+}
 /// A provider of the game's font drawn at `px` window pixels to the em, for text laid out for
 /// Vision's: its capitals come out as high as Poppins' would.
 fn at_size(provider: Provider, px: f32) -> Provider {
@@ -1707,10 +1749,12 @@ impl Font {
     }
     /// Drops the fonts read at a size in window pixels: they are read again on first use.
     fn forget_sized(&self) {
-        let sized = |id: &str| id.starts_with(crate::vision::SIZED);
-        self.cache.borrow_mut().sets.retain(|(id, _)| !sized(id));
+        self.forget(|id| id.starts_with(crate::vision::SIZED));
+    }
+    fn forget(&self, gone: impl Fn(&str) -> bool) {
+        self.cache.borrow_mut().sets.retain(|(id, _)| !gone(id));
         if let Some(pages) = self.pages.borrow_mut().as_mut() {
-            pages.sets.retain(|id, _| !sized(id));
+            pages.sets.retain(|id, _| !gone(id));
         }
     }
     /// `FontManager`: a font's providers with references expanded.
@@ -1729,6 +1773,9 @@ impl Font {
         sheets: &HashMap<String, Rect>,
         pixels: &[u8],
     ) -> Vec<Provider> {
+        if id == crate::vision::emoji::FONT {
+            return vec![emoji(self.metrics_only)];
+        }
         if let Some(px) = crate::vision::text_size(id, self.minecraft) {
             let game = self.load_providers(DEFAULT, &HashMap::new(), &[]);
             return game.into_iter().map(|p| at_size(p, px)).collect();
@@ -1823,6 +1870,8 @@ impl Font {
             }
             if self.minecraft {
                 self.forget_sized();
+            } else {
+                self.forget(|id| id == crate::vision::emoji::FONT);
             }
             self.reset_cache();
         }

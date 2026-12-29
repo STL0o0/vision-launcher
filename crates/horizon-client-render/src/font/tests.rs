@@ -2370,3 +2370,15 @@ fn letters_poppins_lacks_come_from_the_computers_font() {
         "it reaches the next letter: {joined:?}"
     );
 }
+
+#[test]
+fn emoji_are_as_high_as_the_letters_at_any_gui_scale() {
+    use crate::vision::emoji;
+    let atlas = crate::hud::HudAtlas::boot();
+    let sob = emoji::named("sob").unwrap();
+    let glyph = atlas.font.glyph_in(emoji::FONT, sob);
+    assert!(glyph.rect.is_some(), "{glyph:?}");
+    assert_eq!([glyph.top, glyph.bottom, glyph.advance], [-1.0, 8.0, 10.0]);
+    let written = Text::from_spans(vec![emoji::picture(sob, &Style::default())]);
+    assert_eq!(atlas.font.width_text(&written), 10.0);
+}

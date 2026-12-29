@@ -1633,7 +1633,10 @@ impl Game<'_> {
     /// just worked out its list for (`ChatScreen::take_chat_query`), joined to
     /// that list. With no mod listening nothing is asked or copied.
     fn ask_chat_suggestions(&mut self) {
-        if !mod_api::__private::listened(mod_api::HookId::ChatSuggestions) {
+        let word = self.ui.chat_screen.as_ref().map_or("", ChatScreen::word);
+        let mut suggestions = vision_client::mods::emoji::completions(word);
+        let ours = !suggestions.is_empty();
+        if !ours && !mod_api::__private::listened(mod_api::HookId::ChatSuggestions) {
             return;
         }
         let Some((input, cursor)) = self
@@ -1644,10 +1647,12 @@ impl Game<'_> {
         else {
             return;
         };
-        let mut suggestions = Vec::new();
         self.native_chat_suggestions(&input, cursor, &mut suggestions);
         if let Some(screen) = self.ui.chat_screen.as_mut() {
             screen.add_chat_suggestions(&input, cursor, suggestions);
+            if ours {
+                screen.show_chat_suggestions(&Measure(&self.gui.atlas.font));
+            }
         }
     }
     /// The server's completions for an `ask_server` request
@@ -1730,6 +1735,9 @@ impl Game<'_> {
         }
     }
     pub(super) fn chat_scroll(&mut self, amount: f32) {
+        if self.vision_emoji_scroll(amount) {
+            return;
+        }
         let cursor = self.cursor.input();
         let mouse = (cursor.0.floor() as i32, cursor.1.floor() as i32);
         if let Some(screen) = self.ui.chat_screen.as_mut()
@@ -1783,6 +1791,9 @@ impl Game<'_> {
                 self.wake_up(false, true);
                 return;
             }
+        }
+        if self.vision_emoji_click() {
+            return;
         }
         let on_box = |s: &ChatScreen| s.takes_click(cursor.0 as f64, cursor.1 as f64);
         if self.ui.chat_screen.as_ref().is_some_and(on_box) {
@@ -2222,6 +2233,7 @@ impl Game<'_> {
             self.draw_tooltip_lines(batch, &lines, cursor.0, cursor.1);
         }
         self.vision_chat_over(batch);
+        self.vision_emoji_over(batch);
         self.vision_chat_preview(batch, click.as_ref());
     }
     /// `GuiGraphicsExtractor.componentHoverEffect`: the hover of the text component under the
