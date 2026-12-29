@@ -346,19 +346,39 @@ impl Game<'_> {
                 entries.push((local, own));
             }
         }
+        // Vision's Nick Hider: the default skins or the account's own in place of what the
+        // server says.
+        use vision_client::mods::nick_hider::{Skin, skin as shown_skin};
+        let shown = [shown_skin(false), shown_skin(true)];
+        let account = match &r.own_profile {
+            OwnProfile::Done(Some(own)) if !replay && own.skin.is_some() => Some(own),
+            _ => None,
+        };
+        let nothing = horizon_client::skins::Textures::default();
+        if shown[0] == Skin::Real && account.is_some() {
+            let mut known: std::collections::HashSet<_> = entries.iter().map(|e| e.0).collect();
+            let there = r.level_players.values().chain(&r.listed);
+            let bare = there.filter(|id| **id != local && known.insert(**id));
+            let bare: Vec<_> = bare.map(|id| (*id, &nothing)).collect();
+            entries.extend(bare);
+        }
         let mut resolved: Vec<(u128, String)> = Vec::new();
         // PlayerSkin.model of each resolved skin: the textures' `slim`, plus
         // the local player's launcher offline skin (both kept as `skin_slim`).
         let mut slim = std::collections::HashSet::new();
         // PlayerSkin.cape of each resolved skin.
         let mut capes: HashMap<u128, String> = HashMap::new();
-        for (uuid, textures) in entries {
+        for (uuid, theirs) in entries {
+            let shown = shown[usize::from(uuid == local)];
+            let real = account.filter(|_| shown == Skin::Real);
+            let textures = real.unwrap_or(theirs);
             // PlayerInfo.createSkinLookup: only the local player's own skin
             // may be unsigned (`requireSecure`); the signature state itself
             // was verified against the profile-property keys, not presence.
             let skin = {
                 let mut downloads = self.skin_downloads.borrow_mut();
-                horizon_client::skins::lookup(textures, uuid != local, |kind, url| {
+                let secure = uuid != local && real.is_none();
+                horizon_client::skins::lookup(textures, secure, |kind, url| {
                     downloads.state(kind, url)
                 })
             };
@@ -366,13 +386,17 @@ impl Game<'_> {
             // cape applies, and a set naming no skin leaves the body to the
             // UUID-default skin (`skin_of` below).
             if let Some(skin) = skin {
-                if let Some(skin) = skin {
+                if let Some(skin) = skin
+                    && shown != Skin::Default
+                {
                     if textures.slim {
                         slim.insert(uuid);
                     }
                     resolved.push((uuid, skin));
                 }
-                if let Some(cape) = horizon_client::skins::cape(textures) {
+                // Only the player has the account's cape.
+                let cape = if uuid == local { textures } else { theirs };
+                if let Some(cape) = horizon_client::skins::cape(cape) {
                     capes.insert(uuid, cape);
                 }
             }
@@ -382,6 +406,7 @@ impl Game<'_> {
         // skin override the whole default skin shows instead (see `lookup`).
         if !replay
             && !horizon_client::skins::debug_default_skin_override()
+            && shown[1] != Skin::Default
             && !resolved.iter().any(|(u, _)| *u == local)
             && let Some((rgba, is_slim)) = horizon_client::skins::offline_skin()
         {

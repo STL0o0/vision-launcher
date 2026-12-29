@@ -2123,7 +2123,9 @@ impl Game<'_> {
                 if p.overlay {
                     self.say_system_queued(&narration);
                     self.titles.set_overlay(text, false);
-                } else if self.add_chat_line(text, horizon_client::chat::ChatSource::Server) {
+                } else if !self.vision_holds_chat(&text)
+                    && self.add_chat_line(text, horizon_client::chat::ChatSource::Server)
+                {
                     // handleSystemMessage: said once the chat takes it.
                     self.say_system_chat_queued(&narration);
                 }

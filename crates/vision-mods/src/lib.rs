@@ -15,6 +15,7 @@ pub mod keys;
 mod mix;
 pub mod motion_blur;
 pub mod nametags;
+pub mod nick_hider;
 pub mod particles;
 pub mod sounds;
 pub mod team_colors;
@@ -47,6 +48,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &views::VIEWS,
         &fov::FOV_CHANGER,
         &sounds::SOUNDS,
+        &nick_hider::NICK_HIDER,
     ]
 }
 
@@ -77,6 +79,7 @@ pub fn press(module: &str, key: &str) -> bool {
         ("time_changer", _) => time_changer::press(key),
         ("particles", _) => particles::press(key),
         ("zoom", _) => zoom::press(key),
+        ("nick_hider", _) => nick_hider::press(key),
         ("crosshair", Some(which)) if key.ends_with("_copy") => {
             CROSSHAIR.change(|c| c.copy_normal(which));
             true

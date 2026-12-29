@@ -1543,6 +1543,8 @@ struct Game<'a> {
     previewed: Option<u64>,
     /// The sound Vision's menu plays to hear it.
     sound_preview: Option<horizon_client::sound_engine::InstanceId>,
+    /// The names Vision's Nick Hider looks for.
+    vision_names: remote::VisionNames,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -9322,6 +9324,7 @@ impl Game<'_> {
         self.vision_views_frame();
         self.vision_particles_frame();
         self.vision_sounds_frame();
+        self.vision_names_frame();
         self.vision_zoom_frame(camera_alpha as f32);
         let vanilla = self.camera_view(camera_alpha as f32);
         let mod_camera = !self.shows_panorama();
@@ -9584,17 +9587,17 @@ impl Game<'_> {
         // vanilla checks the HUD and the game mode, not the screen.
         let adventure = self.mode == horizon_client::command::args::GameMode::Adventure;
         let spectator_hit = if self.spectator() { self.pick() } else { None };
-        let can_build = self.may_build()
-            || adventure
-            || spectator_hit.is_some_and(|h| self.block_outline_allowed(&h));
         let mark = vision_client::mods::block_overlay::mark();
         let own_mark = match &mark {
             vision_client::mods::block_overlay::Mark::Own(own) => Some(own),
             _ => None,
         };
+        let can_build = self.may_build()
+            || adventure
+            || own_mark.is_some_and(|own| own.persistent())
+            || spectator_hit.is_some_and(|h| self.block_outline_allowed(&h));
         let entity_targeted = self.entity_targeted();
         let panorama = self.shows_panorama();
-            || own_mark.is_some_and(|own| own.persistent())
         let draw_outline =
             block_outline_drawn(self.ui.hide_gui, entity_targeted, can_build, panorama);
         let block_hit = if draw_outline {
@@ -9677,14 +9680,14 @@ impl Game<'_> {
         } else {
             Vec::new()
         };
-        pr.lap("pr_outline");
-        let title = self.shows_panorama();
-        let (yaw, pitch) = if title && let Some(view) = vision_menus::view() {
         // Vision's own mark goes round what Minecraft's would.
         let marked = match own_mark {
             Some(_) => std::mem::take(&mut outline),
             None => Vec::new(),
         };
+        pr.lap("pr_outline");
+        let title = self.shows_panorama();
+        let (yaw, pitch) = if title && let Some(view) = vision_menus::view() {
             view
         } else if title {
             // PanoramaRenderer: the title cube spins at 0.1 degrees per tick, pitched 10 degrees.
@@ -12554,6 +12557,8 @@ impl<'a> Game<'a> {
             gizmo_scratch: Default::default(),
             vision_shapes: Default::default(),
             previewed: None,
+            sound_preview: None,
+            vision_names: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),
             hud_layers_drawn: Default::default(),
@@ -12573,7 +12578,6 @@ impl<'a> Game<'a> {
             save,
             pending_provenance_saves: Vec::new(),
             level,
-            sound_preview: None,
             player_autosaves: Default::default(),
             pending_autosave_notification: false,
             world_writes: Default::default(),

@@ -470,6 +470,8 @@ impl Game<'_> {
     }
     /// ChatScreen.handleChatInput fires the client event for chat, not commands.
     pub(super) fn send_chat_from_screen_body(&mut self, message: &str) {
+        // The names behind those Vision's Nick Hider shows.
+        let message = &*vision_client::mods::nick_hider::sent(message);
         if message.starts_with('/') || !mod_api::__private::listened(mod_api::HookId::ClientChat) {
             self.send_signed_chat_input(message);
         } else if let Some(uuid) = self.remote.as_ref().map(|r| r.profile) {

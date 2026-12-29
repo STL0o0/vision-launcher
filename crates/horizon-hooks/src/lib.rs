@@ -27,6 +27,7 @@ pub mod input;
 pub mod lang;
 pub mod look;
 pub mod mod_links;
+pub mod names;
 pub mod pack_browser;
 pub mod pages;
 pub mod perf;

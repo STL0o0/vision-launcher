@@ -1530,6 +1530,20 @@ fn next_generation() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
+/// `t` with the names that are shown as others (`horizon_hooks::names`), if there are any.
+pub(crate) fn with_names(t: &Text) -> Option<Text> {
+    use std::borrow::Cow;
+    if !horizon_hooks::names::any() {
+        return None;
+    }
+    let mut named = None;
+    for (i, span) in t.spans.iter().enumerate() {
+        if let Cow::Owned(shown) = horizon_hooks::names::shown(&span.text) {
+            named.get_or_insert_with(|| t.spans.clone())[i].text = shown;
+        }
+    }
+    named.map(Text::from_spans)
+}
 impl Font {
     /// Build from the atlas holding the bitmap font sheets (`sprites`, of
     /// `atlas` size) with `region` the reserved rows.
@@ -2268,6 +2282,7 @@ impl Font {
         if s.contains('§') {
             return self.width_text(&Text::legacy(s));
         }
+        let s = &*horizon_hooks::names::shown(s);
         // `Font.width(String)` uses StringSplitter's logical codepoint order.
         // The native path still measures the shaped glyphs it displays.
         if self.uses_gui_page_metrics() {
@@ -2286,7 +2301,8 @@ impl Font {
     /// Font.width of a component: `§` codes in the spans are formatting,
     /// not glyphs. Right-to-left text is measured as it is drawn, shaped.
     pub fn width_text(&self, t: &Text) -> f32 {
-        let t = t.resolved();
+        let named = with_names(t);
+        let t = named.as_ref().unwrap_or(t).resolved();
         if self.uses_gui_page_metrics() {
             return t
                 .chars()
@@ -2304,7 +2320,8 @@ impl Font {
     /// with `FormattedCharSequence.forward`: every character is a glyph, a
     /// `§` included (`StringDecomposer.iterate`, not `iterateFormatted`).
     pub fn width_drawn(&self, t: &Text) -> f32 {
-        crate::bidi::visual(t)
+        let named = with_names(t);
+        crate::bidi::visual(named.as_ref().unwrap_or(t))
             .chars()
             .map(|(c, s)| self.advance(c, s))
             .sum::<f32>()

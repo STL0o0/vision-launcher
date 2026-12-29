@@ -132,6 +132,8 @@ its interface.
   if you like.
 - [BlockOverlay](https://github.com/Polyfrost/BlockOverlay) (`3a6924edcb8e7639a8a8db960b08209cd2188795`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Marks the block you aim at your own way.
+- [NickHider](https://github.com/Polyfrost/NickHider) (`b36a2166e2ec78d023ff5c08b7761dc125c3cddf`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Shows your real name instead of your nick and hides the names of others.
 
 ## Catnip / Ponder
 

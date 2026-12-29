@@ -3676,6 +3676,7 @@ impl HudBatch {
         scratch: &mut HudGlyphScratch,
     ) -> f32 {
         if !crate::lang::bidirectional() && text.is_ascii() {
+            let text = &*horizon_hooks::names::shown(text);
             scratch.0.clear();
             let cursor = prepare_glyphs_plain_ascii(
                 &atlas.font,
@@ -3883,6 +3884,8 @@ impl HudBatch {
         scratch: &mut HudGlyphScratch,
     ) -> f32 {
         let shadow = shadow && !self.flat_text;
+        let named = crate::font::with_names(text);
+        let text = named.as_ref().unwrap_or(text);
         scratch.0.clear();
         let cursor = if is_plain_ltr_ascii(text) {
             prepare_glyphs_ascii(

@@ -160,6 +160,12 @@ fn with_studio_commands(base: &Dispatcher) -> Dispatcher {
     d
 }
 
+/// A server's completions with the names Vision's Nick Hider shows.
+fn vision_named(list: Vec<(String, Option<String>)>) -> Vec<(String, Option<String>)> {
+    let shown = |text: String| horizon_hooks::names::shown(&text).into_owned();
+    list.into_iter().map(|(text, tip)| (shown(text), tip)).collect()
+}
+
 impl Game<'_> {
     /// Resolve the mod policy once for the local chat, not on receipt, layout or submit.
     pub(super) fn configure_chat_history(&mut self) {
@@ -1085,7 +1091,7 @@ impl Game<'_> {
         self.ui.registries.selected_entities = self.crosshair_entity_uuid().into_iter().collect();
         // ClientPacketListener.getOnlinePlayerNames on a server.
         if let Some(names) = self.remote_online_names() {
-            self.ui.registries.players = names;
+            self.ui.registries.players = vision_client::mods::nick_hider::completed(names, "");
         }
         // ClientPacketListener.levels(): the level keys of the login packet,
         // data-pack and mod dimensions included.
@@ -1637,6 +1643,7 @@ impl Game<'_> {
     ) {
         let m = Measure(&self.gui.atlas.font);
         let c = chat_commands(&self.remote, &self.ui.registries);
+        let list = vision_named(list);
         if let Some(screen) = self.ui.chat_screen.as_mut() {
             screen.server_suggestions(&m, &c, id, range, list);
         }

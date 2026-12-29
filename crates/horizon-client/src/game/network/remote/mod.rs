@@ -96,6 +96,8 @@ mod queued_keys;
 mod remote_attributes;
 mod tab_entries;
 mod tables;
+mod vision_names;
+pub(in crate::game) use vision_names::VisionNames;
 
 pub(super) use super::villager_client::builtin_registries;
 
