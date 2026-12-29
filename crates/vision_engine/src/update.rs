@@ -11,8 +11,9 @@ use crate::horizon::{VISION_BUILD, fetch_archive, find_program, unpack};
 use crate::java_store::write_json;
 use crate::{EngineError, EngineResult};
 
-const RELEASES: &str =
-    "https://api.github.com/repos/saifothelegend/vision-launcher/releases/latest";
+// STL0o0/vision-launcher by its number, which stays when the account or the repository is renamed;
+// an old name can be registered by someone else
+const RELEASES: &str = "https://api.github.com/repositories/1516826832/releases/latest";
 const LAUNCHER: &str = "vision-windows-x64.exe";
 const ENGINE: &str = "vision-engine-windows-x64.zip";
 /// Beside the engine: which release it came from
@@ -107,12 +108,6 @@ fn record(build: &Path) -> Record {
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
-}
-
-/// The installed engine's release, `None` when it came from somewhere else
-pub(crate) fn engine_version(builds: &Path) -> Option<String> {
-    let version = record(&builds.join(VISION_BUILD)).version;
-    number(&version).map(|_| version)
 }
 
 /// Looks at the latest release. `None` when there is nothing newer, or no release at all

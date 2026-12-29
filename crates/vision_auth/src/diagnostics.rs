@@ -125,6 +125,16 @@ fn guidance_for_service_error(
     status: StatusCode,
 ) -> Option<AuthErrorGuidance> {
     if step == MinecraftAuthStep::MinecraftToken {
+        // "Invalid app registration": the account is fine, the launcher isn't on Mojang's list
+        if status == StatusCode::FORBIDDEN {
+            return Some(AuthErrorGuidance::new(
+                "Mojang has not approved Vision's sign-in yet, so Minecraft refused it. Nothing is wrong with your account.",
+                &[
+                    "Whoever runs Vision has to ask Mojang to approve its app ID (https://aka.ms/mce-reviewappid)",
+                    "After the approval it can take a day until signing in works",
+                ],
+            ));
+        }
         if status == StatusCode::TOO_MANY_REQUESTS {
             return Some(AuthErrorGuidance::new(
                 "Microsoft or Minecraft temporarily blocked the sign-in because there were too many recent attempts.",
@@ -230,6 +240,13 @@ pub fn preview_samples() -> Vec<AuthErrorSample> {
             MinecraftAuthError::ServiceError {
                 step: MinecraftToken,
                 status_code: StatusCode::TOO_MANY_REQUESTS,
+            },
+        ),
+        (
+            "App not approved (403)",
+            MinecraftAuthError::ServiceError {
+                step: MinecraftToken,
+                status_code: StatusCode::FORBIDDEN,
             },
         ),
         (

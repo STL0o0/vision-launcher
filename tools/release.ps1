@@ -1,12 +1,13 @@
-# Packs a release: the launcher and the engine with everything it needs, as two files, and with
-# -Publish puts them on GitHub, where every Vision looks for updates.
+# Packs a release: Vision-Setup.exe, which is what people download, and the launcher and the engine
+# as two files, which installed Visions update from. -Publish puts them on GitHub.
+# Needs Inno Setup for the installer.
 # The version is the one in Cargo.toml: raise it first.
 param(
     [string]$Source = (Join-Path $PSScriptRoot '..\..\vision-horizon'),
     # The installed engine: what a build needs besides the client comes from it
     [string]$Engine = (Join-Path $env:APPDATA 'Vision\Launcher-dev\metadata\horizon\builds\vision'),
     [string]$Out = (Join-Path $PSScriptRoot '..\target\release-files'),
-    [string]$Repo = 'saifothelegend/vision-launcher',
+    [string]$Repo = 'STL0o0/vision-launcher',
     [string]$Notes = '',
     [switch]$SkipBuild,
     [switch]$Publish
@@ -15,24 +16,32 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
 
+# Builds one program for others: nothing in it says whose computer it was made on
+function Build([string]$Folder, [string]$Package, [string[]]$Flags) {
+    $Flags += "--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$(Resolve-Path $Folder)=vision"
+    $before = $env:CARGO_ENCODED_RUSTFLAGS
+    $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [char]0x1F
+    Push-Location $Folder
+    try { cargo build --locked --release -p $Package } finally { Pop-Location; $env:CARGO_ENCODED_RUSTFLAGS = $before }
+    if ($LASTEXITCODE -ne 0) { throw "$Package did not build." }
+}
 if (-not $SkipBuild) {
+    # The launcher's stack, as .cargo\config.toml has it
+    Build $root 'vision_app' '-C', 'link-arg=/STACK:8388608'
     # Runs on processors from about 2013 on, tuned for newer ones
-    $flags = $env:RUSTFLAGS
-    try {
-        $env:RUSTFLAGS = '-C target-cpu=x86-64-v3 -Z tune-cpu=skylake'
-        Push-Location $Source
-        try { cargo build --locked --release -p horizon-game } finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) { throw 'The engine did not build.' }
-        $env:RUSTFLAGS = $flags
-        Push-Location $root
-        try { cargo build --locked --release -p vision_app } finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) { throw 'The launcher did not build.' }
-    } finally { $env:RUSTFLAGS = $flags }
+    Build $Source 'horizon-game' '-C', 'target-cpu=x86-64-v3', '-Z', 'tune-cpu=skylake'
 }
 $client = Join-Path $Source 'target\release\horizon-client.exe'
 $launcher = Join-Path $root 'target\release\vision.exe'
 foreach ($file in $client, $launcher, $Engine) { if (-not (Test-Path $file)) { throw "No $file" } }
+foreach ($file in $client, $launcher) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($file))
+    if ($text.Contains($env:USERPROFILE) -or $text.Contains($env:USERPROFILE.Replace('\', '/'))) {
+        throw "$file has this computer's user name in it: build it with this script."
+    }
+}
 
+$Out = (New-Item $Out -ItemType Directory -Force).FullName
 $pack = Join-Path $Out 'pack'
 if (Test-Path $pack) { Remove-Item $pack -Recurse -Force }
 $inside = (Get-ChildItem $Engine -Recurse -Filter 'horizon-client.exe' | Select-Object -First 1).Directory
@@ -53,11 +62,24 @@ if (Test-Path $zip) { Remove-Item $zip }
 & "$env:SystemRoot\System32\tar.exe" -a -cf $zip -C $pack $inside.Name
 if ($LASTEXITCODE -ne 0) { throw 'The engine could not be packed.' }
 Copy-Item $launcher $exe -Force
+
+$record = Join-Path $Out 'vision-release.json'
+$sha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+[IO.File]::WriteAllText($record, "{`"version`":`"$version`",`"sha256`":`"$sha256`"}")
+$inno = Get-ChildItem "$env:ProgramFiles\Inno Setup *\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue |
+    Select-Object -Last 1
+if (-not $inno) { throw 'Inno Setup is missing: https://jrsoftware.org/isdl.php' }
+$art = Join-Path $PSScriptRoot 'installer-art'
+& $inno.FullName /Qp "/DVersion=$version" "/DLauncher=$exe" "/DPack=$pack" "/DRecord=$record" "/DArt=$art" "/DOut=$Out" (Join-Path $PSScriptRoot 'installer.iss')
+if ($LASTEXITCODE -ne 0) { throw 'The installer could not be made.' }
+$setup = Join-Path $Out 'Vision-Setup.exe'
 Remove-Item $pack -Recurse -Force
-Get-Item $zip, $exe | Select-Object Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }
+Remove-Item $record
+Get-FileHash $setup -Algorithm SHA256 | Select-Object Hash
+Get-Item $setup, $zip, $exe | Select-Object Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }
 
 if ($Publish) {
     if (-not $Notes) { $Notes = "Vision $version. The engine's source is the ``engine`` branch." }
-    gh release create "v$version" $exe $zip --repo $Repo --title "Vision $version" --notes $Notes
+    gh release create "v$version" $setup $exe $zip --repo $Repo --title "Vision $version" --notes $Notes
     if ($LASTEXITCODE -ne 0) { throw 'GitHub did not take the release.' }
 }

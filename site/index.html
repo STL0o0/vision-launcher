@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision, a Minecraft launcher in Rust</title>
+<meta name="description" content="Vision is a free Minecraft launcher and client written in Rust, with 48 mods built in. For Windows 10 and 11.">
+<meta name="theme-color" content="#11171c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="Poppins-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face{font-family:Poppins;src:url(Poppins-Regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url(Poppins-Medium.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:Poppins;src:url(Poppins-SemiBold.ttf);font-weight:600;font-display:swap}
+:root{--page:#11171c;--raised:#171f26;--part:#202a33;--line:#2b3742;--text:#e3e7ff;--quiet:#a3a9ba;--accent:#2b4bff;--accent-up:#4460ff}
+*{box-sizing:border-box}
+html{color-scheme:dark;scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--text);font:400 1rem/1.6 Poppins,system-ui,sans-serif}
+h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}
+h1,h2,h3{font-weight:600;line-height:1.15;text-wrap:balance}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:8px}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+
+.hero{position:relative;height:100svh;min-height:600px;overflow:hidden;background:#0c1220;isolation:isolate}
+#world{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto;z-index:-2}
+.hero.flat{background:url(img/night.jpg) center/cover}.hero.flat #world,.flat #hint{display:none}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(to top,var(--page) 0,rgb(17 23 28/.72) 16%,rgb(17 23 28/0) 52%),linear-gradient(to right,rgb(9 13 20/.55),rgb(9 13 20/0) 60%)}
+.top{display:flex;align-items:center;justify-content:space-between;padding-block:20px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:1.25rem;letter-spacing:.02em}
+.brand svg{width:38px;height:38px}
+.top a{display:inline-flex;align-items:center;min-height:44px;padding-inline:14px;text-decoration:none;border-radius:8px;font-weight:500}
+.top a:hover{background:rgb(255 255 255/.12)}
+.say{position:absolute;bottom:clamp(36px,7vh,84px);left:0;right:0}
+h1{font-size:clamp(2.5rem,7vw,5rem);letter-spacing:-.025em;max-width:13ch;text-shadow:0 2px 28px rgb(6 10 18/.45)}
+.say p{max-width:46ch;margin-top:16px;font-size:clamp(1rem,1.6vw,1.15rem);text-shadow:0 1px 12px rgb(6 10 18/.6)}
+.get{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;margin-top:28px}
+.button{display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 28px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;font-size:1.05rem;text-decoration:none;transition:background .15s}
+.button:hover{background:var(--accent-up)}.button:active{background:#1f3be0}
+.button svg{width:20px;height:20px}
+.button.soon,.button.soon:hover{background:var(--part);color:#d5daee;cursor:default}
+[hidden]{display:none!important}
+.about{font-size:.92rem;color:#d5daee}
+#hint{position:absolute;right:20px;top:84px;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;background:rgb(12 17 25/.6);font-size:.88rem;font-weight:500;transition:opacity .8s}
+#hint.done{opacity:0}
+#hint i{width:12px;height:12px;background:#ffe9b0;box-shadow:0 0 12px #ffbf66}
+#lids{position:fixed;inset:0;width:100%;height:100%;z-index:9;pointer-events:none}
+
+section{padding-block:clamp(64px,10vw,120px)}
+h2{font-size:clamp(1.75rem,3.6vw,2.6rem);letter-spacing:-.015em}
+.lead{color:var(--quiet);max-width:60ch;margin-top:14px}
+.shots{display:grid;gap:clamp(48px,8vw,88px);margin-top:48px}
+figure img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+figcaption{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px 32px;margin-top:20px}
+figcaption h3{font-size:1.25rem}
+figcaption p{color:var(--quiet)}
+.mods{background:var(--raised)}
+.mods ul{list-style:none;columns:4 200px;column-gap:28px;margin-top:36px}
+.mods li{padding:7px 0;border-bottom:1px solid var(--line);break-inside:avoid;font-size:.95rem}
+.know{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px;margin-top:40px}
+.know h3{font-size:1.1rem}.know p{color:var(--quiet);margin-top:8px}
+.know a:hover,.foot a:hover{color:#fff}
+code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;color:var(--text)}
+.last{margin-top:56px}
+.foot{border-top:1px solid var(--line);padding-block:32px 48px;color:var(--quiet);font-size:.9rem}
+.foot p+p{margin-top:8px}
+@media(max-width:700px){figcaption,.know{grid-template-columns:minmax(0,1fr)}.button{width:100%;justify-content:center}#hint{top:78px}.mods ul{columns:2;column-gap:20px}.mods li{font-size:.88rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#lids{display:none}}
+</style>
+</head>
+<body>
+<svg id="lids" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path fill="#0b1015" fill-rule="evenodd" d=""/></svg>
+<header class="hero">
+  <canvas id="world" role="img" aria-label="A blocky landscape by the water. The sun follows your pointer and turns day into night."></canvas>
+  <div class="wrap top">
+    <div class="brand">
+      <svg viewBox="0 0 80 80" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M4 40Q40 4 76 40Q40 76 4 40ZM13 40Q40 15.5 67 40Q40 64.5 13 40Z"/><path fill="currentColor" d="M26.57 38.6A13.5 13.5 0 1 1 53.43 38.6Z"/><path fill="currentColor" fill-opacity=".55" d="M26.72 42.4L53.28 42.4A13.5 13.5 0 0 1 26.72 42.4Z"/></svg>
+      Vision
+    </div>
+    <a href="https://github.com/STL0o0/vision-launcher">Source code</a>
+  </div>
+  <div id="hint"><i></i>Move the sun</div>
+  <div class="say"><div class="wrap">
+    <h1>See Minecraft in a new light</h1>
+    <p>Vision is a launcher and a game client in one, written in Rust. It comes with 48 mods, and you turn on only the ones you want.</p>
+    <div class="get">
+      <a class="button" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M10 3v9M6 9l4 4 4-4M3 17h14"/></svg>
+        Download for Windows</a>
+      <span class="about" data-release>Free. Windows 10 or 11, 64-bit.</span>
+    </div>
+  </div></div>
+</header>
+
+<main>
+<section><div class="wrap">
+  <h2>What it looks like</h2>
+  <p class="lead">These pictures were taken in Vision itself.</p>
+  <div class="shots">
+    <figure><img src="img/mods.jpg" width="1600" height="900" alt="Vision's mods menu open over a world, with mods as tiles" loading="lazy">
+      <figcaption><h3>Mods without the setup</h3><p>Every mod is part of the game, so there is nothing to install or match to a version. Nearly all of them start switched off. Press Right Shift in a world to open the menu.</p></figcaption></figure>
+    <figure><img src="img/hud.jpg" width="1600" height="900" alt="A cherry grove by a lake, with coordinates, a compass, armour and keystrokes on screen" loading="lazy">
+      <figcaption><h3>Your own HUD</h3><p>Drag widgets where you want them. There are 44, from coordinates, keystrokes and armour to what is playing on Spotify.</p></figcaption></figure>
+    <figure><img src="img/skin.jpg" width="1600" height="900" alt="The skin editor with a skin being painted" loading="lazy">
+      <figcaption><h3>Change your skin mid-game</h3><p>Paint a skin or find one, and put it on without leaving your world. Capes can be animated GIFs. Capes show only on your screen; other players see your new skin after you rejoin.</p></figcaption></figure>
+  </div>
+</div></section>
+
+<section class="mods"><div class="wrap">
+  <h2>The mods</h2>
+  <ul><li>3D Skins</li><li>Auto Text</li><li>Better Chat</li><li>Better Screens</li><li>Black Bar</li><li>Block Overlay</li><li>Camera Views</li><li>Chat Emoji</li><li>Chat Tweaks</li><li>Color Saturation</li><li>Crash Screen</li><li>Crosshair</li><li>Damage Tint</li><li>Dropped Items</li><li>Enchantment Glint</li><li>Entity Limits</li><li>FOV Changer</li><li>FPS Limiter</li><li>Full Bright</li><li>HUD Style</li><li>Hand View</li><li>Hitboxes</li><li>Hotbar Scrolling</li><li>Hypixel</li><li>Inventory Snow</li><li>Low Latency</li><li>Minecraft's HUD</li><li>Motion Blur</li><li>Mount Opacity</li><li>Name Tags</li><li>Nick Hider</li><li>Numerical Enchantments</li><li>Old Animations</li><li>Overlays</li><li>Render Tweaks</li><li>Replay</li><li>Slow Mod Finder</li><li>Smart Search</li><li>Sound Volumes</li><li>Steady View</li><li>Team Colors</li><li>Time Changer</li><li>Toggle Sprint</li><li>Wardrobe</li><li>Watermark</li><li>Wavy Capes</li><li>Weather Changer</li><li>Zoom</li></ul>
+</div></section>
+
+<section id="know"><div class="wrap">
+  <h2>Before you install</h2>
+  <div class="know">
+    <div><h3>What you need</h3><p>Windows 10 or 11 (64-bit), a processor from about 2013 or newer, and a Microsoft account that owns Minecraft: Java Edition.</p></div>
+    <div><h3>Windows may warn you</h3><p>The installer isn't signed yet, because a certificate costs money every year. Windows then shows "Windows protected your PC". If you got the file from here, choose More info, then Run anyway.</p></div>
+    <div><h3>Check the file yourself</h3><p data-check>Every release on <a href="https://github.com/STL0o0/vision-launcher/releases">GitHub</a> lists the checksum of its files.</p></div>
+    <div><h3>What it runs on</h3><p>The game part is built on the open-source Horizon engine and runs Minecraft 26.4.1. Many mods are ports of Polyfrost's. Vision is free software under the GPL-3.0.</p></div>
+  </div>
+  <a class="button last" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">Download for Windows</a>
+</div></section>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+  <p>Not made or endorsed by Polyfrost or the Horizon Team. <a href="https://github.com/STL0o0/vision-launcher/blob/main/ATTRIBUTION.md">Credits and licences</a></p>
+</div></footer>
+
+<script src="world.js"></script>
+<script>
+// The page opens like the game does: an eye that opens
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const lids = document.querySelector('#lids path'), start = performance.now();
+  const step = now => {
+    const t = Math.min((now - start) / 1500, 1), e = t < .5 ? 8 * t ** 4 : 1 - (2 - 2 * t) ** 4 / 2, h = e * 210, w = 34 + e * 150;
+    lids.setAttribute('d', `M0 0H100V100H0ZM${50 - w} 50Q50 ${50 - h} ${50 + w} 50Q50 ${50 + h} ${50 - w} 50Z`);
+    if (t < 1) requestAnimationFrame(step); else lids.closest('svg').remove();
+  };
+  step(start); requestAnimationFrame(step);
+} else document.getElementById('lids').remove();
+
+// Version, size and checksum of the newest release, straight from GitHub
+fetch('https://api.github.com/repositories/1516826832/releases/latest').then(r => r.status === 404 ? {} : r.ok ? r.json() : null).then(release => {
+  if (!release) return;
+  const file = (release.assets || []).find(a => a.name === 'Vision-Setup.exe');
+  if (!file) {
+    // Nothing public to download yet
+    for (const button of document.querySelectorAll('.button')) { button.removeAttribute('href'); button.classList.add('soon'); button.textContent = 'Download coming soon'; }
+    for (const link of document.querySelectorAll('a[href*="github.com/STL0o0"]')) link.removeAttribute('href');
+    document.querySelector('.top a').hidden = true;
+    return;
+  }
+  document.querySelector('[data-release]').textContent = `Free. Version ${release.tag_name.replace(/^v/, '')}, ${Math.round(file.size / 1e6)} MB. Windows 10 or 11, 64-bit.`;
+  const sum = (file.digest || '').match(/^sha256:([0-9a-f]{64})$/);
+  if (!sum) return;
+  const link = document.createElement('a'), code = document.createElement('code');
+  link.href = `https://www.virustotal.com/gui/file/${sum[1]}`; link.textContent = 'See its VirusTotal scan'; code.textContent = sum[1];
+  document.querySelector('[data-check]').replaceChildren(link, ', or compare the SHA-256 checksum of Vision-Setup.exe:', document.createElement('br'), code);
+}).catch(() => {});
+</script>
+</body>
+</html>

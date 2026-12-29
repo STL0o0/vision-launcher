@@ -110,7 +110,8 @@ pub async fn begin_browser_login(
         .local_addr()
         .map_err(|err| MinecraftAuthError::LoopbackBind(err.to_string()))?
         .port();
-    let redirect_uri = format!("http://127.0.0.1:{port}");
+    // As it is registered in Azure, where any port of `localhost` counts
+    let redirect_uri = format!("http://localhost:{port}");
 
     let pkce_verifier = random_token();
     let code_challenge = pkce_challenge(&pkce_verifier);

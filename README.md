@@ -41,13 +41,20 @@ launcher and engine from it, checked against the checksums GitHub lists. To make
 tools\release.ps1 -Publish
 ```
 
-It leaves out everything that was made from your own copy of Minecraft. The engine's source is this repository's `engine`
+It makes `Vision-Setup.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php), which is what people download, and the two
+files that installed launchers update from. It leaves out everything that was made from your own copy of Minecraft. The engine's source is this repository's `engine`
 branch: Horizon with Vision's changes on top. It needs a 64-bit Windows and a processor from about 2013 or newer (AVX2).
+
+## Website
+
+`site` is <https://stl0o0.github.io/vision/>. `tools\publish-site.ps1` puts changes online. The landscape on it is
+`world.js`, plain WebGL without a library; its block textures are painted in code and are not Minecraft's files.
 
 ## Before sharing a build
 
-Set `VISION_MICROSOFT_CLIENT_ID` to your own Azure app, approved by Mojang for the Minecraft API. Local builds fall back
-to OneClient's.
+Vision signs in with its own Azure app, which Mojang has to approve for the Minecraft API
+(<https://aka.ms/mce-reviewappid>). A fork sets its own with `VISION_MICROSOFT_CLIENT_ID`; the app needs the redirect
+address `http://localhost` under "Mobile and desktop applications".
 
 ## License
 

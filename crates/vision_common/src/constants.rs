@@ -8,12 +8,12 @@ const fn build_env(value: Option<&'static str>, fallback: &'static str) -> &'sta
     }
 }
 
-// Falls back to OneClient's so a local build can sign in. A build that is shared with anyone
-// must set its own: VISION_MICROSOFT_CLIENT_ID (your Azure app, approved for the Minecraft
-// API). The two after it are only needed by features Vision doesn't have yet.
+// Vision's own Azure app. Not a secret: every sign-in shows it. A fork sets its own with
+// VISION_MICROSOFT_CLIENT_ID; Mojang has to approve it for the Minecraft API.
+// The two after it are only needed by features Vision doesn't have yet.
 pub const MICROSOFT_CLIENT_ID: &str = build_env(
     option_env!("VISION_MICROSOFT_CLIENT_ID"),
-    "9419b7ee-1448-4d1b-b52a-550d8f36ab56",
+    "0bdde062-5b1e-445f-bc41-e27968c5a563",
 );
 pub const MINECRAFT_SCOPES: &str = "XboxLive.SignIn XboxLive.offline_access";
 pub const CURSEFORGE_API_KEY: &str = build_env(
