@@ -12,7 +12,7 @@ use horizon_client::{
 use horizon_client::{
     entities::nameplate::NameplateDistances,
     hud::HudBatch,
-    mobs::{Anim, Brain, Mob, MobType, VisualShape},
+    mobs::{Anim, Brain, Mob, MobType, Polygon, VisualShape},
     mouse::Rotation,
     pose::Pose,
 };
@@ -32,6 +32,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
+use vision_client::mods::capes;
 
 pub(super) fn outline_offset(
     tables: &horizon_client::mesher::MeshTables,
@@ -1753,10 +1754,12 @@ impl Game<'_> {
         if layers.is_some_and(|k| k.contains_key("humanoid")) {
             base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.053125, 0.06875));
         }
+        let waves = capes::active().then_some(|swing| self.waved_cape(m, partial, swing));
         horizon_client::mobs::render::cape(
             m,
             partial,
             base,
+            waves.as_ref().map(|w| w as &dyn Fn([f32; 3]) -> Vec<Polygon>),
             rect,
             light,
             self.res.mob_data(),

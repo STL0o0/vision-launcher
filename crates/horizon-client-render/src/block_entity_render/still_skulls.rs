@@ -127,6 +127,11 @@ pub(super) struct StillSkulls {
 }
 
 impl StillSkulls {
+    /// Has every head made anew.
+    pub(super) fn forget(&mut self) {
+        self.built_for = None;
+    }
+
     fn drop_meshes(&mut self) {
         self.meshes.clear();
         self.corners = Arc::default();

@@ -50,6 +50,244 @@ pub fn extrude(model: &Part, skin: &[u8], size: usize, depth: f32) -> Option<Par
     changed.then_some(out)
 }
 
+/// How far a layer stands off what is under it: how much bigger than that it is along x, y and z.
+/// `None` along an axis leaves it as long as it is.
+pub type Stand = [Option<f32>; 3];
+
+/// `model` with the outer-layer parts `stand` has a size for made of voxels, one for each painted
+/// texel: each is a texel of the body's part, scaled about its middle. Voxels that touch have no
+/// faces between them, at a corner too. `skin` is an image of [`SIZE`]. `None` when nothing changed.
+pub fn stand_out(model: &Part, skin: &[u8], stand: &dyn Fn(&str) -> Option<Stand>) -> Option<Part> {
+    fn walk(
+        part: &mut Part,
+        skin: &[u8],
+        stand: &dyn Fn(&str) -> Option<Stand>,
+        head: f32,
+        changed: &mut bool,
+    ) {
+        let name = part.name.as_str();
+        // The parts of a layer that is split to bend are named after its limb.
+        let layer = super::LIMBS
+            .iter()
+            .find(|l| l.half_overlay == name || l.filler_overlay == name)
+            .map_or(name, |l| l.overlay);
+        if OUTER_PARTS.contains(&layer)
+            && let Some(size) = stand(layer)
+        {
+            let inflated = if layer == "hat" { head } else { 0.25 };
+            part.polygons = voxels(&part.polygons, skin, size, inflated);
+            *changed = true;
+        }
+        for child in &mut part.children {
+            walk(child, skin, stand, head, changed);
+        }
+    }
+    if skin.len() < SIZE * SIZE * 4 {
+        return None;
+    }
+    let (mut out, mut changed) = (model.clone(), false);
+    walk(&mut out, skin, stand, 0.5, &mut changed);
+    changed.then_some(out)
+}
+
+/// The hat of a player head by itself (`stand_out` for it): its faces as x, y, z, u and v, which
+/// lie 0.25 texels off the head.
+pub fn stand_out_head(faces: &[[[f32; 5]; 4]], skin: &[u8], size: f32) -> Vec<[[f32; 5]; 4]> {
+    let mid = middle(faces.iter().flatten());
+    let polygons: Vec<_> = faces
+        .iter()
+        .map(|&vertices| {
+            let [a, b, c, _] = vertices.map(|v| glam::Vec3::new(v[0], v[1], v[2]));
+            let normal = (b - a).cross(c - b).normalize_or_zero();
+            let normal = normal * (a - mid).dot(normal).signum();
+            Polygon {
+                normal: normal.round().to_array(),
+                vertices,
+                cull_back: false,
+            }
+        })
+        .collect();
+    voxels(&polygons, skin, [Some(size); 3], 0.25)
+        .into_iter()
+        .map(|p| p.vertices)
+        .collect()
+}
+
+fn bounds<'a>(vertices: impl Iterator<Item = &'a [f32; 5]>) -> [glam::Vec3; 2] {
+    let none = [glam::Vec3::INFINITY, glam::Vec3::NEG_INFINITY];
+    vertices.fold(none, |[lo, hi], v| {
+        let v = glam::Vec3::new(v[0], v[1], v[2]);
+        [lo.min(v), hi.max(v)]
+    })
+}
+
+fn middle<'a>(vertices: impl Iterator<Item = &'a [f32; 5]>) -> glam::Vec3 {
+    let [lo, hi] = bounds(vertices);
+    (lo + hi) * 0.5
+}
+
+/// A face of a box as a grid of texels.
+struct Face<'a> {
+    of: &'a Polygon,
+    /// Where the texels begin in the skin, and how many there are.
+    from: [i32; 2],
+    count: [i32; 2],
+    /// The axis each of the two run along and the one the face looks along, with the direction.
+    axes: [(usize, f32); 3],
+    corner: glam::Vec3,
+    steps: [glam::Vec3; 2],
+}
+
+impl<'a> Face<'a> {
+    fn new(of: &'a Polygon) -> Option<Self> {
+        let size = SIZE as f32;
+        let uv = |k: usize| of.vertices.iter().map(move |v| v[k]);
+        let [u0, v0] = [3, 4].map(|k| uv(k).fold(f32::MAX, f32::min));
+        let [u1, v1] = [3, 4].map(|k| uv(k).fold(f32::MIN, f32::max));
+        let count = [(u1 - u0), (v1 - v0)].map(|d| (d * size).round() as i32);
+        if count.iter().any(|n| !(1..=32).contains(n)) {
+            return None;
+        }
+        let corner_at = corner(of, u0, v0)?;
+        let (du, dv) = (
+            corner(of, u1, v0)? - corner_at,
+            corner(of, u0, v1)? - corner_at,
+        );
+        let normal = glam::Vec3::from_array(of.normal);
+        let axes = [du, dv, normal].map(|d| {
+            let k = d.abs().max_position();
+            (k, d[k].signum())
+        });
+        Some(Self {
+            of,
+            from: [u0, v0].map(|v| (v * size).round() as i32),
+            count,
+            axes,
+            corner: corner_at,
+            steps: [du / count[0] as f32, dv / count[1] as f32],
+        })
+    }
+
+    /// The texel's place in a skin's bytes.
+    fn alpha(&self, i: i32, j: i32, skin: &[u8]) -> u8 {
+        let (x, y) = (self.from[0] + i, self.from[1] + j);
+        let inside = |v: i32| (0..SIZE as i32).contains(&v);
+        if inside(x) && inside(y) {
+            skin[(y as usize * SIZE + x as usize) * 4 + 3]
+        } else {
+            0
+        }
+    }
+
+    /// The voxel under a texel, in a box of so many along each axis.
+    fn voxel(&self, i: i32, j: i32, counts: [i32; 3]) -> [i32; 3] {
+        let mut out = [0; 3];
+        for ((axis, way), at) in self.axes.into_iter().zip([i, j, i32::MAX]) {
+            let last = counts[axis] - 1;
+            out[axis] = if way > 0.0 {
+                at.min(last)
+            } else {
+                (last - at).max(0)
+            };
+        }
+        out
+    }
+}
+
+fn voxels(polygons: &[Polygon], skin: &[u8], size: Stand, inflated: f32) -> Vec<Polygon> {
+    use std::collections::HashMap;
+    let faces: Vec<_> = polygons.iter().filter_map(Face::new).collect();
+    let [lo, hi] = bounds(polygons.iter().flat_map(|p| &p.vertices));
+    let (mid, half) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+    let scale = glam::Vec3::from_array(std::array::from_fn(|k| match size[k] {
+        Some(size) if half[k] > inflated => (half[k] - inflated) * size / half[k],
+        _ => 1.0,
+    }));
+    let thick = size.map(|size| size.unwrap_or(1.0));
+    let mut counts = [1; 3];
+    for face in &faces {
+        for k in 0..2 {
+            counts[face.axes[k].0] = face.count[k];
+        }
+    }
+    let way = |(axis, way): (usize, f32)| (axis, way > 0.0);
+    // Which voxels are painted, whether they can be seen through, and the sides they are painted on.
+    let mut filled = HashMap::<[i32; 3], (bool, Vec<(usize, bool)>)>::new();
+    let texels = |face: &Face| {
+        let [w, h] = face.count;
+        (0..h).flat_map(move |j| (0..w).map(move |i| (i, j)))
+    };
+    for face in &faces {
+        for (i, j) in texels(face) {
+            let alpha = face.alpha(i, j, skin);
+            if alpha > ALPHA_CUTOFF {
+                let voxel = filled
+                    .entry(face.voxel(i, j, counts))
+                    .or_insert((true, Vec::new()));
+                voxel.0 &= alpha == u8::MAX;
+                voxel.1.push(way(face.axes[2]));
+            }
+        }
+    }
+    let texel = 1.0 / SIZE as f32;
+    let mut out = Vec::new();
+    for face in &faces {
+        let wound = winding(face.of);
+        let normal = glam::Vec3::from_array(face.of.normal);
+        let inwards = -normal * thick[face.axes[2].0];
+        let at = |i: i32, j: i32| {
+            let at = face.corner + face.steps[0] * i as f32 + face.steps[1] * j as f32;
+            mid + (at - mid) * scale
+        };
+        for (i, j) in texels(face) {
+            let alpha = face.alpha(i, j, skin);
+            if alpha <= ALPHA_CUTOFF {
+                continue;
+            }
+            let [u, v] = [(0, i), (1, j)].map(|(k, at)| (face.from[k] + at) as f32 * texel);
+            let corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            let uvs = [
+                (u, v),
+                (u + texel, v),
+                (u + texel, v + texel),
+                (u, v + texel),
+            ];
+            out.push(quad(corners, uvs, face.of.normal, wound));
+            let voxel = face.voxel(i, j, counts);
+            let centre = (u + texel * 0.5, v + texel * 0.5);
+            for (k, back, [a, b]) in [
+                (0, true, [0, 3]),
+                (0, false, [1, 2]),
+                (1, true, [0, 1]),
+                (1, false, [3, 2]),
+            ] {
+                let (axis, positive) = way(face.axes[k]);
+                let positive = positive != back;
+                let mut next = voxel;
+                next[axis] += if positive { 1 } else { -1 };
+                let beside = filled
+                    .get(&next)
+                    .is_some_and(|&(solid, _)| solid || alpha < u8::MAX);
+                // At a corner the voxel is the other face's too, and has that face's side.
+                let shared = filled[&voxel].1.contains(&(axis, positive));
+                if beside || shared {
+                    continue;
+                }
+                let mut looks = [0.0; 3];
+                looks[axis] = if positive { 1.0 } else { -1.0 };
+                let (a, b) = (corners[a], corners[b]);
+                out.push(quad(
+                    [a, b, b + inwards, a + inwards],
+                    [centre; 4],
+                    looks,
+                    wound,
+                ));
+            }
+        }
+    }
+    out
+}
+
 fn explode(part: &mut Part, skin: &[u8], size: usize, depth: f32, changed: &mut bool) {
     // A limb or body split to bend (`Part::split_limbs`) keeps the half of its sleeve, trouser leg
     // or jacket that turns, and the band that fills the bend, in children of their own.
@@ -213,6 +451,88 @@ fn corner(polygon: &Polygon, u: f32, v: f32) -> Option<glam::Vec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box of 2×2×2 texels, a quarter inflated, whose faces have the texels from (0, 0) on.
+    fn box_of(name: &str) -> Part {
+        let mut polygons = Vec::new();
+        for (n, axis) in [0, 0, 1, 1, 2, 2].into_iter().enumerate() {
+            let way = if n % 2 == 0 { -1.25f32 } else { 1.25 };
+            let mut normal = [0.0; 3];
+            normal[axis] = way.signum();
+            let u = n as f32 * 2.0;
+            let vertices = [[-1.25, -1.25], [1.25, -1.25], [1.25, 1.25], [-1.25, 1.25]].map(|p| {
+                let mut at = [way; 3];
+                at[(axis + 1) % 3] = p[0];
+                at[(axis + 2) % 3] = p[1];
+                let [i, j] = p.map(|p| if p > 0.0 { 2.0 } else { 0.0 });
+                [at[0], at[1], at[2], (u + i) / 64.0, j / 64.0]
+            });
+            polygons.push(Polygon {
+                normal,
+                vertices,
+                cull_back: false,
+            });
+        }
+        Part {
+            name: name.into(),
+            pose: [0.0; 9],
+            polygons,
+            children: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_painted_box_has_no_faces_between_its_voxels() {
+        let model = box_of("left_sleeve");
+        let size = |_: &str| Some([Some(1.5), None, Some(1.5)]);
+        let out = stand_out(&model, &vec![255; 64 * 64 * 4], &size).unwrap();
+        assert_eq!(out.polygons.len(), 6 * 4);
+        let [lo, hi] = bounds(out.polygons.iter().flat_map(|p| &p.vertices));
+        // Half of two texels, and that half as big again; its height stays.
+        assert!(
+            (hi - glam::vec3(1.5, 1.25, 1.5)).abs().max_element() < 1e-4,
+            "{hi}"
+        );
+        assert!((lo + hi).abs().max_element() < 1e-4);
+        assert!(stand_out(&model, &vec![255; 64 * 64 * 4], &|_| None).is_none());
+    }
+
+    #[test]
+    fn one_voxel_reaches_into_the_body() {
+        let out = stand_out(&box_of("hat"), &skin([255, 0, 0, 0]), &|_| {
+            Some([Some(1.0); 3])
+        })
+        .unwrap();
+        // Its face and four sides; the hat is half a texel off the head.
+        assert_eq!(out.polygons.len(), 5);
+        let [lo, hi] = bounds(out.polygons.iter().flat_map(|p| &p.vertices));
+        assert!(
+            (lo.x + 0.75).abs() < 1e-4 && (hi.x - 0.25).abs() < 1e-4,
+            "{lo} {hi}"
+        );
+        for (face, normal) in out
+            .polygons
+            .iter()
+            .map(|p| (p, glam::Vec3::from_array(p.normal)))
+        {
+            let away = middle(face.vertices.iter()) - (lo + hi) * 0.5;
+            assert!(away.dot(normal) > 0.0, "{face:?}");
+        }
+    }
+
+    #[test]
+    fn a_heads_hat_is_the_same_as_a_players() {
+        let hat = box_of("hat");
+        let faces: Vec<_> = hat.polygons.iter().map(|p| p.vertices).collect();
+        let whole = vec![255; 64 * 64 * 4];
+        let quads = stand_out_head(&faces, &whole, 1.1);
+        assert_eq!(quads.len(), 6 * 4);
+        let [_, hi] = bounds(quads.iter().flatten());
+        assert!(
+            (hi - glam::Vec3::splat(1.1)).abs().max_element() < 1e-4,
+            "{hi}"
+        );
+    }
 
     /// A 2×2-texel face facing +Z, its four corners at the given depth.
     fn face() -> Polygon {

@@ -571,8 +571,9 @@ pub(super) fn submit(
                 .unwrap_or_else(|| "entity/player/slim/steve".to_owned());
             // `PlayerHeadSpecialRenderer`: the skin's `entityTranslucent` render type.
             if let (Some(p), Some(r)) = (renderer.part("player"), sprites.get(&skin).copied()) {
+                let hat = crate::vision::heads::item_head(&skin);
                 draw(
-                    p,
+                    hat.as_deref().unwrap_or(p),
                     "root",
                     pose,
                     &none,

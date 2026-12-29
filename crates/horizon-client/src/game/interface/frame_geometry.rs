@@ -204,12 +204,14 @@ impl Game<'_> {
                 return;
             }
         }
-        let Some((_, r, dynamic_handle, slim)) = self.first_person_arm_skin() else {
+        let Some((skin, r, dynamic_handle, slim)) = self.first_person_arm_skin() else {
             return;
         };
         let Some(arm) = self.res.player_arm(slim, left).as_ref() else {
             return;
         };
+        let layers = self.vision_arm(arm, skin, slim);
+        let arm = layers.as_deref().unwrap_or(arm);
         let z_rot = if left { -0.1 } else { 0.1 };
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;
@@ -734,12 +736,12 @@ impl Game<'_> {
                 if self.entity_flames_hidden(m.id, &m.kind.id) {
                     continue;
                 }
-                self.mark_entity(out.len(), &m.kind.id);
-                horizon_client::fire_render::flames(
                 let away = glam::DVec3::new(at.x, at.y, at.z) - camera;
                 if self.vision_hides(m, away.length_squared()) {
                     continue;
                 }
+                self.mark_entity(out.len(), &m.kind.id);
+                horizon_client::fire_render::flames(
                     [at.x, at.y, at.z],
                     m.width(),
                     m.height(),

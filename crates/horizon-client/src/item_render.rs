@@ -1909,11 +1909,17 @@ impl ItemRenderer {
         host: &dyn SpecialHost,
         sink: &mut dyn ItemSink,
     ) {
-        special::submit(self, model, argument, has_foil, pose, sprites, host, sink);
+        crate::vision::heads::worn(|| {
+            special::submit(self, model, argument, has_foil, pose, sprites, host, sink);
+        });
     }
     /// `Item.getId` (0 when the registry report is missing).
     pub fn item_id(&self, item: &str) -> i32 {
         self.item_ids.get(item).copied().unwrap_or(0)
+    }
+    /// `SkullModel` of a player head, as items draw it.
+    pub fn player_head(&self) -> Option<&ModelPart> {
+        self.part("player")
     }
     pub(crate) fn part(&self, key: &str) -> Option<&ModelPart> {
         self.parts.get(key)

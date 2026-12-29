@@ -5,6 +5,7 @@
 
 pub mod black_bar;
 pub mod block_overlay;
+pub mod capes;
 pub mod chat;
 pub mod color_saturation;
 pub mod crosshair;
@@ -21,6 +22,7 @@ pub mod nametags;
 pub mod nick_hider;
 pub mod particles;
 pub mod snow;
+pub mod skin_layers;
 pub mod sounds;
 pub mod team_colors;
 pub mod time_changer;
@@ -47,6 +49,8 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &nametags::NAMETAGS,
         &team_colors::TEAM_COLORS,
         &damage_tint::DAMAGE_TINT,
+        &skin_layers::SKIN_LAYERS,
+        &capes::CAPES,
         &glint::GLINT,
         &particles::PARTICLES,
         &color_saturation::COLOR_SATURATION,

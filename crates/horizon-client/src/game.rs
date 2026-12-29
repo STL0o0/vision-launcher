@@ -2108,6 +2108,10 @@ struct Game<'a> {
     leave_pressed: Option<Instant>,
     /// The block entities last left out (`vision_mods::tweaks::entity_limits`).
     block_limits_seen: (bool, bool, Option<f32>),
+    /// The capes Vision swings, by their wearers' ids; the player's own is under none.
+    waving_capes: HashMap<Option<u32>, Box<vision_client::mods::capes::Cape>>,
+    /// The version of 3D Skins' settings the kept skin models are from.
+    skin_layers_seen: Option<u64>,
     /// Vehicles that gained a rider this tick whose `START_RIDING_TRIGGER` was
     /// not fired yet (`game/entities/boarding.rs`), for a guest's turn.
     started_riding: Vec<u32>,
@@ -6796,6 +6800,7 @@ impl Game<'_> {
         self.spawn_phantoms();
         self.tick_advancements();
         self.tick_player_model();
+        self.vision_capes_tick();
         Ok(())
     }
 
@@ -9026,6 +9031,7 @@ impl Game<'_> {
             self.pack.render.pixels.pack();
         }
         self.vision_tweaks_frame();
+        self.vision_skins_frame();
         self.settings.roomy_gui = self.screen == Screen::Options
             && horizon_client::menu_style::surfaces() == horizon_client::menu_style::Surfaces::Flat;
         // Before any text of this frame: a full glyph region starts over.
@@ -12864,6 +12870,8 @@ impl<'a> Game<'a> {
             numerals_seen: None,
             leave_pressed: None,
             block_limits_seen: (true, true, None),
+            waving_capes: Default::default(),
+            skin_layers_seen: None,
             started_riding: Vec::new(),
             rotation_forced: false,
             posed_rider: None,

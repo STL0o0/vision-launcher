@@ -175,6 +175,11 @@ its interface.
 - [PolyPatcher](https://github.com/Polyfrost/PolyPatcher) (`71e7fa1d7eca77b59a92a635e7660c1c414069bc`), Copyright (C)
   Polyfrost Inc. and contributors, CC BY-NC-SA 4.0. Entity Limits and some switches of Render Tweaks and Overlays
   were written from its README's feature list; no code was read.
+- [LegacySkinLayers](https://github.com/Polyfrost/LegacySkinLayers) (`1e8fa07bb31482a4eb12351c522b0878fccf21b8`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. The skin's outer layer as pixels with a thickness of their own, on
+  players and player heads
+- [LegacyWaveyCapes](https://github.com/Polyfrost/LegacyWaveyCapes) (`8d2a5c56d452d9bd1372d7f94ba7e8d1d3b4378e`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Capes that wave as cloth
 
 ## Catnip / Ponder
 

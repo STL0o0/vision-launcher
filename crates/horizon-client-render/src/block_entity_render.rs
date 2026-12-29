@@ -2086,6 +2086,15 @@ impl BlockEntityRenderer {
         }
     }
 
+    /// Placed heads are made anew: they have other models.
+    pub fn redraw_heads(&self) {
+        self.still
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .forget();
+        self.invalidate_static_geometry();
+    }
+
     /// Every kept model is drawn anew: another choice of which are drawn.
     pub fn invalidate_static_geometry(&self) {
         if let Ok(mut cache) = self.static_geometry.lock() {
@@ -3898,6 +3907,10 @@ impl BlockEntityRenderer {
                 else {
                     return;
                 };
+                let hat = skin.as_deref().and_then(|skin| {
+                    crate::vision::heads::head(skin, crate::vision::heads::Place::World)
+                });
+                let model = hat.as_deref().unwrap_or(model);
                 let m = match wall {
                     Some(facing) => {
                         let s = step(facing);

@@ -228,7 +228,8 @@ impl Game<'_> {
         slim: bool,
     ) -> Option<std::sync::Arc<horizon_client::mobs::Part>> {
         use horizon_client::mobs::skin_layers;
-        if !self.settings.extras.three_d_skin_layers {
+        let vision = vision_client::mods::skin_layers::SKIN_LAYERS.get().enabled;
+        if !self.settings.extras.three_d_skin_layers && !vision {
             return None;
         }
         let key = (skin.to_owned(), slim);
@@ -240,6 +241,9 @@ impl Game<'_> {
             .layer(model_key)
             .cloned()
             .unwrap_or_else(|| kind.model.clone());
+        if vision {
+            return self.vision_body(&base, skin, slim);
+        }
         let image = self.skin_downloads.borrow().image(skin)?.to_vec();
         let model = std::sync::Arc::new(skin_layers::extrude(
             &base,
@@ -469,7 +473,11 @@ impl Game<'_> {
             };
             let (skin, is_slim) = self.drawn_skin(uuid, skin_of(&skins, uuid));
             let kind = self.mobs[i].kind.clone();
-            let skin_3d = self.skin_3d_model(&kind, &skin, is_slim);
+            let at = self.mobs[i].position;
+            let skin_3d = self
+                .vision_sees_layers([at.x, at.y, at.z])
+                .then(|| self.skin_3d_model(&kind, &skin, is_slim))
+                .flatten();
             let cape = capes.get(&uuid).filter(|c| self.again_skin(c)).cloned();
             let mob = &mut self.mobs[i];
             mob.skin = Some(skin);

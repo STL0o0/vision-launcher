@@ -3,7 +3,7 @@
 //! scale, and extra layers (sheep wool, spider eyes, drowned/stray outer
 //! layers, villager overlays, collars...).
 use super::{
-    Mob, MobData, ModelNormals, Part, Species,
+    Mob, MobData, ModelNormals, Part, Polygon, Species,
     anim::{self, Poses},
     living::wrap,
 };
@@ -2357,14 +2357,30 @@ pub fn render_skinned_with_packs(
         hands,
     );
 }
+/// `model` (`PlayerCapeModel`) with these for its cape, in the body's space.
+fn with_cape(model: &Part, polygons: Vec<Polygon>) -> Part {
+    fn cape(part: &mut Part) -> Option<&mut Part> {
+        if part.name == "cape" {
+            return Some(part);
+        }
+        part.children.iter_mut().find_map(cape)
+    }
+    let mut out = model.clone();
+    if let Some(part) = cape(&mut out) {
+        part.pose = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        part.polygons = polygons;
+    }
+    out
+}
 /// `CapeLayer.submit` with `PlayerCapeModel`: the player model's body posed
 /// as the player's, its cape turned by `ModelPart.rotateBy` with the cape's
 /// flap and leans. `base` is the player's root transform (moved out over a
-/// chestplate); `uv` the cape texture.
+/// chestplate); `uv` the cape texture. `waves` makes another cape of its flap and leans.
 pub fn cape(
     m: &Mob,
     alpha: f32,
     base: glam::Mat4,
+    waves: Option<&dyn Fn([f32; 3]) -> Vec<Polygon>>,
     uv: [f32; 4],
     light: u32,
     data: &MobData,
@@ -2387,9 +2403,6 @@ pub fn cape(
         return;
     };
     let s = anim::state(m, alpha);
-    let mut poses = Poses::pooled();
-    poses.reset(model);
-    anim::setup(m, &s, &mut poses, &data.animations);
     let a = f64::from(alpha);
     let at = [
         m.previous.x + (m.position.x - m.previous.x) * a,
@@ -2400,15 +2413,25 @@ pub fn cape(
     // LivingEntityRenderState.fallFlyingScale.
     let ticks = m.extra.fall_fly_ticks as f32 + alpha;
     let gliding = (ticks * ticks / 100.0).clamp(0.0, 1.0);
-    let [flap, lean, lean2] = m.extra.avatar.cape(alpha, at, body, gliding);
+    let swing = m.extra.avatar.cape(alpha, at, body, gliding);
+    let waving = waves
+        .filter(|_| custom.is_none())
+        .map(|waves| with_cape(model, waves(swing)));
+    let model = waving.as_ref().unwrap_or(model);
+    let mut poses = Poses::pooled();
+    poses.reset(model);
+    anim::setup(m, &s, &mut poses, &data.animations);
     let pose = poses.get("cape");
-    let by = glam::Quat::from_rotation_y(-PI)
-        * glam::Quat::from_rotation_x((6.0 + lean / 2.0 + flap).to_radians())
-        * glam::Quat::from_rotation_z((lean2 / 2.0).to_radians())
-        * glam::Quat::from_rotation_y((180.0 - lean2 / 2.0).to_radians());
-    let now = glam::Quat::from_euler(glam::EulerRot::ZYX, pose[5], pose[4], pose[3]);
-    let (z, y, x) = (now * by).to_euler(glam::EulerRot::ZYX);
-    (pose[3], pose[4], pose[5]) = (x, y, z);
+    if waving.is_none() {
+        let [flap, lean, lean2] = swing;
+        let by = glam::Quat::from_rotation_y(-PI)
+            * glam::Quat::from_rotation_x((6.0 + lean / 2.0 + flap).to_radians())
+            * glam::Quat::from_rotation_z((lean2 / 2.0).to_radians())
+            * glam::Quat::from_rotation_y((180.0 - lean2 / 2.0).to_radians());
+        let now = glam::Quat::from_euler(glam::EulerRot::ZYX, pose[5], pose[4], pose[3]);
+        let (z, y, x) = (now * by).to_euler(glam::EulerRot::ZYX);
+        (pose[3], pose[4], pose[5]) = (x, y, z);
+    }
     // It hangs from the shoulders: a body a mod bent (`set_player_pose`) carries it on its chest.
     if let Some(upper) = upper {
         *pose = anim::carried(upper, *pose);
@@ -7366,6 +7389,7 @@ mod texture_table_tests {
             &m,
             0.0,
             glam::Mat4::IDENTITY,
+            None,
             [0.0, 0.0, 1.0, 1.0],
             0xF0_00F0,
             &data,

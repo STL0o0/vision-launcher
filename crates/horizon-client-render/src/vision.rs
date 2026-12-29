@@ -5,6 +5,7 @@
 use crate::hud::{HudAtlas, HudBatch, rgba};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+pub mod heads;
 pub mod icons;
 
 /// A colour as the batch packs it.
