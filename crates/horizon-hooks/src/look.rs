@@ -43,6 +43,9 @@ pub struct Look {
     pub weather: Option<(f32, f32)>,
     /// The enchantment glint's two strokes, in place of vanilla's one.
     pub glints: Option<Glints>,
+    /// The frame's colours, `None` for as they are.
+    pub grade: Option<Grade>,
+    pub blur: Option<Blur>,
 }
 impl Default for Look {
     fn default() -> Self {
@@ -62,6 +65,8 @@ impl Default for Look {
             time_of_day: None,
             weather: None,
             glints: None,
+            grade: None,
+            blur: None,
         }
     }
 }
@@ -94,6 +99,46 @@ pub struct Frame {
     pub glint: u32,
     /// How what was just hurt is tinted, in place of `hurt_texel`.
     pub tint: Option<Tint>,
+}
+
+/// The colours of the world and the hand; 1 is as they are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grade {
+    pub saturation: f32,
+    pub contrast: f32,
+    pub brightness: f32,
+    /// How far the hues turn, in degrees.
+    pub hue: f32,
+}
+
+/// How motion is blurred.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlurKind {
+    /// Each frame leaves a trail in the next.
+    Phosphor,
+    /// Along how the camera moves.
+    Unity,
+    /// Unity for the world, Phosphor for the hand.
+    Hybrid,
+}
+
+/// Motion blur.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blur {
+    pub kind: BlurKind,
+    /// Phosphor's: 0 the brighter, 1 a mix, 2 a mix that fades out.
+    pub mode: u8,
+    /// The strengths, 1 to 10: the world's (or everything's), and Hybrid's of the hand.
+    pub world: f32,
+    pub hand: f32,
+    /// Unity's most samples.
+    pub samples: f32,
+    /// Unity follows each pixel by its depth, not only the camera's turn.
+    pub velocity: bool,
+    /// Unity's velocities count the camera's steps, not only its turns.
+    pub parallax: bool,
+    /// The hand is blurred with the world (Hybrid always blurs it its own way).
+    pub over_hand: bool,
 }
 
 /// The enchantment glint of each kind of item.
@@ -271,6 +316,12 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     }
     if next.weather != before.weather {
         cur.weather = next.weather;
+    }
+    if next.grade != before.grade {
+        cur.grade = next.grade;
+    }
+    if next.blur != before.blur {
+        cur.blur = next.blur;
     }
     if next.glints != before.glints {
         cur.glints = next.glints;

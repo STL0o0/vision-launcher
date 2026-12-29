@@ -964,6 +964,7 @@ use upload_retry::UploadRetries;
 pub mod cube_capture;
 mod view;
 mod view_sections;
+mod vision_post;
 pub mod vision_shapes;
 mod visbuffer;
 mod water_mirror;
@@ -2783,6 +2784,8 @@ pub struct Renderer {
     /// Vanilla's menu background blur, made on first use.
     menu_blur: Option<crate::menu_blur::MenuBlur>,
     region_blur: Option<crate::menu_blur::MenuBlur>,
+    /// Vision's colour correction and motion blur, while either is on.
+    vision_post: Option<vision_post::VisionPost>,
     /// `post_effect` chains, made on first use.
     post_effects: Option<crate::post_chain::PostEffects>,
     /// Where a screenshot's frame is drawn when the swapchain cannot be read back.
@@ -6359,6 +6362,7 @@ impl Renderer {
             hud,
             menu_blur: None,
             region_blur: None,
+            vision_post: None,
             post_effects: None,
             readback: readback::Readback::default(),
             info,
@@ -8901,6 +8905,17 @@ impl Renderer {
         let sun = Vec3::new(0.0, sun_angle.cos(), -sun_angle.sin());
         let (fog_color, fog) = fog_uniform(frame);
         let sky_visible = sky_open(frame);
+        let blur = self.vision_blur(frame);
+        if let Some(post) = &mut self.vision_post {
+            let camera = vision_post::Camera {
+                view_proj,
+                position: frame.camera,
+                yaw: frame.yaw,
+                pitch: frame.pitch,
+                fov: frame.fov_degrees,
+            };
+            post.begin(camera, blur.as_ref());
+        }
         // The window's pixel: a scaled world's is larger, and still far over the raster grid.
         let merged_spread = merged_spread(views.primary().tan_half_fov, self.config.height);
         let globals = Globals {
@@ -11585,8 +11600,10 @@ impl Renderer {
         let pack_outline = !frame.title && self.entity_outline.packed(frame.post_effects.root);
         let post_reads_depth =
             !frame.title && (pack_outline || !frame.post_effects.effects.is_empty());
+        let blur = self.vision_blur(frame);
         let keep_depth = pack_reads_world
             || post_reads_depth
+            || blur.is_some_and(|b| b.velocity)
             || (taa && self.world_post.taa)
             || oit_on
             || native_render::needs().world_depth
@@ -11649,6 +11666,8 @@ impl Renderer {
             // Frame generation draws the hand over the real and the made frame after the world.
             && fg_frames.is_none()
             && !pack_outline
+            // The blur draws between them, or reads the world's depth there.
+            && blur.is_none()
             && !native_render::world_drawn_hooked();
         if oit_on && let Some(oit) = &mut self.oit {
             oit.prepare(
@@ -14694,6 +14713,69 @@ impl Renderer {
             .filter(|_| overlay.msaa_depth)
     }
 
+    /// Vision's motion blur, in a world only. A shader pack's depth isn't the world's, so the
+    /// blur then goes by the camera's turn.
+    fn vision_blur(&self, frame: &Frame) -> Option<horizon_hooks::look::Blur> {
+        let mut blur = horizon_hooks::look::engine::get()
+            .blur
+            .filter(|_| !frame.title && !frame.gui_only)?;
+        blur.velocity &= self.shader_pack_kind().is_none();
+        Some(blur)
+    }
+
+    /// Vision's colour correction and motion blur: the blur's part before the hand, or all that
+    /// follows it (`hand_done`).
+    fn vision_effects(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &Frame,
+        (texture, view): (&wgpu::Texture, &wgpu::TextureView),
+        overlay: &Overlay,
+        hand_done: bool,
+    ) {
+        let world = !frame.title && !frame.gui_only;
+        let look = horizon_hooks::look::engine::get();
+        let blur = self.vision_blur(frame);
+        let grade = look.grade.filter(|_| world);
+        if (blur.is_none() && grade.is_none())
+            || !texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
+        {
+            if hand_done && world {
+                self.vision_post = None;
+            }
+            return;
+        }
+        let format = texture.format();
+        let mut post = (self.vision_post.take())
+            .filter(|post| post.fits(format))
+            .unwrap_or_else(|| vision_post::VisionPost::new(&self.device, format));
+        let mut onto = vision_post::Onto {
+            device: &self.device,
+            queue: &self.queue,
+            encoder,
+            texture,
+            view,
+            size: [self.config.width, self.config.height],
+            real: overlay.real,
+        };
+        if let Some(blur) = &blur {
+            if hand_done {
+                post.after_hand(&mut onto, blur);
+            } else {
+                let depth = if overlay.world_depth {
+                    self.depth.as_ref()
+                } else {
+                    self.world_post.depth()
+                };
+                post.before_hand(&mut onto, blur, depth);
+            }
+        }
+        if hand_done && let Some(grade) = &grade {
+            post.grade(&mut onto, grade);
+        }
+        self.vision_post = Some(post);
+    }
+
     /// Runs a resource pack's own `entity_outline` chain over the world and the silhouettes.
     /// Returns false while it compiles, or when it failed to.
     fn pack_outline(
@@ -14778,6 +14860,7 @@ impl Renderer {
                 overlay,
                 timing.as_mut(),
             );
+        self.vision_effects(encoder, frame, (target_texture, view_target), overlay, false);
         if overlay.hand_quads > 0 {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: view_target,
@@ -14829,6 +14912,7 @@ impl Renderer {
                 quad_indices: &self.indices,
             });
         }
+        self.vision_effects(encoder, frame, (target_texture, view_target), overlay, true);
         // GameRenderer.render: LevelRenderer.blitEntityOutline after the level and the hand.
         if !frame.gui_only {
             self.entity_outline.draw(

@@ -3,6 +3,7 @@
 //! the places the originals mixed into, and none of them reaches into the game.
 #![forbid(unsafe_code)]
 
+pub mod color_saturation;
 pub mod crosshair;
 pub mod damage_tint;
 pub mod glint;
@@ -24,6 +25,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &team_colors::TEAM_COLORS,
         &damage_tint::DAMAGE_TINT,
         &glint::GLINT,
+        &color_saturation::COLOR_SATURATION,
     ]
 }
 
@@ -32,6 +34,7 @@ pub fn frame() {
     horizon_hooks::look::update(|look| {
         damage_tint::dress(look);
         glint::dress(look);
+        color_saturation::dress(look);
     });
 }
 

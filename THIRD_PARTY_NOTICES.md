@@ -107,6 +107,8 @@ its interface.
 - [GlintColorizer](https://github.com/Polyfrost/GlintColorizer) (`6472f562009abedfc8bf01f02eafac9162df8835`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. The enchantment glint's colours and movement. Its shiny potions
   are adapted from ShinyPots by RoccoDev, LGPL-3.0.
+- [ColorSaturation](https://github.com/Polyfrost/ColorSaturation) (`f076f4efc2d7e49a03147b4e82028f24889f5468`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. Color Saturation: the picture's colours.
 
 ## Catnip / Ponder
 

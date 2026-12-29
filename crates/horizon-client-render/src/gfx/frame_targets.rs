@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Kind {
     MenuBlur,
+    VisionEffects,
     HdrFrame,
     Depth,
     Readback,
@@ -35,6 +36,9 @@ impl Kind {
     fn consequence(self) -> &'static str {
         match self {
             Kind::MenuBlur => "menus draw without the background blur",
+            Kind::VisionEffects => {
+                "no colour correction or motion blur until the window's size changes"
+            }
             Kind::HdrFrame => "no HDR frame; frames are skipped until there is room for it",
             Kind::Depth => "no window depth; frames are skipped until there is room for it",
             Kind::Readback => "no frame target; frames are skipped until there is room for it",

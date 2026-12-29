@@ -49,7 +49,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 13 | TeamColors | GPL | Team Colors | done |
 | 14 | DamageTint | LGPL | Damage Tint | done |
 | 15 | GlintColorizer | GPL | Enchantment Glint | done |
-| 16 | ColorSaturation | GPL | Colour | todo |
+| 16 | ColorSaturation | GPL | Color Saturation | done |
 | 17 | PolyBlur | GPL | Motion Blur | todo |
 | 18 | PolyTime | GPL | Time Changer | todo |
 | 19 | PolyWeather | GPL | Weather Changer | todo |

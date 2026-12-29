@@ -607,6 +607,10 @@ impl Post {
 
     /// The scaled world's depth where it was drawn at `size`, the window's: what post effects
     /// read when 4x MSAA drew the world there.
+    /// The world's depth at whatever size it was drawn.
+    pub(super) fn depth(&self) -> Option<&wgpu::TextureView> {
+        self.target.as_ref().map(|t| &t.depth)
+    }
     pub(super) fn depth_at(&self, size: [u32; 2]) -> Option<&wgpu::TextureView> {
         (self.target.as_ref())
             .filter(|t| t.size == size)
