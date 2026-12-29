@@ -134,9 +134,11 @@ icons! {
     Sliders = "sliders-04", Users = "users-01", Layout = "layout-top", FilePlus = "file-plus-02",
     Wrap = "paragraph-wrap", FileX = "file-x-02", Paint = "paint-pour", Moon = "moon-01",
     Trash = "trash-01", Reset = "refresh-ccw-02", Globe = "globe-01",
-    Play = "play", Settings = "settings-01",
+    Settings = "settings-01",
     Alert = "alert-triangle", Check = "check-circle", Close = "x",
     Cube = "cube-01",
+    Minimize = "v-minimize", Expand = "v-expand", WindowClose = "v-close", Bell = "v-bell",
+    Back = "v-back", Search = "v-search", Tune = "v-tune", Grid = "v-grid",
 }
 
 pub fn icon<'a>(icon: Icon, size: f32, color: Color) -> svg::Svg<'a> {
@@ -178,7 +180,8 @@ pub fn button_style(c: Colors, kind: Kind, status: button::Status) -> button::St
         text_color: ink,
         border: Border {
             radius: 8.0.into(),
-            ..Border::default()
+            width: 1.0,
+            color: if kind == Kind::Secondary { c.border } else { Color::TRANSPARENT },
         },
         ..button::Style::default()
     }
@@ -268,6 +271,21 @@ pub fn input<'a>(
             value: c.text,
             selection: fade(c.accent, 0.4),
         })
+}
+
+/// A field with a magnifying glass that filters what the page lists
+pub fn search_input<'a>(
+    c: Colors,
+    placeholder: &str,
+    value: &str,
+    width: impl Into<Length>,
+) -> Element<'a, Message> {
+    let field = input(c, placeholder, value, Length::Fill, Message::Search)
+        .padding(Padding::from([8, 12]).left(34));
+    let glass = container(icon(Icon::Search, 15.0, c.muted))
+        .padding(Padding::ZERO.left(11))
+        .center_y(Length::Fill);
+    iced::widget::stack![field, glass].width(width).into()
 }
 
 pub fn toggle<'a>(

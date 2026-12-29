@@ -1,0 +1,414 @@
+//! Versions, Worlds and Screenshots: a grid of cards, and what is chosen beside it
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use iced::widget::{button, column, container, grid, image, row, scrollable, space, stack, text};
+use iced::{Border, Center, Color, ContentFit, Element, Fill, Padding};
+use vision_engine::worlds::{GameMode, World};
+
+use crate::chrome::{empty, picture_card};
+use crate::ui::{
+    Colors, Icon, Kind, MEDIUM, REGULAR, SEMIBOLD, border, button_style, icon, notice, search_input,
+};
+use crate::{App, Folder, Message, Page, Tab, WorldFilter, art, home};
+
+const INK: Color = Color::WHITE;
+
+/// "3 days ago", from milliseconds since 1970
+fn ago(then: i64) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |now| i64::try_from(now.as_millis()).unwrap_or(i64::MAX));
+    if then <= 0 {
+        return "Never".to_owned();
+    }
+    let minutes = now.saturating_sub(then) / 60_000;
+    let words = |count: i64, unit: &str| {
+        format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
+    };
+    match minutes {
+        ..1 => "Just now".to_owned(),
+        1..60 => words(minutes, "minute"),
+        60..1440 => words(minutes / 60, "hour"),
+        1440..43_200 => words(minutes / 1440, "day"),
+        43_200..525_600 => words(minutes / 43_200, "month"),
+        _ => words(minutes / 525_600, "year"),
+    }
+}
+
+/// Everything under the bar, with an error over it if there is one
+fn page<'a>(app: &'a App, content: Element<'a, Message>) -> Element<'a, Message> {
+    let c = app.colors();
+    let mut page = column![].spacing(12);
+    if let Some(error) = &app.error {
+        page = page.push(notice(c, error, c.danger));
+    }
+    page.push(content)
+        .padding(Padding::from([0, 28]).bottom(28))
+        .height(Fill)
+        .into()
+}
+
+fn heading<'a>(c: Colors, title: &'a str, about: &'a str) -> Element<'a, Message> {
+    column![
+        text(title).size(32).font(SEMIBOLD).color(c.text),
+        text(about).size(13).color(c.muted),
+    ]
+    .spacing(6)
+    .padding(Padding::ZERO.top(12))
+    .into()
+}
+
+fn line<'a>(color: Color) -> Element<'a, Message> {
+    container(space().height(1))
+        .width(Fill)
+        .style(move |_| container::Style::default().background(color))
+        .into()
+}
+
+fn filters(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let mut tabs = row![].spacing(10);
+    for filter in WorldFilter::ALL {
+        let on = app.filter == filter;
+        let ink = if on { c.text } else { c.muted };
+        let label = column![
+            text(filter.label())
+                .size(14)
+                .font(if on { MEDIUM } else { REGULAR })
+                .color(ink),
+            container(space().width(14).height(2)).style(move |_| container::Style {
+                background: on.then(|| c.text.into()),
+                border: Border::default().rounded(1),
+                ..container::Style::default()
+            }),
+        ]
+        .spacing(5)
+        .align_x(Center);
+        tabs = tabs.push(
+            button(label)
+                .padding(Padding::from([4, 8]).bottom(6))
+                .on_press(Message::Filter(filter))
+                .style(|_, _| button::Style::default()),
+        );
+    }
+    column![
+        row![
+            container(tabs).width(Fill),
+            search_input(c, "Search worlds", &app.search, 220),
+        ]
+        .align_y(Center),
+        line(c.border),
+    ]
+    .spacing(6)
+    .into()
+}
+
+fn card<'a>(
+    c: Colors,
+    picture: image::Handle,
+    title: &str,
+    about: String,
+    chosen: bool,
+    pick: Option<String>,
+) -> Element<'a, Message> {
+    let words = column![
+        text(title.to_owned())
+            .size(20)
+            .font(SEMIBOLD)
+            .color(INK)
+            .wrapping(text::Wrapping::None),
+        text(about).size(11).color(Color { a: 0.75, ..INK }),
+    ]
+    .spacing(6);
+    picture_card(c, picture, words.into(), 150.0, chosen, Message::Pick(pick))
+}
+
+/// The chosen version or world, with its Launch button
+fn details<'a>(
+    app: &'a App,
+    picture: image::Handle,
+    badge: &'a str,
+    title: String,
+    about: String,
+    facts: Vec<(&'a str, String)>,
+    words: &'a str,
+    folder: Folder,
+) -> Element<'a, Message> {
+    let c = app.colors();
+    let badge = container(text(badge).size(11).font(MEDIUM).color(INK))
+        .padding([4, 10])
+        .style(|_| container::Style {
+            background: Some(Color::from_rgba8(0, 0, 0, 0.55).into()),
+            border: Border::default().rounded(7),
+            ..container::Style::default()
+        });
+    let picture = stack![
+        image(picture)
+            .content_fit(ContentFit::Cover)
+            .width(Fill)
+            .height(200)
+            .border_radius(iced::border::top(15)),
+        container(space()).width(Fill).height(200).style(move |_| {
+            container::Style::default().background(
+                iced::gradient::Linear::new(iced::Degrees(180.0))
+                    .add_stop(0.5, Color { a: 0.0, ..c.elevated })
+                    .add_stop(1.0, c.elevated),
+            )
+        }),
+        container(badge).padding(14),
+    ];
+    let mut list = column![
+        text(title).size(24).font(SEMIBOLD).color(c.text),
+        text(about).size(13).color(c.muted),
+        space().height(8),
+    ]
+    .spacing(6);
+    for (name, value) in facts {
+        list = list
+            .push(
+                row![
+                    text(name).size(13).color(c.muted).width(Fill),
+                    text(value).size(13).font(MEDIUM).color(c.text),
+                ]
+                .padding([5, 0]),
+            )
+            .push(line(c.border));
+    }
+    list = list
+        .push(space().height(4))
+        .push(text(words).size(13).color(c.muted));
+    let side = |image, message| {
+        button(icon(image, 16.0, c.text))
+            .padding(9)
+            .on_press(message)
+            .style(move |_, status| button_style(c, Kind::Secondary, status))
+    };
+    let mut foot = column![].spacing(12);
+    if let Some(progress) = home::progress(app, c.text) {
+        foot = foot.push(progress);
+    }
+    let foot = foot.push(
+        row![
+            home::launch_button(app, true),
+            side(Icon::Settings, Message::Open(Page::Settings(Tab::Minecraft))),
+            side(Icon::Folder, Message::OpenFolder(folder)),
+        ]
+        .spacing(8)
+        .align_y(Center),
+    );
+    container(column![
+        picture,
+        container(scrollable(list).height(Fill)).padding([8, 21]).height(Fill),
+        container(foot).padding(Padding::from([14, 21]).bottom(21)),
+    ])
+    .width(360)
+    .height(Fill)
+    .padding(1)
+    .style(move |_| container::Style {
+        background: Some(c.elevated.into()),
+        border: border(c.border, 16.0),
+        ..container::Style::default()
+    })
+    .into()
+}
+
+fn cards<'a>(cards: Vec<Element<'a, Message>>, height: iced::Length) -> Element<'a, Message> {
+    scrollable(
+        container(
+            grid(cards)
+                .fluid(300)
+                .spacing(10)
+                .height(grid::Sizing::EvenlyDistribute(iced::Shrink)),
+        )
+        .padding(Padding::ZERO.right(4)),
+    )
+    .height(height)
+    .into()
+}
+
+pub fn versions(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let version = vision_engine::horizon::minecraft_version()
+        .map_or_else(|| "Newest".to_owned(), |version| version.to_string());
+    let left = column![
+        heading(c, "Versions", "The Minecraft versions that Vision plays."),
+        line(c.border),
+        cards(
+            vec![card(
+                c,
+                art::game(),
+                &version,
+                "Vision".to_owned(),
+                app.pick.is_none(),
+                None,
+            )],
+            Fill
+        ),
+    ]
+    .spacing(14)
+    .width(Fill);
+    let right = details(
+        app,
+        art::game(),
+        "Vision",
+        home::game_title(),
+        "Starts at the title screen".to_owned(),
+        vec![
+            ("Minecraft", version),
+            ("Engine", "Vision".to_owned()),
+            ("Worlds", app.worlds.len().to_string()),
+            ("Last played", app.worlds.first().map_or_else(|| ago(0), |world| ago(world.last_played))),
+        ],
+        "Minecraft on Vision's own engine, written in Rust. Your worlds, servers and account work \
+         as they do in the original game.",
+        Folder::Game,
+    );
+    page(app, row![left, right].spacing(24).into())
+}
+
+pub fn worlds(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let query = app.search.trim().to_lowercase();
+    let shown: Vec<&World> = app
+        .worlds
+        .iter()
+        .filter(|world| app.filter.keeps(world.mode))
+        .filter(|world| world.name.to_lowercase().contains(&query))
+        .collect();
+    let list = if app.worlds.is_empty() {
+        empty(c, Icon::Globe, "No worlds yet", "Launch the game and create one. It shows up here.")
+    } else if shown.is_empty() {
+        empty(c, Icon::Search, "No matches", "No world matches your search.")
+    } else {
+        cards(
+            shown
+                .iter()
+                .map(|world| {
+                    card(
+                        c,
+                        art::world(&world.folder),
+                        &world.name,
+                        format!("{} · {}", world.version, world.mode.label()),
+                        app.pick.as_ref() == Some(&world.folder),
+                        Some(world.folder.clone()),
+                    )
+                })
+                .collect(),
+            Fill,
+        )
+    };
+    let left = column![
+        heading(c, "Worlds", "Pick a world to start the game right inside it."),
+        filters(app),
+        list,
+    ]
+    .spacing(14)
+    .width(Fill);
+    let mut both = row![left].spacing(24);
+    if let Some(world) = app.picked() {
+        both = both.push(details(
+            app,
+            art::world(&world.folder),
+            "World",
+            world.name.clone(),
+            format!("{} · {}", world.version, world.mode.label()),
+            vec![
+                ("Mode", world.mode.label().to_owned()),
+                ("Minecraft", world.version.clone()),
+                ("Last played", ago(world.last_played)),
+                ("Folder", world.folder.clone()),
+            ],
+            "Launch starts the game in this world. To begin at the title screen instead, pick a \
+             version.",
+            Folder::World,
+        ));
+    }
+    page(app, both.into())
+}
+
+pub fn screenshots(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let list = if app.shots.is_empty() {
+        empty(c, Icon::Eye, "No screenshots yet", "Press F2 in the game to take one.")
+    } else {
+        cards(
+            app.shots
+                .iter()
+                .map(|(path, picture)| {
+                    let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                    picture_card(
+                        c,
+                        picture.clone(),
+                        text(name).size(12).color(INK).into(),
+                        190.0,
+                        false,
+                        Message::OpenShot(path.clone()),
+                    )
+                })
+                .collect(),
+            Fill,
+        )
+    };
+    let folder = button(
+        row![icon(Icon::Folder, 15.0, c.text), text("Open folder").size(14).font(MEDIUM)]
+            .spacing(8)
+            .align_y(Center),
+    )
+    .padding([7, 14])
+    .on_press(Message::OpenFolder(Folder::Screenshots))
+    .style(move |_, status| button_style(c, Kind::Secondary, status));
+    page(
+        app,
+        column![
+            row![
+                container(heading(c, "Screenshots", "The newest pictures you took in the game."))
+                    .width(Fill),
+                folder,
+            ]
+            .align_y(iced::Bottom),
+            line(c.border),
+            list,
+        ]
+        .spacing(14)
+        .into(),
+    )
+}
+
+impl WorldFilter {
+    pub const ALL: [Self; 4] = [Self::All, Self::Survival, Self::Creative, Self::Hardcore];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Survival => "Survival",
+            Self::Creative => "Creative",
+            Self::Hardcore => "Hardcore",
+        }
+    }
+
+    fn keeps(self, mode: GameMode) -> bool {
+        match self {
+            Self::All => true,
+            Self::Survival => matches!(mode, GameMode::Survival | GameMode::Adventure),
+            Self::Creative => matches!(mode, GameMode::Creative | GameMode::Spectator),
+            Self::Hardcore => mode == GameMode::Hardcore,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_read_as_words() {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64;
+        let minute = 60_000;
+        assert_eq!(ago(0), "Never");
+        assert_eq!(ago(now), "Just now");
+        assert_eq!(ago(now + 5 * minute), "Just now");
+        assert_eq!(ago(now - minute), "1 minute ago");
+        assert_eq!(ago(now - 26 * 60 * minute), "1 day ago");
+        assert_eq!(ago(now - 800 * 1440 * minute), "2 years ago");
+    }
+}

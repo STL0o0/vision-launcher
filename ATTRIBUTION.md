@@ -21,7 +21,7 @@ You should have received a copy of the GNU General Public License along with thi
 
 ## Horizon
 
-Vision downloads and runs Horizon (https://github.com/horizon-rust/horizon), a rewrite of Minecraft: Java Edition in Rust, as a separate program. Horizon is MIT licensed, Copyright (c) the Horizon Team and contributors. Vision ships none of Horizon's code; it installs Horizon's own signed builds.
+Vision downloads and runs Horizon (https://github.com/horizon-rust/horizon), a rewrite of Minecraft: Java Edition in Rust, as a separate program. Horizon is licensed under the GNU Lesser General Public License, version 3, Copyright (c) the Horizon Team and contributors. Vision either installs Horizon's own signed builds, or runs a build of its modified copy of Horizon's source, in which the game's interface is replaced with Vision's. That copy stays under the LGPL-3.0, and its source has to be offered with any build of it that is shared.
 
 ## OneLauncher
 

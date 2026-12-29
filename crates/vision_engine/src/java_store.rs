@@ -72,7 +72,11 @@ impl JavaStore for FileJavaStore {
 
     async fn list(&self) -> StoreResult<Vec<JavaRuntime>> {
         let mut all = self.read(<[JavaRuntime]>::to_vec);
-        all.sort_by(|a, b| b.major.cmp(&a.major).then_with(|| b.version.cmp(&a.version)));
+        all.sort_by(|a, b| {
+            b.major
+                .cmp(&a.major)
+                .then_with(|| b.version.cmp(&a.version))
+        });
         Ok(all)
     }
 }

@@ -17,7 +17,7 @@ pub async fn measure() -> EngineResult<Usage> {
     let data = paths::data_dir()?;
     let folders: Vec<(&'static str, PathBuf)> = vec![
         ("Worlds and game data", instance_dir()?),
-        ("Horizon engine", data.join("metadata").join("horizon")),
+        ("Vision engine", data.join("metadata").join("horizon")),
         ("Game assets", paths::assets_dir()?),
         ("Game libraries", paths::libraries_dir()?),
         ("Minecraft versions", paths::versions_dir()?),

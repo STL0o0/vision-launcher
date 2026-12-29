@@ -172,10 +172,10 @@ mod tests {
         assert_eq!(step.label, "Downloading assets");
         assert!((step.fraction - 0.5).abs() < 0.001);
 
-        let prepare = session.child("Preparing Horizon", 1000, TaskCategory::Packages);
+        let prepare = session.child("Preparing Vision", 1000, TaskCategory::Packages);
         prepare.set_progress(250, Some(1000));
         let step = drain(&mut tracker, &mut receiver).step.unwrap();
-        assert_eq!(step.label, "Preparing Horizon");
+        assert_eq!(step.label, "Preparing Vision");
         assert!((step.fraction - 0.25).abs() < 0.001);
 
         prepare.finish();

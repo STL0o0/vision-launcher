@@ -27,7 +27,7 @@ fn screen(app: &App) -> Simulator<'_, Message> {
         fonts: FONTS.iter().map(|font| (*font).into()).collect(),
         ..iced::Settings::default()
     };
-    simulator::Simulator::with_size(settings, [1120.0, 720.0], app.view())
+    simulator::Simulator::with_size(settings, [1200.0, 800.0], app.view())
 }
 
 fn click(app: &mut App, label: &str) {
@@ -61,7 +61,8 @@ fn without_an_account_play_leads_to_sign_in() {
 #[test]
 fn every_tab_opens_from_the_sidebar() {
     let mut app = app();
-    click(&mut app, "Settings");
+    app.page = Page::Settings(Tab::Launcher);
+    click(&mut app, "Launcher settings");
     assert_eq!(app.page, Page::Settings(Tab::Launcher));
     shot(&app, "settings-launcher");
     for tab in [
@@ -71,7 +72,7 @@ fn every_tab_opens_from_the_sidebar() {
         Tab::Minecraft,
         Tab::Accounts,
     ] {
-        click(&mut app, tab.label());
+        click(&mut app, tab.title());
         assert_eq!(app.page, Page::Settings(tab));
         shot(&app, &format!("settings-{}", tab.label().to_lowercase()));
     }
@@ -105,7 +106,7 @@ fn a_launch_shows_progress_and_ends_with_its_error() {
     let player = account("Steve");
     let _ = app.update(Message::AccountsLoaded(vec![player.clone()], Some(player.id)));
     shot(&app, "home-ready");
-    click(&mut app, "Play");
+    click(&mut app, "Launch");
     assert_eq!(app.stage, Some(LaunchStage::Checking));
 
     let _ = app.update(Message::Activity(Activity {
@@ -161,4 +162,118 @@ fn a_cancelled_sign_in_does_not_disturb_the_next_one() {
     let _ = app.update(Message::SignedIn("second".to_owned(), Err("expired".to_owned())));
     assert_eq!(app.error.as_deref(), Some("expired"));
     assert!(matches!(app.sign_in, SignIn::Idle));
+}
+
+fn world(folder: &str, mode: worlds::GameMode) -> World {
+    World {
+        folder: folder.to_owned(),
+        name: folder.to_owned(),
+        mode,
+        version: "26.4.1".to_owned(),
+        last_played: 1_700_000_000_000,
+        path: PathBuf::new(),
+    }
+}
+
+#[test]
+fn a_picked_world_is_the_one_that_launches() {
+    let mut app = app();
+    let player = account("Steve");
+    let _ = app.update(Message::AccountsLoaded(vec![player.clone()], Some(player.id)));
+    app.worlds = vec![
+        world("Sky Islands", worlds::GameMode::Creative),
+        world("Long Way Home", worlds::GameMode::Survival),
+        world("One Life", worlds::GameMode::Hardcore),
+        world("Harbour", worlds::GameMode::Survival),
+    ];
+    assert!(app.picked().is_none());
+    shot(&app, "home-worlds");
+    click(&mut app, "Long Way Home");
+    assert_eq!(app.picked().map(|world| world.folder.as_str()), Some("Long Way Home"));
+    shot(&app, "home-world-picked");
+
+    app.page = Page::Worlds;
+    shot(&app, "worlds");
+    click(&mut app, "Hardcore");
+    assert!(screen(&app).find("One Life").is_ok());
+    assert!(screen(&app).find("Harbour").is_err());
+
+    app.page = Page::Versions;
+    shot(&app, "versions");
+    // The version's card, back to the title screen
+    let _ = app.update(Message::Pick(None));
+    assert!(app.picked().is_none());
+
+    // A world deleted in the game is no longer picked
+    let _ = app.update(Message::Pick(Some("Harbour".to_owned())));
+    let _ = app.update(Message::GameEnded(Ok(())));
+    assert_eq!(app.pick, None);
+}
+
+#[test]
+fn the_top_bar_leads_everywhere() {
+    let mut app = app();
+    for page in [Page::Versions, Page::Worlds, Page::Screenshots, Page::Home] {
+        click(&mut app, page.label());
+        assert_eq!(app.page, page);
+    }
+    app.page = Page::Screenshots;
+    shot(&app, "screenshots");
+    let _ = app.update(Message::Open(Page::Settings(Tab::Java)));
+    click(&mut app, "Back to Screenshots");
+    assert_eq!(app.page, Page::Screenshots);
+}
+
+#[test]
+fn errors_stay_under_the_bell() {
+    let mut app = app();
+    let _ = app.update(Message::GameEnded(Err("It broke.".to_owned())));
+    let _ = app.update(Message::DismissError);
+    assert!(app.unread);
+    assert!(screen(&app).find("It broke.").is_err());
+    let _ = app.update(Message::ToggleBell);
+    assert!(!app.unread);
+    assert!(screen(&app).find("It broke.").is_ok());
+    shot(&app, "bell");
+}
+
+#[test]
+fn dragging_turns_the_skin() {
+    let mut app = app();
+    let player = account("Steve");
+    let _ = app.update(Message::AccountsLoaded(vec![player.clone()], Some(player.id)));
+    app.page = Page::Settings(Tab::Accounts);
+    let _ = app.update(Message::SkinLoaded(player.id, Some((skin::tests::png(), false))));
+    assert!(app.body.is_some());
+    shot(&app, "accounts-skin");
+    let before = app.yaw;
+    let _ = app.update(Message::SkinMoved(Point::new(10.0, 0.0)));
+    assert_eq!(app.yaw, before, "not held");
+    let _ = app.update(Message::SkinGrabbed);
+    let _ = app.update(Message::SkinMoved(Point::new(10.0, 0.0)));
+    let _ = app.update(Message::SkinMoved(Point::new(30.0, 0.0)));
+    assert!(app.yaw > before);
+}
+
+#[test]
+fn updates_are_found_and_wait_for_a_restart() {
+    let mut app = app();
+    app.page = Page::Settings(Tab::Launcher);
+    let _ = app.update(Message::CheckUpdate(false));
+    assert_eq!(app.news, News::Checking);
+    let _ = app.update(Message::UpdateFound(false, Err("offline".to_owned())));
+    assert!(app.error.is_none(), "nobody asked");
+    let _ = app.update(Message::UpdateFound(true, Err("offline".to_owned())));
+    assert!(app.error.is_some());
+    let _ = app.update(Message::DismissError);
+    let _ = app.update(Message::UpdateFound(true, Ok(None)));
+    assert!(screen(&app).find("Check now").is_ok());
+    shot(&app, "updates");
+    app.news = News::Restart("9.9.9".to_owned());
+    assert!(screen(&app).find("Version 9.9.9 is ready.").is_ok());
+    assert!(screen(&app).find("Update").is_ok());
+    shot(&app, "updates-ready");
+    app.stage = Some(LaunchStage::Running);
+    let _ = app.update(Message::Restart);
+    assert!(app.error.is_none(), "not while a game runs");
 }

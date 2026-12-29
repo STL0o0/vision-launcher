@@ -1,22 +1,25 @@
 //! Settings, laid out like OneClient's: grouped tabs on the left, a search box, and one card
 //! per setting with its own reset. Rows are plain data, so search covers every tab.
-use iced::widget::{button, column, container, row, scrollable, space, text};
-use iced::{Border, Center, Element, Fill, Shrink};
+use iced::widget::{
+    button, column, container, image, mouse_area, row, scrollable, space, text,
+};
+use iced::{Border, Center, Element, Fill};
 use vision_engine::settings::{Mode, Settings, WhilePlaying};
 use vision_engine::storage::format_bytes;
 
+use crate::chrome::back;
 use crate::ui::{
     Colors, Icon, Kind, MEDIUM, SEMIBOLD, action, border, button_style, card, dropdown, icon,
-    icon_button, input, parse_hex, toggle,
+    fade, icon_button, input, notice, parse_hex, search_input, toggle,
 };
-use crate::{App, Folder, Message, Page, Tab};
+use crate::{App, Folder, Message, News, Page, Tab};
 
 const GROUPS: [(&str, &[Tab]); 2] = [
     (
-        "Launcher",
+        "Launcher settings",
         &[Tab::Launcher, Tab::Java, Tab::Storage, Tab::Appearance],
     ),
-    ("Game", &[Tab::Minecraft, Tab::Accounts]),
+    ("Game settings", &[Tab::Minecraft, Tab::Accounts]),
 ];
 
 const ACCENTS: [&str; 6] = [
@@ -26,6 +29,15 @@ const ACCENTS: [&str; 6] = [
 const WHILE_PLAYING: &[WhilePlaying] = &WhilePlaying::ALL;
 
 impl Tab {
+    /// Its name in the sidebar and over its page
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Launcher => "Launcher settings",
+            Self::Minecraft => "Minecraft settings",
+            _ => self.label(),
+        }
+    }
+
     fn icon(self) -> Icon {
         match self {
             Self::Launcher => Icon::Rocket,
@@ -53,91 +65,122 @@ pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
     let searching = !query.is_empty();
 
     let header = row![
-        text(if searching { "Search" } else { tab.label() })
+        text(if searching { "Search" } else { tab.title() })
             .size(30)
             .font(SEMIBOLD)
+            .color(c.text)
             .width(Fill),
-        input(c, "Search settings", &app.search, 256, Message::Search),
+        search_input(c, "Search settings...", &app.search, 256),
     ]
     .spacing(12)
     .align_y(Center);
 
-    let mut list = column![].spacing(4).width(Fill);
-    let mut section = None;
-    let mut shown = 0;
-    for row in rows(app) {
-        let keep = if searching {
-            row.title.to_lowercase().contains(&query)
-                || row.description.to_lowercase().contains(&query)
-        } else {
-            row.tab == tab
-        };
-        if !keep {
-            continue;
+    let mut list = column![].spacing(6).width(Fill);
+    if tab == Tab::Accounts && !searching {
+        list = list.push(accounts_page(app));
+    } else {
+        let mut section = None;
+        let mut shown = 0;
+        for row in rows(app) {
+            let keep = if searching {
+                row.title.to_lowercase().contains(&query)
+                    || row.description.to_lowercase().contains(&query)
+            } else {
+                row.tab == tab
+            };
+            if !keep {
+                continue;
+            }
+            shown += 1;
+            let heading = if searching { row.tab.title() } else { row.section };
+            if section != Some(heading) {
+                list = list.push(section_header(c, heading));
+                section = Some(heading);
+            }
+            list = list.push(card_row(c, row));
         }
-        shown += 1;
-        let heading = if searching {
-            row.tab.label()
-        } else {
-            row.section
-        };
-        if section != Some(heading) {
-            list = list.push(section_header(c, heading));
-            section = Some(heading);
+        if shown == 0 {
+            list = list.push(text("No setting matches your search.").size(14).color(c.muted));
         }
-        list = list.push(card_row(c, row));
-    }
-    if shown == 0 {
-        list = list.push(text("No setting matches your search.").size(14).color(c.muted));
     }
 
-    row![
-        sidebar(c, tab),
-        column![
-            header,
-            scrollable(container(list).padding(iced::Padding::ZERO.right(16)))
-                .height(Fill)
-                .width(Fill)
-        ]
-        .spacing(16)
-        .width(Fill),
-    ]
-    .spacing(32)
-    .into()
+    let mut page = column![header].spacing(16).width(Fill);
+    if let Some(error) = &app.error {
+        page = page.push(notice(c, error, c.danger));
+    }
+    page = page.push(
+        scrollable(container(list).padding(iced::Padding::ZERO.right(14)))
+            .height(Fill)
+            .width(Fill),
+    );
+    row![sidebar(app, tab), container(page).padding([22, 0])]
+        .spacing(40)
+        .padding(iced::Padding::ZERO.left(32).right(26))
+        .into()
 }
 
-fn sidebar<'a>(c: Colors, active: Tab) -> Element<'a, Message> {
-    let mut list = column![].spacing(2).width(210);
+fn sidebar(app: &App, active: Tab) -> Element<'_, Message> {
+    let c = app.colors();
+    let label = format!("Back to {}", app.before.label());
+    let mut list = column![back(c, label, app.before)].spacing(3).width(225).height(Fill);
     for (label, tabs) in GROUPS {
         list = list.push(section_header(c, label));
         for &tab in tabs {
             let on = tab == active;
-            let ink = if on { c.text } else { c.muted };
             list = list.push(
                 button(
                     row![
-                        icon(tab.icon(), 17.0, ink),
-                        text(tab.label()).size(14).font(MEDIUM).color(ink)
+                        icon(tab.icon(), 18.0, c.text),
+                        text(tab.title()).size(15).color(c.text)
                     ]
                     .spacing(10)
                     .align_y(Center),
                 )
                 .width(Fill)
-                .padding([7, 10])
+                .padding([7, 12])
                 .on_press(Message::Open(Page::Settings(tab)))
                 .style(move |_, status| {
-                    let kind = if on { Kind::Secondary } else { Kind::Ghost };
-                    button_style(c, kind, status)
+                    let mut style = button_style(c, Kind::Ghost, status);
+                    if on {
+                        style.background = Some(c.elevated.into());
+                    }
+                    style
                 }),
             );
         }
     }
-    list.into()
+    list.push(space::vertical())
+        .push(text(about_computer()).size(12).color(c.muted).line_height(1.75))
+        .push(space().height(24))
+        .into()
+}
+
+/// The lines at the sidebar's foot: this launcher and this computer
+fn about_computer() -> &'static str {
+    static ABOUT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+        let system = System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_cpu(CpuRefreshKind::nothing())
+                .with_memory(MemoryRefreshKind::nothing().with_ram()),
+        );
+        let release = if cfg!(debug_assertions) { "dev" } else { "release" };
+        let processor = system.cpus().first().map_or("", |cpu| cpu.brand());
+        // Without its clock, which is in the name of Intel's
+        let processor = processor.split(" CPU @").next().unwrap_or_default().trim();
+        format!(
+            "Vision v{} ({release})\n{}\n{processor}\nRAM Total of {} MB",
+            env!("CARGO_PKG_VERSION"),
+            System::long_os_version().unwrap_or_default(),
+            system.total_memory() / (1 << 20),
+        )
+    });
+    &ABOUT
 }
 
 fn section_header<'a>(c: Colors, label: &'a str) -> Element<'a, Message> {
-    container(text(label).size(13).font(MEDIUM).color(c.muted))
-        .padding(iced::Padding::ZERO.top(12).bottom(6).left(2))
+    container(text(label.to_uppercase()).size(11).font(MEDIUM).color(c.muted))
+        .padding(iced::Padding::ZERO.top(12).bottom(4).left(6))
         .into()
 }
 
@@ -210,27 +253,63 @@ fn launcher(app: &App) -> Vec<Row<'_>> {
         description,
         control,
     };
-    let engine = vision_engine::horizon::installed_build().map_or_else(
-        || "Installed the first time you press Play.".to_owned(),
+    let build = vision_engine::horizon::installed_build();
+    let ours = build.as_deref() == Some(vision_engine::horizon::VISION_BUILD);
+    let engine = build.map_or_else(
+        || "Installed the first time you press Launch.".to_owned(),
         |build| {
+            if ours {
+                return format!(
+                    "Plays Minecraft {} with Vision's own menus.",
+                    vision_engine::horizon::minecraft_version().unwrap_or_default()
+                );
+            }
             format!(
-                "Plays Minecraft {}. Build {build}, checked for updates every 6 hours.",
+                "Plays Minecraft {} with the game's own menus. Build {build}.",
                 vision_engine::horizon::minecraft_version().unwrap_or_default()
             )
         },
     );
     let busy = app.stage.is_some() || app.updating;
+    let own = vision_engine::update::VERSION;
+    let (version, label, message) = match &app.news {
+        _ if app.updating => (format!("Version {own}."), "Updating…", None),
+        News::Checking => (format!("Version {own}."), "Checking…", None),
+        News::Restart(new) => (
+            format!("Version {new} is ready."),
+            "Restart",
+            (!busy).then_some(Message::Restart),
+        ),
+        news => (
+            match news {
+                News::Newest => format!("Version {own}, the newest one."),
+                _ => format!("Version {own}."),
+            },
+            "Check now",
+            (!busy).then_some(Message::CheckUpdate(true)),
+        ),
+    };
+    let kind = if label == "Restart" { Kind::Primary } else { Kind::Secondary };
+    let check = action(c, label, kind, message);
     vec![
         row(
             "General",
             Icon::Rocket,
-            "Horizon engine",
+            "Vision engine",
             engine,
-            action(
-                c,
-                if app.updating { "Updating…" } else { "Update now" },
-                Kind::Secondary,
-                (!busy).then_some(Message::UpdateHorizon),
+            space().into(),
+        ),
+        row("General", Icon::Rocket, "Vision", version, check),
+        row(
+            "General",
+            Icon::Rocket,
+            "Update by itself",
+            "Looks for a newer Vision on GitHub when the launcher opens, and installs it."
+                .to_owned(),
+            resettable(
+                app,
+                toggle(c, s.auto_update, change(s, |s, on| s.auto_update = on)),
+                |s, d| s.auto_update = d.auto_update,
             ),
         ),
         row(
@@ -283,7 +362,7 @@ fn java(app: &App) -> Vec<Row<'_>> {
         icon: Icon::Code,
         title: "Find Java".to_owned(),
         description:
-            "Horizon runs without Java. Java is only used once per update, to prepare its files."
+            "Vision runs without Java. Java is only used once per update, to prepare its files."
                 .to_owned(),
         control: row![
             action(c, "Add from folder", Kind::Secondary, Some(Message::PickJava)),
@@ -360,7 +439,7 @@ fn storage(app: &App) -> Vec<Row<'_>> {
     let mut rows = vec![row(
         "Free up space",
         Icon::Trash,
-        "Old Horizon builds",
+        "Old engine builds",
         if usage.reclaimable > 0 {
             format!(
                 "{} in builds Vision no longer uses.",
@@ -376,7 +455,7 @@ fn storage(app: &App) -> Vec<Row<'_>> {
             "What's using space",
             Icon::Database,
             "Nothing stored yet",
-            "Minecraft is downloaded the first time you press Play.".to_owned(),
+            "Minecraft is downloaded the first time you press Launch.".to_owned(),
             space().into(),
         ));
     }
@@ -524,7 +603,7 @@ fn minecraft(app: &App) -> Vec<Row<'_>> {
             "Game",
             Icon::Cube,
             "Vision's mods",
-            "Install Vision's title screen and sprint toggle. Turn each one on or off in the game, under Options > Mods.",
+            "Install Vision's sprint toggle. Turn it on or off in the game, under Options > Mods.",
             resettable(
                 app,
                 toggle(c, s.vision_mods, change(s, |s, on| s.vision_mods = on)),
@@ -578,84 +657,191 @@ fn minecraft(app: &App) -> Vec<Row<'_>> {
     ]
 }
 
+/// The accounts as the search finds them
 fn accounts(app: &App) -> Vec<Row<'_>> {
-    let c = app.colors();
-    let row = |section, icon, title: String, description: String, control| Row {
+    vec![Row {
         tab: Tab::Accounts,
-        section,
-        icon,
-        title,
-        description,
-        control,
-    };
-    let mut rows = vec![match &app.sign_in {
-        crate::SignIn::Idle => row(
-            "Add account",
-            Icon::Globe,
-            "Microsoft account".to_owned(),
-            "Opens Microsoft's sign-in page in your browser. Vision never sees your password."
-                .to_owned(),
-            action(c, "Sign in", Kind::Primary, Some(Message::SignIn)),
+        section: "Accounts",
+        icon: Icon::Users,
+        title: "Accounts".to_owned(),
+        description: "Add a Microsoft account, or choose which one plays.".to_owned(),
+        control: action(
+            app.colors(),
+            "Open",
+            Kind::Secondary,
+            Some(Message::Open(Page::Settings(Tab::Accounts))),
         ),
-        crate::SignIn::Starting => row(
-            "Add account",
-            Icon::Globe,
-            "Opening your browser…".to_owned(),
-            String::new(),
-            space().into(),
-        ),
-        crate::SignIn::Waiting(session) => row(
-            "Add account",
-            Icon::Globe,
-            "Finish in your browser".to_owned(),
-            format!(
-                "Or open {} on any device and enter {}.",
-                session.verification_uri(),
-                session.user_code()
-            ),
-            row![
-                action(c, "Open again", Kind::Secondary, Some(Message::OpenSignInPage)),
-                action(c, "Cancel", Kind::Secondary, Some(Message::CancelSignIn)),
-            ]
-            .spacing(8)
-            .width(Shrink)
+    }]
+}
+
+/// The active account with its skin, and the list of all of them
+fn accounts_page(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let active = app.active_account();
+    let body: Element<'_, Message> = match &app.body {
+        Some(body) => mouse_area(image(body.clone()).width(160).height(260))
+            .on_press(Message::SkinGrabbed)
+            .on_move(Message::SkinMoved)
+            .on_release(Message::SkinDropped)
+            .on_exit(Message::SkinDropped)
+            .interaction(iced::mouse::Interaction::Grab)
             .into(),
-        ),
-    }];
-    let active = app.active_account().map(|account| account.id);
-    rows.extend(app.accounts.iter().map(|account| {
-        let is_active = active == Some(account.id);
-        let description = if account.needs_sign_in() {
-            "Signed out. Sign in again to play."
-        } else if is_active {
-            "Active account"
-        } else {
-            "Microsoft"
-        };
-        let mut controls = row![].spacing(8).align_y(Center);
-        if !is_active {
-            controls = controls.push(action(
-                c,
-                "Use",
-                Kind::Secondary,
-                Some(Message::UseAccount(account.id)),
-            ));
+        None => container(icon(Icon::Users, 48.0, fade(c.muted, 0.6)))
+            .center_x(160)
+            .center_y(260)
+            .into(),
+    };
+    let body = container(body).style(move |_| container::Style {
+        background: Some(c.component.scale_alpha(0.45).into()),
+        border: border(c.border, 12.0),
+        ..container::Style::default()
+    });
+    let hint = if app.body.is_some() { "Drag to rotate" } else { " " };
+    let body = column![body, text(hint).size(11).color(c.muted)]
+        .spacing(8)
+        .align_x(Center);
+
+    let kind = match active {
+        Some(account) if account.needs_sign_in() => "Signed out. Sign in again to play.",
+        Some(_) => "Microsoft",
+        None => "Add the Microsoft account that owns Minecraft.",
+    };
+    let mut words = column![
+        text("ACTIVE ACCOUNT").size(11).color(c.muted),
+        text(active.map_or("Not signed in", |account| account.username.as_str()))
+            .size(26)
+            .font(SEMIBOLD)
+            .color(c.text),
+        text(kind).size(13).color(c.muted),
+        space().height(8),
+    ]
+    .spacing(5);
+    words = match &app.sign_in {
+        crate::SignIn::Idle => words
+            .push(
+                button(
+                    row![
+                        icon(Icon::Globe, 16.0, c.on_accent),
+                        text("Add Microsoft").size(15).font(MEDIUM)
+                    ]
+                    .spacing(7)
+                    .align_y(Center),
+                )
+                .padding([7, 13])
+                .on_press(Message::SignIn)
+                .style(move |_, status| button_style(c, Kind::Primary, status)),
+            )
+            .push(
+                text("Opens Microsoft's page in your browser. Vision never sees your password.")
+                    .size(12)
+                    .color(c.muted),
+            ),
+        crate::SignIn::Starting => {
+            words.push(text("Opening your browser…").size(14).color(c.text))
         }
+        crate::SignIn::Waiting(session) => words
+            .push(text("Finish in your browser").size(14).font(MEDIUM).color(c.text))
+            .push(
+                text(format!(
+                    "Or open {} on any device and enter {}.",
+                    session.verification_uri(),
+                    session.user_code()
+                ))
+                .size(12)
+                .color(c.muted),
+            )
+            .push(
+                row![
+                    action(c, "Open again", Kind::Secondary, Some(Message::OpenSignInPage)),
+                    action(c, "Cancel", Kind::Secondary, Some(Message::CancelSignIn)),
+                ]
+                .spacing(8),
+            ),
+    };
+    let top = container(row![body, words].spacing(16).align_y(Center))
+        .padding(16)
+        .width(Fill)
+        .style(card(c));
+
+    let mut list = column![
+        top,
+        container(text("YOUR ACCOUNTS").size(12).font(MEDIUM).color(c.muted))
+            .padding(iced::Padding::ZERO.top(14).bottom(2)),
+    ]
+    .spacing(8);
+    if app.accounts.is_empty() {
+        list = list.push(text("No accounts yet.").size(13).color(c.muted));
+    }
+    for account in &app.accounts {
+        list = list.push(account_row(app, account, active.map(|a| a.id) == Some(account.id)));
+    }
+    list.into()
+}
+
+fn account_row<'a>(
+    app: &'a App,
+    account: &'a vision_auth::MinecraftAccount,
+    active: bool,
+) -> Element<'a, Message> {
+    let c = app.colors();
+    let face: Element<'_, Message> = match app.skins.get(&account.id) {
+        Some(skin) => image(skin.face.clone()).width(32).height(32).border_radius(6).into(),
+        None => container(icon(Icon::Users, 18.0, c.muted)).center(32).into(),
+    };
+    let mut name = row![text(&account.username).size(15).font(MEDIUM).color(c.text)]
+        .spacing(8)
+        .align_y(Center);
+    if active {
+        let badge = row![
+            icon(Icon::Check, 11.0, c.accent),
+            text("Default").size(10).color(c.accent)
+        ];
+        name = name.push(
+            container(badge.spacing(4).align_y(Center))
+                .padding([2, 8])
+                .style(move |_| container::Style {
+                    background: Some(fade(c.accent, 0.12).into()),
+                    border: border(c.accent, 10.0),
+                    ..container::Style::default()
+                }),
+        );
+    }
+    let about = if account.needs_sign_in() {
+        "Signed out. Sign in again to play.".to_owned()
+    } else {
+        format!("Microsoft · {}", account.id)
+    };
+    let mut controls = row![].spacing(8).align_y(Center);
+    if !active {
         controls = controls.push(action(
             c,
-            "Remove",
-            Kind::Danger,
-            app.stage
-                .is_none()
-                .then_some(Message::RemoveAccount(account.id)),
+            "Use",
+            Kind::Secondary,
+            Some(Message::UseAccount(account.id)),
         ));
-        row(
-            "Your accounts",
-            if is_active { Icon::Check } else { Icon::Users },
-            account.username.clone(),
-            description.to_owned(),
-            controls.into(),
-        )
-    }));
-    rows
+    }
+    controls = controls.push(icon_button(
+        c,
+        Icon::Trash,
+        app.stage
+            .is_none()
+            .then_some(Message::RemoveAccount(account.id)),
+    ));
+    container(
+        row![
+            face,
+            column![name, text(about).size(11).color(c.muted)].spacing(4).width(Fill),
+            controls,
+        ]
+        .spacing(12)
+        .align_y(Center),
+    )
+    .padding([13, 12])
+    .width(Fill)
+    .style(move |_| container::Style {
+        background: Some(c.elevated.into()),
+        border: border(if active { c.accent } else { c.border }, 12.0),
+        ..container::Style::default()
+    })
+    .into()
 }

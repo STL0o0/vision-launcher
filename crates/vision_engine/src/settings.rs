@@ -42,6 +42,8 @@ pub enum Mode {
 #[serde(default)]
 pub struct Settings {
     pub start_maximized: bool,
+    /// Looks for a newer Vision when the launcher opens, and installs it
+    pub auto_update: bool,
     pub while_playing: WhilePlaying,
     pub mode: Mode,
     /// `#RRGGBB`
@@ -49,7 +51,7 @@ pub struct Settings {
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
-    /// Vision's own title screen, sprint toggle and so on
+    /// Vision's sprint toggle and so on
     pub vision_mods: bool,
     /// `KEY=value` pairs separated by spaces
     pub environment: String,
@@ -62,6 +64,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             start_maximized: false,
+            auto_update: true,
             while_playing: WhilePlaying::default(),
             mode: Mode::default(),
             accent: "#2B4BFF".to_owned(),
@@ -115,7 +118,8 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("vision-settings-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("vision-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("settings.json")

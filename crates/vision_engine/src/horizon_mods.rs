@@ -15,16 +15,13 @@ struct Bundled {
     bytes: &'static [u8],
 }
 
-const BUNDLED: &[Bundled] = &[
-    Bundled {
-        id: "vision_menu",
-        bytes: include_bytes!("../horizon-mods/vision_menu.hmod"),
-    },
-    Bundled {
-        id: "vision_sprint",
-        bytes: include_bytes!("../horizon-mods/vision_sprint.hmod"),
-    },
-];
+const BUNDLED: &[Bundled] = &[Bundled {
+    id: "vision_sprint",
+    bytes: include_bytes!("../horizon-mods/vision_sprint.hmod"),
+}];
+
+/// Mods Vision used to install and no longer does: its menus are part of the engine now
+const RETIRED: &[&str] = &["vision_menu"];
 
 /// Puts Vision's mods into `game_dir`. A failure costs only the mods, never the launch
 pub fn install(game_dir: &Path) {
@@ -36,6 +33,12 @@ pub fn install(game_dir: &Path) {
 fn install_into(game_dir: &Path, mods: &[Bundled]) -> io::Result<()> {
     let dir = game_dir.join(DIR);
     fs::create_dir_all(&dir)?;
+    for id in RETIRED {
+        match fs::remove_file(dir.join(format!("{id}.hmod"))) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+            _ => {}
+        }
+    }
     for bundled in mods {
         let path = dir.join(format!("{}.hmod", bundled.id));
         let current = fs::read(&path).ok();
@@ -109,8 +112,13 @@ mod tests {
             bytes: b"hmod",
         }];
         install_into(&dir, &mods).unwrap();
+        fs::write(dir.join("horizon-mods/vision_menu.hmod"), b"old").unwrap();
         install_into(&dir, &mods).unwrap();
-        assert_eq!(fs::read(dir.join("horizon-mods/demo.hmod")).unwrap(), b"hmod");
+        assert!(!dir.join("horizon-mods/vision_menu.hmod").exists());
+        assert_eq!(
+            fs::read(dir.join("horizon-mods/demo.hmod")).unwrap(),
+            b"hmod"
+        );
         assert_eq!(
             fs::read_to_string(dir.join(LIST)).unwrap(),
             "mod.demo:true\n"
@@ -122,7 +130,11 @@ mod tests {
     fn the_bundled_mods_are_real_packages() {
         for bundled in BUNDLED {
             // A .hmod is a zip
-            assert!(bundled.bytes.starts_with(b"PK"), "{} isn't a package", bundled.id);
+            assert!(
+                bundled.bytes.starts_with(b"PK"),
+                "{} isn't a package",
+                bundled.id
+            );
         }
     }
 }

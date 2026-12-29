@@ -7,6 +7,8 @@ mod java_store;
 mod launch;
 pub mod settings;
 pub mod storage;
+pub mod update;
+pub mod worlds;
 
 use std::sync::Arc;
 
@@ -27,10 +29,14 @@ pub enum EngineError {
     NoAccount,
     #[error("{0} is signed out. Sign in again to play.")]
     SignedOut(String),
-    #[error("Horizon has no build for this computer.")]
+    #[error("Vision has no build for this computer.")]
     Unsupported,
-    #[error("Horizon: {0}")]
+    #[error("Vision: {0}")]
     Horizon(String),
+    #[error("Updating Vision failed: {0}")]
+    Update(String),
+    #[error("The skin could not be loaded: {0}")]
+    Skin(String),
     #[error("The {0} command failed: {1}")]
     Hook(&'static str, String),
     #[error("The game could not start: {0}")]
@@ -89,9 +95,35 @@ impl Launcher {
         McCtx::new(self.net.clone(), self.events.clone())
     }
 
-    /// Installs a newer Horizon nightly if there is one
-    pub async fn update_horizon(&self) -> EngineResult<()> {
-        let progress = GroupedProgressSession::start(&self.events, "Updating Horizon");
-        horizon::update_now(&self.net, &self.events, &progress).await
+    /// A player's skin as Mojang has it: the PNG, and whether its arms are the slim ones
+    pub async fn skin(&self, player: uuid::Uuid) -> EngineResult<Option<(Vec<u8>, bool)>> {
+        let id = player.simple().to_string();
+        let profile = vision_mc::fetch_player_profile_view(&self.net, &id, None).await?;
+        let Some(url) = profile.skin_url else {
+            return Ok(None);
+        };
+        let failed = |err: reqwest::Error| EngineError::Skin(err.to_string());
+        let answer = self.net.http().get(url).send().await.map_err(failed)?;
+        let png = answer
+            .error_for_status()
+            .map_err(failed)?
+            .bytes()
+            .await
+            .map_err(failed)?;
+        Ok(Some((png.to_vec(), profile.is_slim)))
+    }
+
+    /// Looks for a newer Vision on GitHub
+    pub async fn check_update(&self) -> EngineResult<Option<update::Update>> {
+        let builds = horizon::builds_dir()?;
+        update::check(&self.net, &update::feed(), &builds, update::VERSION).await
+    }
+
+    /// Puts `update` in place. The game must not be running
+    pub async fn install_update(&self, update: &update::Update) -> EngineResult<()> {
+        let progress = GroupedProgressSession::start(&self.events, "Updating Vision");
+        let exe = std::env::current_exe()?;
+        let builds = horizon::builds_dir()?;
+        update::install(&self.net, &self.events, &progress, update, &builds, Some(&exe)).await
     }
 }

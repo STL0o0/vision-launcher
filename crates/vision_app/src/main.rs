@@ -1,26 +1,34 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod activity;
+mod art;
+mod chrome;
 mod home;
+mod pages;
 mod settings_view;
+mod skin;
 mod ui;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use iced::widget::{button, column, container, row, space, text};
-use iced::{Center, Element, Fill, Task, Theme, window};
+use iced::widget::image;
+use iced::{Element, Point, Task, Theme, window};
 use uuid::Uuid;
 use vision_auth::{LoginPageCopy, MicrosoftLoginSession, MinecraftAccount};
 use vision_common::paths;
 use vision_engine::settings::WhilePlaying;
 use vision_engine::storage::{self, Usage};
+use vision_engine::worlds::{self, World};
+use vision_engine::update::{self, Update};
 use vision_engine::{Launcher, Settings};
 use vision_events::{EventReceiver, LaunchStage};
 use vision_java::JavaRuntime;
 
 use activity::{Activity, Step};
-use ui::{Colors, Icon, Kind, MEDIUM, SEMIBOLD, button_style, icon, notice};
+use skin::Skin;
+use ui::Colors;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -48,7 +56,41 @@ impl Tab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Home,
+    Versions,
+    Worlds,
+    Screenshots,
     Settings(Tab),
+}
+
+impl Page {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Home => "Home",
+            Self::Versions => "Versions",
+            Self::Worlds => "Worlds",
+            Self::Screenshots => "Screenshots",
+            Self::Settings(_) => "Settings",
+        }
+    }
+}
+
+/// Which worlds are listed
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorldFilter {
+    All,
+    Survival,
+    Creative,
+    Hardcore,
+}
+
+/// What the window's frame would do, if it had one
+#[derive(Debug, Clone, Copy)]
+pub enum WindowAction {
+    Drag,
+    Resize(window::Direction),
+    Minimize,
+    Maximize,
+    Close,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -56,6 +98,9 @@ pub enum Folder {
     Data,
     Game,
     Log,
+    Screenshots,
+    /// The chosen world's
+    World,
 }
 
 pub enum SignIn {
@@ -70,13 +115,28 @@ pub enum Message {
     Search(String),
     Change(Box<Settings>),
     DismissError,
+    ToggleBell,
+    Window(WindowAction),
+    Resized,
+    Maximized(bool),
     OpenFolder(Folder),
+    OpenShot(PathBuf),
+    /// The world to start in, by its folder, or the title screen
+    Pick(Option<String>),
+    Filter(WorldFilter),
+    SkinLoaded(Uuid, Option<(Vec<u8>, bool)>),
+    SkinGrabbed,
+    SkinMoved(Point),
+    SkinDropped,
     Activity(Activity),
 
     Play,
     GameEnded(Result<(), String>),
-    UpdateHorizon,
-    HorizonUpdated(Result<(), String>),
+    /// Look for a newer Vision; whether the player asked for it
+    CheckUpdate(bool),
+    UpdateFound(bool, Result<Option<Update>, String>),
+    Updated(Result<(), String>),
+    Restart,
 
     AccountsLoaded(Vec<MinecraftAccount>, Option<Uuid>),
     SignIn,
@@ -98,13 +158,45 @@ pub enum Message {
     CleanUp,
 }
 
+/// What is known about newer versions
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum News {
+    Unknown,
+    Checking,
+    Newest,
+    /// This version is in place, and used from the next start on
+    Restart(String),
+}
+
+/// The body starts turned a little, so that it looks solid
+const START_YAW: f32 = 0.45;
+
 pub struct App {
     launcher: Arc<Launcher>,
     settings: Settings,
     data_dir: String,
     page: Page,
+    /// The page that settings lead back to
+    before: Page,
+    maximized: bool,
     search: String,
     error: Option<String>,
+    /// The errors of this run, oldest first
+    notes: Vec<String>,
+    unread: bool,
+    bell_open: bool,
+
+    worlds: Vec<World>,
+    pick: Option<String>,
+    filter: WorldFilter,
+    shots: Vec<(PathBuf, image::Handle)>,
+
+    skins: HashMap<Uuid, Skin>,
+    /// The active account's body as it is turned now
+    body: Option<image::Handle>,
+    yaw: f32,
+    /// Where the pointer was last while it turns the body
+    grabbed: Option<Option<f32>>,
 
     accounts: Vec<MinecraftAccount>,
     default_account: Option<Uuid>,
@@ -114,6 +206,9 @@ pub struct App {
     stage: Option<LaunchStage>,
     step: Option<Step>,
     updating: bool,
+    /// Found, and waiting for the game to close
+    found: Option<Update>,
+    news: News,
     has_log: bool,
 
     runtimes: Vec<JavaRuntime>,
@@ -130,14 +225,29 @@ impl App {
                 .map(|dir| dir.display().to_string())
                 .unwrap_or_default(),
             page: Page::Home,
+            before: Page::Home,
+            maximized: false,
             search: String::new(),
             error: None,
+            notes: Vec::new(),
+            unread: false,
+            bell_open: false,
+            worlds: worlds::worlds().unwrap_or_default(),
+            pick: None,
+            filter: WorldFilter::All,
+            shots: Vec::new(),
+            skins: HashMap::new(),
+            body: None,
+            yaw: START_YAW,
+            grabbed: None,
             accounts: Vec::new(),
             default_account: None,
             sign_in: SignIn::Idle,
             stage: None,
             step: None,
             updating: false,
+            found: None,
+            news: News::Unknown,
             has_log: vision_engine::log_file().is_ok_and(|log| log.is_file()),
             runtimes: Vec::new(),
             scanning: false,
@@ -154,6 +264,63 @@ impl App {
             .iter()
             .find(|account| Some(account.id) == self.default_account)
             .or_else(|| self.accounts.first())
+    }
+
+    /// The world the game starts in
+    pub fn picked(&self) -> Option<&World> {
+        let folder = self.pick.as_ref()?;
+        self.worlds.iter().find(|world| world.folder == *folder)
+    }
+
+    /// Shows an error, and keeps it under the bell
+    fn fail(&mut self, error: String) {
+        if self.notes.last() != Some(&error) {
+            self.notes.push(error.clone());
+        }
+        if self.notes.len() > 8 {
+            self.notes.remove(0);
+        }
+        self.unread = !self.bell_open;
+        self.error = Some(error);
+    }
+
+    fn fail_if(&mut self, error: Option<String>) {
+        self.error = None;
+        if let Some(error) = error {
+            self.fail(error);
+        }
+    }
+
+    fn turn_body(&mut self) {
+        let skin = self.active_account().and_then(|account| self.skins.get(&account.id));
+        self.body = skin.map(|skin| skin.body(self.yaw));
+    }
+
+    fn load_skins(&self) -> Task<Message> {
+        let missing = self
+            .accounts
+            .iter()
+            .filter(|account| account.is_microsoft() && !self.skins.contains_key(&account.id));
+        Task::batch(missing.map(|account| {
+            let (launcher, id) = (self.launcher.clone(), account.id);
+            Task::perform(
+                async move {
+                    launcher.skin(id).await.unwrap_or_else(|err| {
+                        tracing::warn!(%err, "could not load a skin");
+                        None
+                    })
+                },
+                move |skin| Message::SkinLoaded(id, skin),
+            )
+        }))
+    }
+
+    /// Reads the worlds and screenshots again
+    fn look_again(&mut self) {
+        self.worlds = worlds::worlds().unwrap_or_default();
+        if self.picked().is_none() {
+            self.pick = None;
+        }
     }
 
     fn load_accounts(&self) -> Task<Message> {
@@ -185,8 +352,23 @@ impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Open(page) => {
+                if !matches!(self.page, Page::Settings(_)) {
+                    self.before = self.page;
+                }
                 self.page = page;
                 self.search.clear();
+                self.grabbed = None;
+                match page {
+                    Page::Home | Page::Versions | Page::Worlds => self.look_again(),
+                    Page::Screenshots => {
+                        let shots = worlds::screenshots(30).unwrap_or_default();
+                        self.shots = shots
+                            .into_iter()
+                            .map(|path| (path.clone(), image::Handle::from_path(path)))
+                            .collect();
+                    }
+                    Page::Settings(_) => {}
+                }
                 return match page {
                     Page::Settings(Tab::Java) => self.load_java(false),
                     Page::Settings(Tab::Storage) => measure(),
@@ -197,13 +379,57 @@ impl App {
             Message::Change(settings) => {
                 self.settings = *settings;
                 if let Err(err) = self.settings.save() {
-                    self.error = Some(format!("Your settings could not be saved: {err}"));
+                    self.fail(format!("Your settings could not be saved: {err}"));
                 }
             }
             Message::DismissError => self.error = None,
+            Message::ToggleBell => {
+                self.bell_open = !self.bell_open;
+                self.unread = false;
+            }
+            Message::Window(action) => {
+                return window::latest().and_then(move |id| match action {
+                    WindowAction::Drag => window::drag(id),
+                    WindowAction::Resize(direction) => window::drag_resize(id, direction),
+                    WindowAction::Minimize => window::minimize(id, true),
+                    WindowAction::Maximize => window::toggle_maximize(id),
+                    WindowAction::Close => window::close(id),
+                });
+            }
+            Message::Resized => {
+                return window::latest()
+                    .and_then(window::is_maximized)
+                    .map(Message::Maximized);
+            }
+            Message::Maximized(maximized) => self.maximized = maximized,
+            Message::Pick(world) => self.pick = world,
+            Message::Filter(filter) => self.filter = filter,
+            Message::OpenShot(path) => {
+                if let Err(err) = open::that_detached(path) {
+                    self.fail(words(err));
+                }
+            }
+            Message::SkinLoaded(id, skin) => {
+                if let Some(skin) = skin.and_then(|(png, slim)| Skin::read(&png, slim)) {
+                    self.skins.insert(id, skin);
+                    self.turn_body();
+                }
+            }
+            Message::SkinGrabbed => self.grabbed = Some(None),
+            Message::SkinDropped => self.grabbed = None,
+            Message::SkinMoved(at) => {
+                if let Some(last) = &mut self.grabbed {
+                    let moved = at.x - last.unwrap_or(at.x);
+                    *last = Some(at.x);
+                    if moved != 0.0 {
+                        self.yaw += moved * 0.012;
+                        self.turn_body();
+                    }
+                }
+            }
             Message::OpenFolder(folder) => {
-                if let Err(err) = open_folder(folder) {
-                    self.error = Some(err);
+                if let Err(err) = self.open_folder(folder) {
+                    self.fail(err);
                 }
             }
             Message::Activity(activity) => return self.on_activity(activity),
@@ -215,8 +441,9 @@ impl App {
                 self.error = None;
                 self.stage = Some(LaunchStage::Checking);
                 let (launcher, settings) = (self.launcher.clone(), self.settings.clone());
+                let world = self.picked().map(|world| world.folder.clone());
                 return Task::perform(
-                    async move { launcher.play(&settings).await.map_err(words) },
+                    async move { launcher.play(&settings, world.as_deref()).await.map_err(words) },
                     Message::GameEnded,
                 );
             }
@@ -224,30 +451,70 @@ impl App {
                 self.stage = None;
                 self.step = None;
                 self.has_log = vision_engine::log_file().is_ok_and(|log| log.is_file());
-                self.error = result.err();
+                self.look_again();
+                self.fail_if(result.err());
                 let show = window::latest().and_then(|id| window::minimize(id, false));
                 // A failed token renewal marks the account as signed out
-                return Task::batch([self.load_accounts(), show]);
+                return Task::batch([self.load_accounts(), show, self.install_found()]);
             }
-            Message::UpdateHorizon => {
+            Message::CheckUpdate(asked) => {
+                if self.updating || self.news == News::Checking {
+                    return Task::none();
+                }
+                self.news = News::Checking;
+                let launcher = self.launcher.clone();
+                return Task::perform(
+                    async move { launcher.check_update().await.map_err(words) },
+                    move |found| Message::UpdateFound(asked, found),
+                );
+            }
+            Message::UpdateFound(asked, found) => match found {
+                Ok(Some(update)) => {
+                    self.news = News::Unknown;
+                    self.found = Some(update);
+                    return self.install_found();
+                }
+                Ok(None) => self.news = News::Newest,
+                Err(err) => {
+                    self.news = News::Unknown;
+                    tracing::warn!(%err, "could not look for updates");
+                    // Being offline is no reason to greet anyone with an error
+                    if asked {
+                        self.fail(err);
+                    }
+                }
+            },
+            Message::Updated(result) => {
+                self.updating = false;
+                self.step = None;
+                match (self.found.take(), result) {
+                    (_, Err(err)) => {
+                        self.news = News::Unknown;
+                        self.fail(err);
+                    }
+                    (Some(update), Ok(())) if update.needs_restart() => {
+                        self.news = News::Restart(update.version);
+                    }
+                    _ => self.news = News::Newest,
+                }
+            }
+            Message::Restart => {
                 if self.stage.is_some() || self.updating {
                     return Task::none();
                 }
-                self.updating = true;
-                let launcher = self.launcher.clone();
-                return Task::perform(
-                    async move { launcher.update_horizon().await.map_err(words) },
-                    Message::HorizonUpdated,
-                );
-            }
-            Message::HorizonUpdated(result) => {
-                self.updating = false;
-                self.error = result.err();
+                let again = std::env::current_exe()
+                    .and_then(|exe| std::process::Command::new(exe).spawn());
+                match again {
+                    Ok(_) => return iced::exit(),
+                    Err(err) => self.fail(format!("Vision could not start again: {err}")),
+                }
             }
 
             Message::AccountsLoaded(accounts, default) => {
                 self.accounts = accounts;
                 self.default_account = default;
+                self.turn_body();
+                return self.load_skins();
             }
             Message::SignIn => {
                 self.error = None;
@@ -265,7 +532,7 @@ impl App {
                 );
             }
             Message::SignInReady(Err(err)) => {
-                self.error = Some(err);
+                self.fail(err);
                 self.sign_in = SignIn::Idle;
             }
             Message::SignInReady(Ok(session)) => {
@@ -305,12 +572,12 @@ impl App {
                 let current = matches!(&self.sign_in, SignIn::Waiting(session) if session.browser.state == attempt);
                 if current {
                     self.sign_in = SignIn::Idle;
-                    self.error = result.err();
+                    self.fail_if(result.err());
                 }
                 return self.load_accounts();
             }
             Message::AccountsChanged(result) => {
-                self.error = result.err();
+                self.fail_if(result.err());
                 return self.load_accounts();
             }
             Message::UseAccount(id) => {
@@ -361,12 +628,12 @@ impl App {
                 self.scanning = false;
                 match result {
                     Ok(runtimes) => self.runtimes = runtimes,
-                    Err(err) => self.error = Some(err),
+                    Err(err) => self.fail(err),
                 }
             }
 
             Message::UsageMeasured(Ok(usage)) => self.usage = Some(usage),
-            Message::UsageMeasured(Err(err)) => self.error = Some(err),
+            Message::UsageMeasured(Err(err)) => self.fail(err),
             Message::CleanUp => {
                 return Task::perform(
                     async {
@@ -380,6 +647,22 @@ impl App {
         Task::none()
     }
 
+    /// Installs the update that was found, once no game runs
+    fn install_found(&mut self) -> Task<Message> {
+        let Some(update) = self.found.clone() else {
+            return Task::none();
+        };
+        if self.stage.is_some() || self.updating {
+            return Task::none();
+        }
+        self.updating = true;
+        let launcher = self.launcher.clone();
+        Task::perform(
+            async move { launcher.install_update(&update).await.map_err(words) },
+            Message::Updated,
+        )
+    }
+
     /// Runs an account change, then shows the accounts as they are now
     fn after(
         &self,
@@ -391,7 +674,7 @@ impl App {
     fn on_activity(&mut self, activity: Activity) -> Task<Message> {
         self.step = activity.step;
         if let Some(error) = activity.error {
-            self.error = Some(error);
+            self.fail(error);
         }
         let Some(stage) = activity.stage else {
             return Task::none();
@@ -417,58 +700,37 @@ impl App {
             && let Err(err) = open::that_detached(session.auth_url())
         {
             tracing::warn!(%err, "could not open the browser");
-            self.error =
-                Some("Your browser could not be opened. Use the code below instead.".to_owned());
+            self.fail("Your browser could not be opened. Use the code below instead.".to_owned());
         }
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let c = self.colors();
-        let nav = |label, image, page: Page, on: bool| {
-            let ink = if on { c.text } else { c.muted };
-            button(
-                row![
-                    icon(image, 16.0, ink),
-                    text(label).size(14).font(MEDIUM).color(ink)
-                ]
-                .spacing(8)
-                .align_y(Center),
-            )
-            .padding([8, 14])
-            .on_press(Message::Open(page))
-            .style(move |_, status| {
-                button_style(c, if on { Kind::Secondary } else { Kind::Ghost }, status)
-            })
-        };
-        let account = self
-            .active_account()
-            .map_or("Not signed in", |account| account.username.as_str());
-        let top = row![
-            icon(Icon::Vision, 26.0, c.text),
-            text("Vision").size(18).font(SEMIBOLD),
-            space().width(16),
-            nav("Home", Icon::Play, Page::Home, self.page == Page::Home),
-            nav(
-                "Settings",
-                Icon::Settings,
-                Page::Settings(Tab::Launcher),
-                matches!(self.page, Page::Settings(_))
-            ),
-            space::horizontal(),
-            nav(account, Icon::Users, Page::Settings(Tab::Accounts), false),
-        ]
-        .spacing(8)
-        .align_y(Center);
-
-        let mut page = column![top].spacing(20);
-        if let Some(error) = &self.error {
-            page = page.push(notice(c, error, c.danger));
-        }
-        page = page.push(match self.page {
+        let page = match self.page {
             Page::Home => home::view(self),
+            Page::Versions => pages::versions(self),
+            Page::Worlds => pages::worlds(self),
+            Page::Screenshots => pages::screenshots(self),
             Page::Settings(tab) => settings_view::view(self, tab),
-        });
-        container(page).padding([20, 28]).width(Fill).height(Fill).into()
+        };
+        chrome::frame(self, page)
+    }
+
+    fn open_folder(&self, folder: Folder) -> Result<(), String> {
+        let game = || vision_engine::instance_dir().map_err(words);
+        let path = match folder {
+            Folder::Data => paths::data_dir().map_err(words)?.to_path_buf(),
+            Folder::Game => game()?,
+            Folder::Log => vision_engine::log_file().map_err(words)?,
+            Folder::Screenshots => game()?.join("screenshots"),
+            Folder::World => match self.picked() {
+                Some(world) => world.path.clone(),
+                None => game()?.join("saves"),
+            },
+        };
+        if !matches!(folder, Folder::Log) {
+            std::fs::create_dir_all(&path).map_err(words)?;
+        }
+        open::that_detached(path).map_err(words)
     }
 
     fn theme(&self) -> Theme {
@@ -485,18 +747,6 @@ fn measure() -> Task<Message> {
         async { storage::measure().await.map_err(words) },
         Message::UsageMeasured,
     )
-}
-
-fn open_folder(folder: Folder) -> Result<(), String> {
-    let path = match folder {
-        Folder::Data => paths::data_dir().map_err(words)?.to_path_buf(),
-        Folder::Game => vision_engine::instance_dir().map_err(words)?,
-        Folder::Log => vision_engine::log_file().map_err(words)?,
-    };
-    if !matches!(folder, Folder::Log) {
-        std::fs::create_dir_all(&path).map_err(words)?;
-    }
-    open::that_detached(path).map_err(words)
 }
 
 /// What the browser shows when Microsoft hands back to Vision
@@ -517,6 +767,12 @@ const FONTS: [&[u8]; 3] = [
     include_bytes!("../assets/fonts/Poppins/Poppins-SemiBold.ttf"),
 ];
 
+fn app_icon() -> Option<window::Icon> {
+    let picture = ::image::load_from_memory(include_bytes!("../assets/icon.png")).ok()?;
+    let (width, height) = (picture.width(), picture.height());
+    window::icon::from_rgba(picture.into_rgba8().into_raw(), width, height).ok()
+}
+
 fn main() -> iced::Result {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -528,6 +784,8 @@ fn main() -> iced::Result {
     if let Some(dir) = std::env::var_os("VISION_DATA_DIR") {
         paths::set_launcher_dir(PathBuf::from(dir));
     }
+
+    update::tidy();
 
     let loaded = tokio::runtime::Runtime::new()
         .map_err(words)
@@ -553,17 +811,25 @@ fn main() -> iced::Result {
         let events = receiver.map_or_else(Task::none, |receiver| {
             Task::run(activity::watch(receiver), Message::Activity)
         });
-        let start = Task::batch([app.load_accounts(), events]);
+        let look = if app.settings.auto_update {
+            Task::done(Message::CheckUpdate(false))
+        } else {
+            Task::none()
+        };
+        let start = Task::batch([app.load_accounts(), events, look]);
         (app, start)
     };
     let mut app = iced::application(boot, App::update, App::view)
         .title("Vision")
         .theme(App::theme)
+        .subscription(|_| window::resize_events().map(|_| Message::Resized))
         .default_font(ui::REGULAR)
         .window(window::Settings {
-            size: iced::Size::new(1120.0, 720.0),
-            min_size: Some(iced::Size::new(880.0, 560.0)),
+            size: iced::Size::new(1200.0, 800.0),
+            min_size: Some(iced::Size::new(960.0, 640.0)),
             maximized,
+            decorations: false,
+            icon: app_icon(),
             ..window::Settings::default()
         });
     for font in FONTS {

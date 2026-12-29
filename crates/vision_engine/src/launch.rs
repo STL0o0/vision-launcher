@@ -25,14 +25,15 @@ pub fn log_file() -> EngineResult<PathBuf> {
 }
 
 impl Launcher {
-    /// Runs the game from download to exit. Progress and stages go to the event bus
-    pub async fn play(&self, settings: &Settings) -> EngineResult<()> {
-        let result = self.run(settings).await;
+    /// Runs the game from download to exit, straight into `world` (a folder of `saves`) if one is
+    /// given. Progress and stages go to the event bus
+    pub async fn play(&self, settings: &Settings, world: Option<&str>) -> EngineResult<()> {
+        let result = self.run(settings, world).await;
         self.events.game_stage(INSTANCE, LaunchStage::Exited);
         result
     }
 
-    async fn run(&self, settings: &Settings) -> EngineResult<()> {
+    async fn run(&self, settings: &Settings, world: Option<&str>) -> EngineResult<()> {
         let stage = |stage| self.events.game_stage(INSTANCE, stage);
         stage(LaunchStage::Checking);
         if !horizon::supported() {
@@ -62,20 +63,71 @@ impl Launcher {
         }
         run_hook("pre-launch", &settings.pre_launch, &game_dir).await?;
 
+        let mut world = world;
+        let mut crash = None;
+        let status = loop {
+            let status = self
+                .start(
+                    settings,
+                    &engine,
+                    &account,
+                    &game_dir,
+                    world,
+                    crash.is_some(),
+                )
+                .await?;
+            tracing::info!(%status, "the game closed");
+            let next = again(&game_dir);
+            if status.success() || next.is_none() || next == crash {
+                break status;
+            }
+            // Vision's crash screen, which has the way back into the world, comes first
+            tracing::info!("the game crashed and is started again");
+            (crash, world) = (next, None);
+        };
+        run_hook("post-exit", &settings.post_exit, &game_dir).await?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(EngineError::Crashed(status))
+        }
+    }
+
+    /// Runs the prepared game until it closes. `again` is after a crash, whose output stays in
+    /// the log
+    async fn start(
+        &self,
+        settings: &Settings,
+        engine: &horizon::HorizonLaunch,
+        account: &vision_auth::MinecraftAccount,
+        game_dir: &Path,
+        world: Option<&str>,
+        again: bool,
+    ) -> EngineResult<std::process::ExitStatus> {
         let mut command = game_command(&settings.wrapper, &engine.client);
         for (key, value) in settings.environment_pairs() {
             command.env(key, value);
         }
-        let log = std::fs::File::create(log_file()?)?;
+        let log = std::fs::File::options()
+            .create(true)
+            .write(true)
+            .append(again)
+            .truncate(!again)
+            .open(log_file()?)?;
         command
             .args(engine.args(
-                &game_dir,
-                &game_dir,
+                game_dir,
+                game_dir,
                 settings.width.max(320),
                 settings.height.max(240),
                 settings.fullscreen,
             ))
-            .current_dir(&game_dir)
+            .args(
+                world
+                    .into_iter()
+                    .flat_map(|world| ["--quickPlaySingleplayer", world]),
+            )
+            .current_dir(game_dir)
             .stdin(Stdio::piped())
             .stdout(log.try_clone()?)
             .stderr(log);
@@ -84,17 +136,9 @@ impl Launcher {
         let mut child = command
             .spawn()
             .map_err(|err| EngineError::Spawn(err.to_string()))?;
-        horizon::write_session(&mut child, &horizon::session_json(&account)).await;
-        stage(LaunchStage::Running);
-
-        let status = child.wait().await?;
-        tracing::info!(%status, "the game closed");
-        run_hook("post-exit", &settings.post_exit, &game_dir).await?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(EngineError::Crashed(status))
-        }
+        horizon::write_session(&mut child, &horizon::session_json(account)).await;
+        self.events.game_stage(INSTANCE, LaunchStage::Running);
+        Ok(child.wait().await?)
     }
 
     async fn prepare(
@@ -153,6 +197,14 @@ impl Launcher {
         )
         .await
     }
+}
+
+/// When the crash was that the game wants to be started again after (Vision's Crash Screen). The
+/// game itself counts them, and stops asking after a few
+fn again(game_dir: &Path) -> Option<u64> {
+    let note = std::fs::read(game_dir.join("vision").join("last-crash.json")).ok()?;
+    let note: serde_json::Value = serde_json::from_slice(&note).ok()?;
+    note["again"].as_bool()?.then(|| note["at"].as_u64())?
 }
 
 /// `client`, or the wrapper command with `client` as its last argument
@@ -244,6 +296,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_crash_says_whether_to_start_again() {
+        let dir = std::env::temp_dir().join(format!("vision-again-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vision")).unwrap();
+        assert_eq!(again(&dir), None);
+        let note = |text: &str| std::fs::write(dir.join("vision/last-crash.json"), text).unwrap();
+        note(r#"{"at":7,"again":true}"#);
+        assert_eq!(again(&dir), Some(7));
+        note(r#"{"at":7,"again":false}"#);
+        assert_eq!(again(&dir), None);
+        note("half a no");
+        assert_eq!(again(&dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// Downloads Minecraft and Horizon for real (over 1 GB) and prepares them, everything Play
     /// does before it needs an account:
     /// `VISION_DATA_DIR=<folder> cargo test -p vision_engine -- --ignored --nocapture`
@@ -258,7 +325,7 @@ mod tests {
         let engine = launcher.prepare(&progress).await.unwrap();
         assert!(engine.client.is_file());
         assert!(engine.resources.is_dir());
-        println!("Horizon {} is ready", engine.version);
+        println!("Vision {} is ready", engine.version);
     }
 
     #[tokio::test]

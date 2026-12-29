@@ -49,7 +49,15 @@ fn resolve_default_dir() -> PathsResult<PathBuf> {
         return Ok(legacy);
     }
 
-    standard_dir()
+    let standard = standard_dir()?;
+    // Who only ever ran development builds keeps their accounts and worlds in a release
+    if !cfg!(debug_assertions) && !standard.exists() {
+        let dev = organization_dir()?.join("Launcher-dev");
+        if dev.join("auth.json").is_file() {
+            return Ok(dev);
+        }
+    }
+    Ok(standard)
 }
 
 pub fn standard_dir() -> PathsResult<PathBuf> {

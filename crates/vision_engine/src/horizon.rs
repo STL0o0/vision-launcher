@@ -13,16 +13,16 @@ use std::time::Duration;
 use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use interfrost::api::minecraft::{DownloadType, VersionInfo};
-use vision_auth::MinecraftAccount;
-use vision_common::paths;
-use vision_events::{EventBus, GroupedProgressChild, GroupedProgressSession, TaskCategory};
-use vision_net::{RequestClient, ResponseNotifyOptions, ResponseOptions};
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
+use vision_auth::MinecraftAccount;
+use vision_common::paths;
+use vision_events::{EventBus, GroupedProgressChild, GroupedProgressSession, TaskCategory};
+use vision_net::{RequestClient, ResponseNotifyOptions, ResponseOptions};
 
-use crate::{EngineError, EngineResult};
+use crate::{EngineError, EngineResult, update};
 
 const NIGHTLY_RELEASE: &str =
     "https://api.github.com/repos/horizon-rust/horizon/releases/tags/nightly";
@@ -59,6 +59,11 @@ const ARCHIVE: Option<&str> = Some("horizon-macos-x64.zip");
     ),
 )))]
 const ARCHIVE: Option<&str> = None;
+
+/// The build with Vision's own interface, made from our copy of Horizon's source
+/// (`tools/install-engine.ps1`). While its folder exists it is the one played, and never updated
+/// from Horizon's nightlies: those have Minecraft's own menus
+pub const VISION_BUILD: &str = "vision";
 
 const EXE: &str = if cfg!(windows) { ".exe" } else { "" };
 
@@ -172,19 +177,6 @@ pub async fn install(
     Ok(Build { dir, api })
 }
 
-/// Looks for a newer nightly now instead of waiting for [`RECHECK`]
-pub async fn update_now(
-    requester: &RequestClient,
-    events: &EventBus,
-    progress: &GroupedProgressSession,
-) -> EngineResult<()> {
-    if let Some(mut current) = read_current() {
-        current.checked_at = None;
-        write_current(&current);
-    }
-    install(requester, events, progress).await.map(|_| ())
-}
-
 /// Folders of builds that are no longer the current one, and unfinished unpacks
 #[must_use]
 pub fn old_builds() -> Vec<PathBuf> {
@@ -244,7 +236,7 @@ pub async fn prepare(
             .and_then(Path::parent)
             .ok_or_else(|| horizon("could not find the Java home".to_owned()))?;
 
-        let child = progress.child("Preparing Horizon", 1000, TaskCategory::Packages);
+        let child = progress.child("Preparing Vision", 1000, TaskCategory::Packages);
         let inputs = PrepareInputs {
             preparer: &preparer,
             server_jar: &server_jar,
@@ -449,7 +441,9 @@ async fn pinned_version_json(
     mc_version: &str,
     pinned: &str,
 ) -> EngineResult<PathBuf> {
-    let path = root.join("game").join(format!("{mc_version}-{pinned}.json"));
+    let path = root
+        .join("game")
+        .join(format!("{mc_version}-{pinned}.json"));
     if path.is_file() {
         return Ok(path);
     }
@@ -535,6 +529,26 @@ struct Asset {
     browser_download_url: String,
 }
 
+async fn first_engine(
+    requester: &RequestClient,
+    events: &EventBus,
+    progress: &GroupedProgressSession,
+    builds: &Path,
+) -> EngineResult<()> {
+    let update = update::check(requester, &update::feed(), builds, update::VERSION).await?;
+    match update {
+        Some(update) => {
+            update::install(requester, events, progress, &update, builds, None).await
+        }
+        None => Ok(()),
+    }
+}
+
+/// Where the builds are installed
+pub(crate) fn builds_dir() -> EngineResult<PathBuf> {
+    Ok(horizon_dir()?.join("builds"))
+}
+
 /// The installed build's folder, updated from the signed nightly at most every [`RECHECK`]
 async fn ensure_build(
     requester: &RequestClient,
@@ -544,6 +558,22 @@ async fn ensure_build(
     let root = horizon_dir()?;
     let builds = root.join("builds");
     let current = read_current();
+    let ours = builds.join(VISION_BUILD);
+    // Vision's own engine first; Horizon's nightly, with the game's plain menus, only where
+    // there is none
+    if find_program(&ours, "horizon-client").is_err()
+        && let Err(err) = first_engine(requester, events, progress, &builds).await
+    {
+        tracing::warn!(error = %err, "could not get Vision's engine; using Horizon's");
+    }
+    if find_program(&ours, "horizon-client").is_ok() {
+        write_current(&Current {
+            build: VISION_BUILD.to_owned(),
+            checked_at: None,
+            minecraft: current.and_then(|current| current.minecraft),
+        });
+        return Ok(ours);
+    }
     let installed = current
         .as_ref()
         .map(|current| builds.join(&current.build))
@@ -586,48 +616,12 @@ async fn ensure_build(
         let signature = get_bytes(requester, &find("SHA256SUMS.sig")?.browser_download_url).await?;
         let expected = verified_sum(&sums, &signature, archive_name)?;
 
-        let downloads = root.join("downloads");
-        polyio::create_dir_all(&downloads).await?;
-        let archive_path = downloads.join(archive_name);
-        let child = progress.child("Downloading Horizon", archive.size, TaskCategory::Packages);
-        let request =
-            reqwest::Request::new(reqwest::Method::GET, archive.browser_download_url.parse()?);
-        requester
-            .download_file(
-                request,
-                &archive_path,
-                ResponseOptions {
-                    notify: Some(ResponseNotifyOptions::grouped(child.clone())),
-                },
-                events,
-            )
+        let archive_path = root.join("downloads").join(archive_name);
+        let url = &archive.browser_download_url;
+        fetch_archive(requester, events, progress, url, archive.size, &expected, &archive_path)
             .await?;
-        child.finish();
-
-        let actual = sha256_file(&archive_path).await?;
-        if actual != expected {
-            let _ = polyio::remove_file(&archive_path).await;
-            return Err(horizon(format!(
-                "{archive_name} does not match its signed checksum, so it was not installed"
-            )));
-        }
-
         let staging = builds.join(format!("{build_name}.partial"));
-        let _ = polyio::remove_dir_all(&staging).await;
-        polyio::create_dir_all(&staging).await?;
-        // bsdtar on Windows and macOS reads zip, and Linux builds are tar.gz
-        let status = quiet(&tar_program())
-            .arg("-xf")
-            .arg(&archive_path)
-            .arg("-C")
-            .arg(&staging)
-            .stdin(Stdio::null())
-            .status()
-            .await
-            .map_err(|err| horizon(format!("could not unpack the build: {err}")))?;
-        if !status.success() {
-            return Err(horizon(format!("could not unpack {archive_name}")));
-        }
+        unpack(&archive_path, &staging).await?;
         tokio::fs::rename(&staging, &build_dir).await?;
         let _ = polyio::remove_file(&archive_path).await;
         tracing::info!(build = %build_name, "installed Horizon");
@@ -651,6 +645,56 @@ async fn ensure_build(
         minecraft: current.and_then(|current| current.minecraft),
     });
     Ok(build_dir)
+}
+
+/// Downloads `url` to `to`, which is only left there when it has the SHA-256 `expected`
+pub(crate) async fn fetch_archive(
+    requester: &RequestClient,
+    events: &EventBus,
+    progress: &GroupedProgressSession,
+    url: &str,
+    size: u64,
+    expected: &str,
+    to: &Path,
+) -> EngineResult<()> {
+    if let Some(folder) = to.parent() {
+        polyio::create_dir_all(folder).await?;
+    }
+    let child = progress.child("Downloading Vision", size, TaskCategory::Packages);
+    let request = reqwest::Request::new(reqwest::Method::GET, url.parse()?);
+    let options = ResponseOptions {
+        notify: Some(ResponseNotifyOptions::grouped(child.clone())),
+    };
+    requester.download_file(request, to, options, events).await?;
+    child.finish();
+    if sha256_file(to).await? != expected {
+        let _ = polyio::remove_file(to).await;
+        return Err(horizon(format!(
+            "{} does not match its checksum, so it was not installed",
+            to.file_name().unwrap_or_default().display()
+        )));
+    }
+    Ok(())
+}
+
+/// Unpacks `archive` into the folder `into`, made anew
+pub(crate) async fn unpack(archive: &Path, into: &Path) -> EngineResult<()> {
+    let _ = polyio::remove_dir_all(into).await;
+    polyio::create_dir_all(into).await?;
+    // bsdtar on Windows and macOS reads zip, and Linux builds are tar.gz
+    let status = quiet(&tar_program())
+        .arg("-xf")
+        .arg(archive)
+        .arg("-C")
+        .arg(into)
+        .stdin(Stdio::null())
+        .status()
+        .await
+        .map_err(|err| horizon(format!("could not unpack the build: {err}")))?;
+    if !status.success() {
+        return Err(horizon("could not unpack the build".to_owned()));
+    }
+    Ok(())
 }
 
 /// Windows' own bsdtar, which reads zip; a GNU tar earlier on the PATH (Git's) can't
@@ -720,7 +764,7 @@ fn sha1_hex(bytes: &[u8]) -> String {
 }
 
 /// `horizon-client` and `horizon-prepare` sit at the archive's top or one folder down
-fn find_program(build: &Path, name: &str) -> EngineResult<PathBuf> {
+pub(crate) fn find_program(build: &Path, name: &str) -> EngineResult<PathBuf> {
     let file = format!("{name}{EXE}");
     let direct = build.join(&file);
     if direct.is_file() {
@@ -733,10 +777,7 @@ fn find_program(build: &Path, name: &str) -> EngineResult<PathBuf> {
         .ok_or_else(|| horizon(format!("the installed build has no {file}")))
 }
 
-async fn run_json<T: for<'de> Deserialize<'de>>(
-    program: &Path,
-    args: &[&str],
-) -> EngineResult<T> {
+async fn run_json<T: for<'de> Deserialize<'de>>(program: &Path, args: &[&str]) -> EngineResult<T> {
     let output = quiet(program)
         .args(args)
         .stdin(Stdio::null())
@@ -849,7 +890,10 @@ mod tests {
             lock_manifest_sha1(lock).as_deref(),
             Some("11f1aefe473eefba0af62e3286c33b692807b2eb")
         );
-        assert_eq!(lock_manifest_sha1(r#"{"minecraft": {"manifest_sha1": "../x"}}"#), None);
+        assert_eq!(
+            lock_manifest_sha1(r#"{"minecraft": {"manifest_sha1": "../x"}}"#),
+            None
+        );
         assert_eq!(lock_manifest_sha1("not json"), None);
     }
 
@@ -866,10 +910,16 @@ mod tests {
             {"name": "e", "downloads": {"artifact": {"path": "../e.jar", "sha1": "ee", "url": "https://libraries.minecraft.net/e.jar"}}},
             {"name": "f", "downloads": {"artifact": {"path": "org/f.jar", "sha1": "ff", "url": "https://example.com/f.jar"}}}
         ]});
-        let paths: Vec<_> = wanted_libraries(&json, "windows").into_iter().map(|l| l.0).collect();
+        let paths: Vec<_> = wanted_libraries(&json, "windows")
+            .into_iter()
+            .map(|l| l.0)
+            .collect();
         assert_eq!(paths, ["org/a/a.jar", "org/c/c.jar"]);
         assert_eq!(wanted_libraries(&json, "windows")[0].2, "aa");
-        let linux: Vec<_> = wanted_libraries(&json, "linux").into_iter().map(|l| l.0).collect();
+        let linux: Vec<_> = wanted_libraries(&json, "linux")
+            .into_iter()
+            .map(|l| l.0)
+            .collect();
         assert_eq!(linux, ["org/a/a.jar", "org/b/b.jar", "org/d/d.jar"]);
     }
 
@@ -882,7 +932,9 @@ mod tests {
         );
         assert_eq!(pinned_manifest_sha1("Missing C:\\v\\26.3.json."), None);
         assert_eq!(
-            pinned_manifest_sha1("version file Horizon knows https://piston-meta.mojang.com/v1/packages/nothex/26.3.json"),
+            pinned_manifest_sha1(
+                "version file Horizon knows https://piston-meta.mojang.com/v1/packages/nothex/26.3.json"
+            ),
             None
         );
     }

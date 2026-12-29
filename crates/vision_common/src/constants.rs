@@ -8,10 +8,9 @@ const fn build_env(value: Option<&'static str>, fallback: &'static str) -> &'sta
     }
 }
 
-// The three IDs below fall back to the upstream OneClient ones so a local build can sign in
-// and browse. A build that is shared with anyone must set its own: VISION_MICROSOFT_CLIENT_ID
-// (your Azure app, approved for the Minecraft API), VISION_CURSEFORGE_API_KEY and
-// VISION_DISCORD_CLIENT_ID.
+// Falls back to OneClient's so a local build can sign in. A build that is shared with anyone
+// must set its own: VISION_MICROSOFT_CLIENT_ID (your Azure app, approved for the Minecraft
+// API). The two after it are only needed by features Vision doesn't have yet.
 pub const MICROSOFT_CLIENT_ID: &str = build_env(
     option_env!("VISION_MICROSOFT_CLIENT_ID"),
     "9419b7ee-1448-4d1b-b52a-550d8f36ab56",
@@ -19,11 +18,11 @@ pub const MICROSOFT_CLIENT_ID: &str = build_env(
 pub const MINECRAFT_SCOPES: &str = "XboxLive.SignIn XboxLive.offline_access";
 pub const CURSEFORGE_API_KEY: &str = build_env(
     option_env!("VISION_CURSEFORGE_API_KEY"),
-    "$2a$10$6utA1UNSmFPrE/Lh7b7ndeeGmiOkjKNY8kpFB0fsmE/d42ZAfFgCe",
+    "",
 );
 pub const DISCORD_CLIENT_ID: &str = build_env(
     option_env!("VISION_DISCORD_CLIENT_ID"),
-    "1426999264633946334",
+    "",
 );
 
 pub const MODRINTH_API_URL: &str = "https://api.modrinth.com";
