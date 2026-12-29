@@ -2,6 +2,17 @@
 
 use super::*;
 
+thread_local! {
+    /// The account asked on the title, and what came of it.
+    static TITLE_OWN: std::cell::RefCell<(u128, OwnProfile)> =
+        const { std::cell::RefCell::new((0, OwnProfile::Idle)) };
+}
+
+/// The account has another skin or cape now.
+pub(in crate::game) fn set_title_profile(textures: horizon_client::skins::Textures) {
+    TITLE_OWN.with_borrow_mut(|(_, own)| *own = OwnProfile::Done(Some(textures)));
+}
+
 impl OwnProfile {
     pub(in crate::game) fn poll(
         &mut self,
@@ -255,21 +266,16 @@ impl Game<'_> {
         Some(model)
     }
 
-    /// The skin, whether it is slim, and the cape the player has on the title, where no server
-    /// says so: their account's, else the launcher's offline ones, else their default.
-    pub(in crate::game) fn title_player_look(&mut self) -> (String, bool, Option<String>) {
-        use horizon_client::skins;
-        thread_local! {
-            /// The account asked, and what came of it.
-            static OWN: std::cell::RefCell<(u128, OwnProfile)> =
-                const { std::cell::RefCell::new((0, OwnProfile::Idle)) };
-        }
+    /// Whose account it is, and its skin and cape once they are known.
+    pub(in crate::game) fn account_textures(
+        &self,
+    ) -> (u128, Option<horizon_client::skins::Textures>) {
         let auth = self.auth();
         let uuid = auth.as_ref().map_or_else(
             || horizon_protocol::crypto::offline_uuid(&self.options.player_name()),
             |auth| auth.uuid,
         );
-        let textures = OWN.with_borrow_mut(|(of, own)| {
+        let textures = TITLE_OWN.with_borrow_mut(|(of, own)| {
             if *of != uuid {
                 (*of, *own) = (uuid, OwnProfile::Idle);
             }
@@ -279,6 +285,14 @@ impl Game<'_> {
                 _ => None,
             }
         });
+        (uuid, textures)
+    }
+
+    /// The skin, whether it is slim, and the cape the player has on the title, where no server
+    /// says so: their account's, else the launcher's offline ones, else their default.
+    pub(in crate::game) fn title_player_look(&mut self) -> (String, bool, Option<String>) {
+        use horizon_client::skins;
+        let (uuid, textures) = self.account_textures();
         let (mut skin, mut cape) = (None, None);
         if let Some(textures) = &textures {
             let mut downloads = self.skin_downloads.borrow_mut();
@@ -316,6 +330,8 @@ impl Game<'_> {
         let skin = skin.unwrap_or_else(|| (default.to_owned(), default.contains("/slim/")));
         let (skin, slim) = self.drawn_skin(uuid, skin);
         let cape = cape.filter(|cape| self.again_skin(cape));
+        let (skin, slim) = self.vision_own_skin().unwrap_or((skin, slim));
+        let cape = self.vision_own_cape().or(cape);
         (skin, slim, cape)
     }
 
@@ -436,6 +452,18 @@ impl Game<'_> {
             }
             capes.insert(local, OFFLINE.into());
         }
+        // The skin the player picked in Vision's wardrobe, for this game only.
+        if !replay
+            && shown[1] != Skin::Default
+            && let Some((skin, is_slim)) = self.vision_own_skin()
+        {
+            resolved.retain(|(uuid, _)| *uuid != local);
+            slim.remove(&local);
+            if is_slim {
+                slim.insert(local);
+            }
+            resolved.push((local, skin));
+        }
         // PlayerInfo.getSkin: the downloaded skin and its model, else the
         // profile's default skin (DefaultPlayerSkin.get), slim or wide.
         let skin_of = |skins: &HashMap<u128, String>, uuid: u128| match skins.get(&uuid) {
@@ -493,6 +521,10 @@ impl Game<'_> {
                 .filter(|_| self.settings.file.bool("modelPart_cape"))
                 .filter(|c| self.again_skin(c))
                 .cloned();
+            let own_cape = (!replay && self.settings.file.bool("modelPart_cape"))
+                .then(|| self.vision_own_cape())
+                .flatten();
+            let cape = own_cape.or(cape);
             let kind = self.player_model.as_ref().map(|m| m.kind.clone());
             let skin_3d = kind
                 .as_ref()

@@ -2347,3 +2347,26 @@ fn bitmap_strip_pixels_checks_bounds_and_overflow_before_allocating() {
     assert!(strip_pixels(&rgba, 2, 0, 0, u32::MAX, 1, false).is_empty());
     assert!(strip_pixels(&rgba, 2, 0, 0, 1, u32::MAX, false).is_empty());
 }
+
+#[test]
+#[cfg(windows)]
+fn letters_poppins_lacks_come_from_the_computers_font() {
+    let atlas = crate::hud::HudAtlas::boot();
+    let own = crate::vision::sized_font(crate::vision::Weight::Regular, 40);
+    // Lam in the middle of a word, a Cyrillic letter; and a sign that stays the game's.
+    for c in ['\u{fee0}', 'Ж'] {
+        let glyph = atlas.font.glyph_in(&own, c);
+        let system = atlas.font.glyph_in("vision:px/system/40", c);
+        assert!(
+            glyph.rect.is_some() && glyph.advance > 3.0,
+            "{c}: {glyph:?}"
+        );
+        assert_eq!((glyph.advance, glyph.top), (system.advance, system.top));
+    }
+    assert!(!crate::vision::may_draw("vision:system", '❤'));
+    let joined = atlas.font.glyph_in(&own, '\u{fee0}');
+    assert!(
+        joined.right >= joined.advance - 0.6,
+        "it reaches the next letter: {joined:?}"
+    );
+}

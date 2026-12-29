@@ -869,6 +869,12 @@ impl Game<'_> {
         });
     }
 
+    /// The player as the lobby shows them.
+    pub(super) fn vision_stand_in(&mut self) -> Option<Mob> {
+        self.vision_title_model();
+        front(|f| f.model.clone())
+    }
+
     /// Draws the menu that shows, all but what the mod menu has over it.
     pub(super) fn draw_vision_menus(&mut self, batch: &mut HudBatch) {
         let Some(which) = with(|v| v.shows()) else {
@@ -968,7 +974,7 @@ impl Game<'_> {
         }
     }
 
-    fn draw_vision_figure(&self, batch: &mut HudBatch, figure: Figure, shown: f32) -> bool {
+    pub(super) fn draw_vision_figure(&self, batch: &mut HudBatch, figure: Figure, shown: f32) -> bool {
         if self.player_model.is_none() {
             return false;
         }

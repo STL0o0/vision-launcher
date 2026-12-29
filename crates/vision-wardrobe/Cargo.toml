@@ -1,0 +1,23 @@
+[package]
+name = "vision-wardrobe"
+version = "0.1.0"
+edition.workspace = true
+license = "GPL-3.0-only"
+rust-version.workspace = true
+description = "Vision's capes and skins: the player's own files, laby.net's search and the skin editor (docs/vision-ports.md)"
+
+[dependencies]
+horizon-client-render = { path = "../horizon-client-render" }
+vision-config = { path = "../vision-config" }
+vision-hud = { path = "../vision-hud" }
+vision-net = { path = "../vision-net" }
+gif = "0.14"
+log = "0.4"
+png = "0.18"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

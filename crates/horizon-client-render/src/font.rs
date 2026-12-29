@@ -1057,7 +1057,9 @@ fn at_size(provider: Provider, px: f32) -> Provider {
             let mut sized = |glyph: BitmapGlyph| {
                 let (cell, g) = match glyph {
                     BitmapGlyph::Atlas(g) => (None, g),
-                    BitmapGlyph::Sheet(cell) => (Some((cell.pixels(&mut strips), cell.w, cell.h)), cell.glyph),
+                    BitmapGlyph::Sheet(cell) => {
+                        (Some((cell.pixels(&mut strips), cell.w, cell.h)), cell.glyph)
+                    }
                 };
                 let size = [g.right - g.left, g.bottom - g.top];
                 let [w, h] = size.map(|v| (v * k).round().clamp(1.0, 512.0));
@@ -1189,7 +1191,7 @@ fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<True
     let mut canonical = vec![None; font.glyph_count()];
     let mut overrides: Vec<(char, ab_glyph::GlyphId)> = Vec::new();
     for (id, c) in font.codepoint_ids() {
-        if id.0 == 0 || skip.binary_search(&c).is_ok() {
+        if id.0 == 0 || skip.binary_search(&c).is_ok() || !crate::vision::may_draw(file, c) {
             continue;
         }
         if font.glyph_id(c) == id {
@@ -1732,7 +1734,7 @@ impl Font {
             return game.into_iter().map(|p| at_size(p, px)).collect();
         }
         let mut all = providers(&self.source, id);
-        all.splice(0..0, crate::vision::font_provider(id));
+        all.splice(0..0, crate::vision::font_providers(id));
         all.iter()
             .filter_map(|p| match p["type"].as_str()? {
                 "space" => Some(Provider::Space(
@@ -2011,10 +2013,15 @@ impl Font {
         }
         let glyph = match found {
             Some(glyph) => glyph,
-            // What Vision's font lacks (Cyrillic, CJK) comes from the game's.
+            // What Vision's font lacks (Arabic, Cyrillic) comes from the computer's, and what
+            // that one lacks (CJK) from the game's.
             None if own => {
                 drop(cache);
-                return self.cached_glyph(DEFAULT, c, non_fishy);
+                let px = id.rsplit_once('/').map_or("", |(_, px)| px);
+                if id.starts_with(crate::vision::SYSTEM) {
+                    return self.cached_glyph(DEFAULT, c, non_fishy);
+                }
+                return self.cached_glyph(&format!("{}{px}", crate::vision::SYSTEM), c, non_fishy);
             }
             None => self.missing,
         };

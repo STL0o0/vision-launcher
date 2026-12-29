@@ -26,6 +26,7 @@ members = [
     "crates/vision-hub",
     "crates/vision-replay",
     "crates/vision-search",
+    "crates/vision-wardrobe",
 
     "crates/horizon-core",
     "crates/horizon-simd",

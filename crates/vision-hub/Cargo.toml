@@ -15,6 +15,7 @@ vision-hud = { path = "../vision-hud" }
 vision-media = { path = "../vision-media" }
 vision-mods = { path = "../vision-mods" }
 vision-search = { path = "../vision-search" }
+vision-wardrobe = { path = "../vision-wardrobe" }
 log = "0.4"
 serde_json = "1"
 

@@ -708,6 +708,87 @@ pub fn own_textures(session: &AuthSession) -> Option<crate::skins::Textures> {
     Some(crate::skins::services_profile_textures(&profile))
 }
 
+/// The signed-in account as `GET /minecraft/profile` has it: its skins and capes.
+pub fn profile(session: &AuthSession) -> Result<serde_json::Value, String> {
+    let request = agent().get(MINECRAFT_PROFILE);
+    changed(session, request, |request| Ok(request.call()?))
+}
+
+/// Gives the account the skin in `png`, for everybody to see, and answers the account after it.
+pub fn change_skin(
+    session: &AuthSession,
+    png: &[u8],
+    slim: bool,
+) -> Result<serde_json::Value, String> {
+    let (kind, body) = skin_form(png, slim);
+    let request = agent()
+        .post(&format!("{MINECRAFT_PROFILE}/skins"))
+        .set("Content-Type", &kind);
+    changed(session, request, |request| Ok(request.send_bytes(&body)?))
+}
+
+/// Shows one of the account's capes, or none, and answers the account after it.
+pub fn change_cape(session: &AuthSession, id: Option<&str>) -> Result<serde_json::Value, String> {
+    let url = format!("{MINECRAFT_PROFILE}/capes/active");
+    match id {
+        Some(id) => {
+            let body = serde_json::json!({ "capeId": id }).to_string();
+            let request = agent().put(&url).set("Content-Type", "application/json");
+            changed(session, request, |request| Ok(request.send_string(&body)?))
+        }
+        None => changed(session, agent().delete(&url), |request| Ok(request.call()?)),
+    }
+}
+
+/// A form with the model and the file, and its content type.
+fn skin_form(png: &[u8], slim: bool) -> (String, Vec<u8>) {
+    // No picture has this line in it.
+    let mut line = String::from("VisionSkin");
+    while png.windows(line.len()).any(|part| part == line.as_bytes()) {
+        line.push('x');
+    }
+    let model = if slim { "slim" } else { "classic" };
+    let mut body = format!(
+        "--{line}\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n{model}\r\n\
+         --{line}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n\
+         Content-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(png);
+    body.extend_from_slice(format!("\r\n--{line}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={line}"), body)
+}
+
+/// Sends `request` for the account; what the services say in words when they don't do it.
+fn changed(
+    session: &AuthSession,
+    request: ureq::Request,
+    send: impl FnOnce(ureq::Request) -> Result<ureq::Response, Box<ureq::Error>>,
+) -> Result<serde_json::Value, String> {
+    let token = format!("Bearer {}", session.access_token);
+    let answer = match send(request.set("Authorization", &token)).map_err(|e| *e) {
+        Ok(answer) => answer,
+        Err(ureq::Error::Status(401, _)) => {
+            return Err("You are not signed in any more. Start the game again.".into());
+        }
+        Err(ureq::Error::Status(429, _)) => {
+            return Err("That was too often. Wait a minute and try again.".into());
+        }
+        Err(ureq::Error::Status(code, answer)) => {
+            let said = answer.into_string().ok();
+            let said: Option<serde_json::Value> =
+                said.and_then(|text| serde_json::from_str(&text).ok());
+            let why = said.as_ref().and_then(|v| v["errorMessage"].as_str());
+            return Err(why.map_or_else(|| format!("It answered {code}."), str::to_owned));
+        }
+        Err(ureq::Error::Transport(_)) => {
+            return Err("Minecraft's services can't be reached.".into());
+        }
+    };
+    let text = answer.into_string().map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|_| "It answered something strange.".into())
+}
+
 /// What the session service says about a player joining this server
 /// (MinecraftServicesSessionService.hasJoinedServer).
 #[derive(Clone, Debug, PartialEq)]
@@ -872,6 +953,16 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn a_skin_is_sent_as_a_form() {
+        let (kind, body) = skin_form(b"\x89PNG VisionSkin", true);
+        assert_eq!(kind, "multipart/form-data; boundary=VisionSkinx");
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.starts_with("--VisionSkinx\r\n") && text.ends_with("\r\n--VisionSkinx--\r\n"));
+        assert!(text.contains("name=\"variant\"\r\n\r\nslim\r\n"));
+        assert!(text.contains("image/png\r\n\r\n"));
     }
 
     #[test]

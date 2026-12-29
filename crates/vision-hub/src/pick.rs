@@ -72,13 +72,34 @@ pub fn height(alpha: bool, colour: Colour) -> f32 {
     312.0 + extra + if alpha { 26.0 } else { 0.0 }
 }
 
+/// How high [`plain`] is.
+pub fn plain_height() -> f32 {
+    height(false, Colour::new(0)) - 44.0
+}
+
+/// The picker for one colour, without a gradient or a rainbow.
+pub fn plain(ui: &mut Ui, picker: &mut Picker, at: (f32, f32), colour: Colour) -> Option<Colour> {
+    parts(ui, picker, at, colour, false, false)
+}
+
 /// Draws the picker with its top left at `(x, y)`; the colour when it changed.
 pub fn draw(
+    ui: &mut Ui,
+    picker: &mut Picker,
+    at: (f32, f32),
+    colour: Colour,
+    alpha: bool,
+) -> Option<Colour> {
+    parts(ui, picker, at, colour, alpha, true)
+}
+
+fn parts(
     ui: &mut Ui,
     picker: &mut Picker,
     (x, y): (f32, f32),
     colour: Colour,
     alpha: bool,
+    kinds: bool,
 ) -> Option<Colour> {
     let mut new = colour;
     let of = id("picker");
@@ -89,19 +110,21 @@ pub fn draw(
         usize::from(colour.gradient)
     };
     let modes = [left, y + 14.0, w, 32.0];
-    if let Some(mode) = ui.segments(
-        id((of, "mode")),
-        modes,
-        &["Solid", "Gradient", "Chroma"],
-        mode,
-        true,
-    ) {
+    if kinds
+        && let Some(mode) = ui.segments(
+            id((of, "mode")),
+            modes,
+            &["Solid", "Gradient", "Chroma"],
+            mode,
+            true,
+        )
+    {
         (new.gradient, new.chroma) = (mode == 1, mode == 2);
         if mode != 1 {
             picker.end = false;
         }
     }
-    let mut at = y + 58.0;
+    let mut at = y + if kinds { 58.0 } else { 14.0 };
     if colour.gradient && !colour.chroma {
         let picked = usize::from(picker.end);
         if let Some(i) = ui.segments(

@@ -52,6 +52,7 @@ pub use vision_mods::{self as mods, crosshair};
 pub use vision_mods_agpl::{self as agpl, sprint};
 pub use vision_net;
 pub use vision_replay;
+pub use vision_wardrobe;
 
 /// What plays on this computer.
 pub fn song() -> Option<Now> {
@@ -64,6 +65,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
     all.extend(vision_mods_agpl::modules());
     all.push(&MINECRAFT);
     all.push(&REPLAY);
+    all.push(&vision_wardrobe::WARDROBE);
     all.sort_by_key(|m| m.about().name);
     all
 }
@@ -245,6 +247,7 @@ impl Vision {
         let mut documents: Vec<&'static dyn Document> = vec![&PREFS, &STYLE, &LAYER];
         documents.extend(modules.iter().map(|m| *m as &'static dyn Document));
         let root = folder.join("vision");
+        vision_wardrobe::start(&root);
         Self {
             hub: Hub::new(),
             menus: Menus::default(),
@@ -302,6 +305,11 @@ impl Vision {
             self.events.clear();
             self.hub.open();
         }
+    }
+
+    /// Whether the menu shows the player in their clothes.
+    pub fn shows_player(&self) -> bool {
+        self.mode == Mode::Menu && *self.hub.page() == vision_hub::Page::Wardrobe
     }
 
     /// Opens the settings of one mod.
@@ -378,6 +386,9 @@ impl Vision {
                 if lines != 0.0 {
                     self.heard().push(Event::Scroll(lines));
                 }
+                Took::Yes
+            }
+            WindowEvent::DroppedFile(file) if self.mode == Mode::Menu && self.hub.dropped(file) => {
                 Took::Yes
             }
             WindowEvent::Ime(Ime::Commit(text)) if self.listens() => {
@@ -597,7 +608,7 @@ impl Vision {
             version: around.version,
             skin: around.skin,
             exports: &self.exports,
-            figure: None,
+            figure: around.figure.map(|draw| draw as host::Player),
             changed: false,
         };
         // A preview has the menu step aside, so it is seen in the world.

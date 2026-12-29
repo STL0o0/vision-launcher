@@ -556,6 +556,10 @@ fn main() {
         crosshair(&mut p);
         return;
     }
+    if let Some(files) = std::env::var_os("ONLY_WARDROBE") {
+        wardrobe(&mut p, Path::new(&files));
+        return;
+    }
     screens(&mut p);
     if std::env::var_os("ONLY_MENUS").is_some() {
         return;
@@ -604,6 +608,45 @@ fn main() {
         p.rest();
         p.shot(&format!("tour_{i}"));
         p.key("enter");
+    }
+}
+
+/// The wardrobe with the pictures of the folder `files` in it. Asks laby.net.
+fn wardrobe(p: &mut Preview, files: &Path) {
+    use vision_wardrobe::{WARDROBE, What, with};
+    let wait = |p: &mut Preview, frames: u32| {
+        for _ in 0..frames {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            with(|w| w.tick());
+            p.frame(Vec::new());
+        }
+    };
+    vision_wardrobe::start(&p.out.join("wardrobe"));
+    p.hub.open();
+    p.hub.go(Page::Wardrobe);
+    wait(p, 10);
+    p.shot("wardrobe_empty");
+    for file in std::fs::read_dir(files).expect("the pictures").flatten() {
+        let path = file.path();
+        let name = file.file_name().to_string_lossy().into_owned();
+        let what = if name.contains("skin") {
+            What::Skin
+        } else {
+            What::Cape
+        };
+        with(|w| w.import(what, &path));
+    }
+    wait(p, 30);
+    p.shot("wardrobe_capes");
+    WARDROBE.change(|s| s.laby = true);
+    // The second half of the first page's switch: laby.net.
+    p.click(460.0, 150.0, Mouse::Left);
+    wait(p, 80);
+    p.shot("wardrobe_laby");
+    for (i, x) in [395.0, 480.0, 590.0].into_iter().enumerate() {
+        p.click(x, 106.0, Mouse::Left);
+        wait(p, 40);
+        p.shot(&format!("wardrobe_tab_{}", i + 2));
     }
 }
 

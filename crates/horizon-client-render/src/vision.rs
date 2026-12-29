@@ -693,26 +693,63 @@ pub(crate) fn font_file(name: &str) -> Option<&'static [u8]> {
         "vision:regular" | "vision:own-regular" => REGULAR,
         "vision:semibold" | "vision:logo" => SEMIBOLD,
         "vision:icons" => ICON_FONT,
+        SYSTEM_FILE => system_font()?,
         _ => return None,
     })
 }
 
-/// Vision's provider for the default font. The game's own follow it, for what Poppins lacks.
-pub(crate) fn font_provider(id: &str) -> Option<serde_json::Value> {
+/// The file name the computer's own font goes by, and its sized font.
+const SYSTEM_FILE: &str = "vision:system";
+pub(crate) const SYSTEM: &str = "vision:px/system/";
+
+/// Windows' own font, for the letters Poppins lacks. Read from the computer, never shipped.
+fn system_font() -> Option<&'static [u8]> {
+    static FILE: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+    let read = || {
+        let root = std::env::var_os("SystemRoot")?;
+        std::fs::read(std::path::Path::new(&root).join("Fonts/segoeui.ttf")).ok()
+    };
+    FILE.get_or_init(read).as_deref()
+}
+
+/// Whether the provider of `file` may draw `c`: the computer's font only lends its letters, the
+/// signs and pictures that servers use stay the game's.
+pub(crate) fn may_draw(file: &str, c: char) -> bool {
+    let scripts = matches!(u32::from(c),
+        0x100..=0x24F | 0x370..=0x58F | 0x600..=0x6FF | 0x750..=0x77F | 0x8A0..=0x8FF | 0x1E00..=0x1FFF
+        | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF);
+    file != SYSTEM_FILE || scripts
+}
+
+/// Vision's providers for the default font. The game's own follow them, for what Poppins and
+/// the computer's font lack.
+pub(crate) fn font_providers(id: &str) -> Vec<serde_json::Value> {
     if let Some((name, px)) = id.strip_prefix(SIZED).and_then(|rest| rest.split_once('/')) {
-        let px = px.parse::<u16>().ok()?.clamp(4, 512);
-        let os = font_scale();
-        return Some(serde_json::json!({
-            "type": "ttf", "file": format!("vision:{name}"), "size": f32::from(px) / os,
+        let file = format!("vision:{name}");
+        let Some(px) = px
+            .parse::<u16>()
+            .ok()
+            .filter(|_| font_file(&file).is_some())
+        else {
+            return Vec::new();
+        };
+        let (px, os) = (px.clamp(4, 512), font_scale());
+        return vec![serde_json::json!({
+            "type": "ttf", "file": file, "size": f32::from(px) / os,
             "oversample": os, "window_size": true
-        }));
+        })];
     }
-    (id == crate::font::DEFAULT && INSTALLED.load(Ordering::Relaxed)).then(|| {
+    if id != crate::font::DEFAULT || !INSTALLED.load(Ordering::Relaxed) {
+        return Vec::new();
+    }
+    let files = [Some(FONT_FILE), system_font().map(|_| SYSTEM_FILE)];
+    let provider = |file| {
         serde_json::json!({
-            "type": "ttf", "file": FONT_FILE, "size": 9.0, "oversample": font_scale(),
+            "type": "ttf", "file": file, "size": 9.0, "oversample": font_scale(),
             "filter": { "uniform": false, "vision": true }
         })
-    })
+    };
+    files.into_iter().flatten().map(provider).collect()
 }
 
 /// A picture at another size, each new pixel the average of the area it covers.

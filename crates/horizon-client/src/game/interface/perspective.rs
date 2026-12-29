@@ -1695,6 +1695,9 @@ impl Game<'_> {
         };
         let rule = stack.and_then(|s| self.cit_worn_rule(horizon_client::cit::Kind::Elytra, s));
         let rule_rect = horizon_client::cit_armor::wings(rule, cape, |s| sprites.get(s));
+        let own = self
+            .vision_cape_sheet(cape, true)
+            .filter(|_| rule_rect.is_none());
         let drawn_texture = custom
             .and_then(|c| c.texture_for(texture))
             .filter(|t| sprites.get(*t).is_some())
@@ -1721,6 +1724,7 @@ impl Game<'_> {
             }
             p
         };
+        let start = out.len();
         // The elytra is an equipment model posed by this path alone: a CEM layer
         // runs its own animation after the vanilla wing pose, and when a mod
         // listens, `living_model_posed` can edit the result. Draw both the base
@@ -1752,12 +1756,16 @@ impl Game<'_> {
             model,
             base,
             &poses,
-            [rect.u0, rect.v0, rect.u1, rect.v1],
+            own.map_or([rect.u0, rect.v0, rect.u1, rect.v1], |own| own.0),
             0xFFFF_FFFF,
             light,
             overlay,
             out,
         );
+        if let Some((_, handle)) = own {
+            super::vision_wardrobe::from_texture(&mut out[start..], handle);
+            return;
+        }
         // The elytra texture's OptiFine emissive overlay (not a cape's), full bright.
         let emissive_texture: &str = if rule_rect.is_some() {
             texture
@@ -1810,7 +1818,8 @@ impl Game<'_> {
             return;
         }
         let sprites = &self.gui.atlas.sprites;
-        let rect = {
+        let own = self.vision_cape_sheet(m.cape.as_deref(), false);
+        let rect = own.map(|own| own.0).or_else(|| {
             let cem = self
                 .res
                 .mob_data()
@@ -1829,7 +1838,7 @@ impl Game<'_> {
                 })
                 .or_else(|| m.cape.as_deref().and_then(|c| sprites.get(c)))
                 .map(|r| [r.u0, r.v0, r.u1, r.v1])
-        };
+        });
         let Some(rect) = rect else {
             return;
         };
@@ -1864,6 +1873,7 @@ impl Game<'_> {
             base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.125, 0.0));
         }
         let waves = capes::active().then_some(|swing| self.waved_cape(m, partial, swing));
+        let start = out.len();
         horizon_client::mobs::render::cape(
             m,
             partial,
@@ -1875,6 +1885,9 @@ impl Game<'_> {
             &|name| sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]),
             out,
         );
+        if let Some((_, handle)) = own {
+            super::vision_wardrobe::from_texture(&mut out[start..], handle);
+        }
     }
     /// `Deadmau5EarsLayer` (`AbstractClientPlayer.showExtraEars`): the ears
     /// of a player whose profile name is `deadmau5`, in the player's skin.

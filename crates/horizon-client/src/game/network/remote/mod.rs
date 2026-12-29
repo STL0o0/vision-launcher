@@ -857,7 +857,7 @@ pub(super) struct Remote {
     /// property for signature verification.
     skin_textures: HashMap<u128, StoredTextures>,
     /// Active skin and cape from the services profile when the server sent none.
-    own_profile: OwnProfile,
+    pub(in crate::game) own_profile: OwnProfile,
     /// The skin texture each profile's players show, once its download is ready.
     skins: HashMap<u128, String>,
     /// The resolved skins that use the slim model (`PlayerSkin.model`): the
@@ -1040,6 +1040,7 @@ mod polling;
 mod scoreboard;
 mod screens;
 mod skins;
+pub(in crate::game) use skins::set_title_profile;
 mod tick;
 mod tick_entities;
 mod use_prediction;
@@ -1475,7 +1476,7 @@ impl Game<'_> {
     pub(super) fn store_skin(&mut self, location: String, rgba: Vec<u8>) {
         self.store_skin_body(location, rgba)
     }
-    fn again_skin(&self, location: &str) -> bool {
+    pub(in crate::game) fn again_skin(&self, location: &str) -> bool {
         self.again_skin_body(location)
     }
     pub(super) fn drawn_skin(&self, uuid: u128, (skin, slim): (String, bool)) -> (String, bool) {

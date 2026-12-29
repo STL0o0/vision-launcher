@@ -174,6 +174,7 @@ impl Game<'_> {
         if !self.options.is_client_start() || self.vision_shot_drawn(batch) {
             return;
         }
+        self.vision_wardrobe_frame();
         // The lobby and the pause screen were drawn in the title's and the pause menu's place.
         if with(|v| matches!(v.shows(), Some(Which::Game(_) | Which::Crash))) {
             self.draw_vision_menus(batch);
@@ -197,20 +198,29 @@ impl Game<'_> {
         let skin = is_open().then(|| self.player_face_skin(self.own_uuid()));
         let (player, version, mouse) = (self.options.player_name(), version(), self.cursor.pixel());
         // The editor shows the game as it is, which holds the settings the menu may change.
-        let mut own = with(|v| v.is_editing()).then(|| self.settings.clone());
+        let (editing, mirror) = with(|v| (v.is_editing(), v.shows_player()));
+        let mut own = (editing || mirror).then(|| self.settings.clone());
         let world = self.vision_world().map(str::to_owned);
+        // The lobby's player stands in for the one of a world.
+        let stand_in = (mirror && self.title.is_some())
+            .then(|| self.vision_stand_in())
+            .flatten();
+        let own_model = stand_in.map(|model| self.player_model.replace(model));
+        let game = &*self;
+        let mut figure =
+            |batch: &mut HudBatch, figure| game.draw_vision_figure(batch, figure, 1.0);
         let around = if let Some(settings) = &mut own {
             Around {
                 batch,
-                atlas: &self.gui.atlas,
+                atlas: &game.gui.atlas,
                 mouse,
                 settings,
                 player: &player,
                 version: &version,
                 skin: skin.as_deref(),
                 world: world.as_deref(),
-                scene: self.vision_scene(),
-                figure: None,
+                scene: if editing { game.vision_scene() } else { None },
+                figure: if mirror { Some(&mut figure) } else { None },
             }
         } else {
             Around {
@@ -227,6 +237,9 @@ impl Game<'_> {
             }
         };
         let Asked { requests, settings } = with(|v| v.draw(around));
+        if let Some(own) = own_model {
+            self.player_model = own;
+        }
         if let Some(own) = own.filter(|_| settings) {
             self.settings = own;
         }

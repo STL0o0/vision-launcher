@@ -7788,6 +7788,7 @@ dependencies = [
  "vision-mods-agpl",
  "vision-net",
  "vision-replay",
+ "vision-wardrobe",
  "winit",
 ]
 
@@ -7819,6 +7820,7 @@ dependencies = [
  "vision-mods",
  "vision-replay",
  "vision-search",
+ "vision-wardrobe",
 ]
 
 [[package]]
@@ -7907,6 +7909,21 @@ dependencies = [
  "log",
  "serde_json",
  "sha2 0.10.9",
+ "vision-net",
+]
+
+[[package]]
+name = "vision-wardrobe"
+version = "0.1.0"
+dependencies = [
+ "gif",
+ "horizon-client-render",
+ "log",
+ "png",
+ "serde_json",
+ "tempfile",
+ "vision-config",
+ "vision-hud",
  "vision-net",
 ]
 

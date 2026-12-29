@@ -65,7 +65,11 @@ pub fn worn(draw: impl FnOnce()) {
 
 /// [`head`] for one drawn as an item.
 pub fn item_head(skin: &str) -> Option<Arc<ModelPart>> {
-    let place = if WORN.get() { Place::World } else { Place::Item };
+    let place = if WORN.get() {
+        Place::World
+    } else {
+        Place::Item
+    };
     head(skin, place)
 }
 

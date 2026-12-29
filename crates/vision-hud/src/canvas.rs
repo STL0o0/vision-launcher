@@ -162,9 +162,11 @@ impl Ruler<'_> {
         })
     }
 
-    /// A line's width before the game's rounding up to a whole GUI pixel.
+    /// A line's width before the game's rounding up to a whole GUI pixel, its letters joined and
+    /// ordered as they are drawn.
     fn advance(&self, line: &Text) -> f32 {
         let font = &self.atlas.font;
+        let line = horizon_client_render::bidi::visual(line);
         let width: f32 = line.chars().map(|(c, style)| font.advance(c, style)).sum();
         width / self.place.scale
     }

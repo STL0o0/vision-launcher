@@ -3,7 +3,7 @@
 //! (Polyfrost, GPL-3.0, `THIRD_PARTY_NOTICES.md`), as far as it doesn't need their servers.
 mod crash;
 mod customize;
-mod kit;
+pub(crate) mod kit;
 mod lobby;
 mod pause;
 pub mod scenes;

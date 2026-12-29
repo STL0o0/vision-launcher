@@ -32,6 +32,7 @@ pub enum Act {
     Profile(ProfileAct),
     OpenFolder,
     Hud(crate::editor::Do),
+    Wardrobe(crate::wardrobe::Do),
 }
 
 /// What is done to a profile, by its name ("" for the default one).
@@ -85,6 +86,8 @@ pub enum Naming {
     Copy(String),
     Rename(String),
     Import,
+    /// A cape or a skin of the wardrobe's.
+    Piece(vision_wardrobe::What, String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -481,6 +484,7 @@ impl Hub {
             }
             Act::Profile(act) => self.profile_act(ui, act),
             Act::Hud(what) => self.edit(ui, what),
+            Act::Wardrobe(what) => self.wardrobe_act(ui, what),
         }
     }
 }

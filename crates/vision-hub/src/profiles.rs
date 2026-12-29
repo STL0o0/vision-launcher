@@ -261,6 +261,10 @@ impl Hub {
                 let path = PathBuf::from(name.trim_matches('"'));
                 return self.import(ui, &path);
             }
+            Naming::Piece(what, file) => {
+                let done = vision_wardrobe::with(|w| w.rename(*what, file, name));
+                return done.unwrap_or(Ok(()));
+            }
         };
         done.map_err(|e| e.to_string())
     }

@@ -26,6 +26,7 @@ mod themes;
 pub mod toasts;
 pub mod tour;
 pub mod ui;
+mod wardrobe;
 pub mod widgets;
 
 pub use editor::Bench;

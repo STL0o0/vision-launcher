@@ -54,7 +54,7 @@ fn steps(of: &str) -> &'static [Step] {
                     step(
                         "sidebar",
                         "The pages",
-                        "Your mods, profiles and keybinds, and how the menu itself looks.",
+                        "Your mods, profiles and keybinds, your capes and skins, and how the menu itself looks.",
                     ),
                     step(
                         "search",
@@ -128,6 +128,27 @@ fn steps(of: &str) -> &'static [Step] {
                         "page tools",
                         "Two ways to see them",
                         "As a list, or on a picture of your keyboard, where you see which keys are free and which ones clash.",
+                    ),
+                ]
+            }
+        }
+        "wardrobe" => {
+            const {
+                &[
+                    step(
+                        "wardrobe tabs",
+                        "Your wardrobe",
+                        "Capes, skins, an editor to draw your own skin, and the capes of your Minecraft account.",
+                    ),
+                    step(
+                        "wardrobe source",
+                        "Yours or new ones",
+                        "Pick from your own files, or search laby.net. You can also drop a picture on this window: GIFs become moving capes.",
+                    ),
+                    step(
+                        "wardrobe player",
+                        "See it on you",
+                        "What you pick is on you at once, in the world too. Only you see it, until you upload a skin to your account here.",
                     ),
                 ]
             }
@@ -259,6 +280,7 @@ impl Page {
             Page::Options { .. } => "options",
             Page::Profiles => "profiles",
             Page::Keybinds => "keybinds",
+            Page::Wardrobe => "wardrobe",
             Page::Themes => "themes",
             Page::Preferences => "preferences",
             Page::Credits => "",

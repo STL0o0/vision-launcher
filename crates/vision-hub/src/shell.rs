@@ -36,6 +36,7 @@ pub enum Page {
     },
     Profiles,
     Keybinds,
+    Wardrobe,
     Themes,
     Preferences,
     Credits,
@@ -72,6 +73,11 @@ const SECTIONS: [(&str, &[Entry]); 2] = [
         "Personalisation",
         &[
             Entry {
+                page: Page::Wardrobe,
+                icon: "person",
+                label: "Wardrobe",
+            },
+            Entry {
                 page: Page::Themes,
                 icon: "paintbrush",
                 label: "Themes",
@@ -91,6 +97,7 @@ impl Page {
             Page::Mods | Page::Options { .. } => "Mods",
             Page::Profiles => "Profiles",
             Page::Keybinds => "Keybinds",
+            Page::Wardrobe => "Wardrobe",
             Page::Themes => "Themes",
             Page::Preferences => "Preferences",
             Page::Credits => "Credits",
@@ -142,6 +149,7 @@ pub struct Hub {
     pub(crate) sounds: crate::sounds::Sounds,
     pub(crate) guide: Guide,
     pub(crate) finder: crate::search::Finder,
+    pub(crate) closet: crate::wardrobe::Closet,
     opened: f64,
     pub(crate) clock: f64,
 }
@@ -212,6 +220,7 @@ impl Hub {
             sounds: crate::sounds::Sounds::default(),
             guide: Guide::default(),
             finder: Default::default(),
+            closet: Default::default(),
             opened: f64::MIN,
             clock: 0.0,
         }
@@ -435,7 +444,7 @@ impl Hub {
 
     fn sidebar(&mut self, ui: &mut Ui) {
         ui.c.logo((26.0, 38.0), 24.0, ui.t.text);
-        ui.mark("sidebar", [10.0, 116.0, SIDEBAR - 20.0, 296.0]);
+        ui.mark("sidebar", [10.0, 116.0, SIDEBAR - 20.0, 337.0]);
 
         // The search field opens the search over the whole menu.
         let rect = [20.0, 70.0, SIDEBAR - 40.0, 36.0];
@@ -609,7 +618,7 @@ impl Hub {
             }
             right = rect[0] - 8.0;
         }
-        if !matches!(page, Page::Credits | Page::Themes) {
+        if !matches!(page, Page::Credits | Page::Themes | Page::Wardrobe) {
             let rect = [right - 220.0, mid - 16.0, 220.0, SMALL_H];
             let hint = match page {
                 Page::Options { .. } => "Filter this mod",
@@ -664,6 +673,7 @@ impl Hub {
             }
             Page::Profiles => self.profiles(ui, moved),
             Page::Keybinds => self.keybinds(ui, moved),
+            Page::Wardrobe => self.wardrobe(ui, moved),
             Page::Themes => self.themes(ui, moved),
             Page::Preferences => self.preferences(ui, moved),
             Page::Credits => self.credits(ui, moved),
