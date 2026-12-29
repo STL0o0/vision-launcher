@@ -442,11 +442,13 @@ impl Vision {
             let held = |k: &str| self.held.contains(k);
             self.play.stage.key(name, modifiers, held, pressed, now);
             if pressed && free {
-                vision_mods_agpl::pressed(&Press {
+                let press = Press {
                     key: name,
                     modifiers,
                     held: &held,
-                });
+                };
+                vision_mods_agpl::pressed(&press);
+                vision_mods::pressed(&press);
             }
             if pressed && PREFS.get().hide_huds_key.pressed_by(name, modifiers, held) {
                 self.play.hidden = !self.play.hidden;

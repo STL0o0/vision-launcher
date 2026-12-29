@@ -1,6 +1,7 @@
 //! The debug keys in the game (26.4 `KeyboardHandler.keyPress`,
 //! `handleDebugKeys` and `tick`): F3 combinations, F3+Escape, the held
 //! debug-crash keys, and the debug renderers they switch on.
+
 use super::{Game, Screen};
 use horizon_client::{
     Result,
@@ -18,6 +19,7 @@ use horizon_core::geometry::{Axis, Vec3};
 use horizon_core::nbt::Tag;
 use horizon_protocol::packets::play::{BlockEntityTagQuery, EntityTagQuery, Serverbound};
 use std::time::{Duration, Instant};
+use vision_client::mods::hitboxes::{self, Sort};
 use winit::keyboard::KeyCode;
 
 /// `ChatFormatting.YELLOW` and `RED`.
@@ -710,6 +712,8 @@ impl Game<'_> {
                 self.debug_translated("debug.reload_chunks.message");
                 true
             }
+            // Vision's hitboxes have a toggle of their own.
+            DebugAction::ShowHitboxes if player && hitboxes::is_on() => true,
             DebugAction::ShowHitboxes if player => {
                 let on = self
                     .debug_entries
@@ -1111,7 +1115,7 @@ impl Game<'_> {
             let min_y = self.world.bottom_y();
             g.chunk_borders(block, min_y, min_y + self.world.layout().height() - 1);
         }
-        if show_entity_hitboxes {
+        if show_entity_hitboxes && !hitboxes::is_on() {
             let singleplayer_server = self.has_singleplayer_server();
             let show_local_server = show_local_server_entity_hitboxes();
             self.for_each_debug_hitbox(alpha, |_, _, part_of, shape| {
@@ -1153,6 +1157,8 @@ impl Game<'_> {
         alpha: f32,
         mut emit: impl FnMut(u32, bool, Option<u32>, HitboxShape),
     ) {
+        // What Vision's hitboxes go by, for each list in turn.
+        let sort = std::cell::Cell::new((Sort::All, false));
         macro_rules! entity_box {
             ($id:expr, $min:expr, $max:expr, $pos:expr, $eye:expr, $living:expr, $view:expr $(,)?) => {
                 emit(
@@ -1168,6 +1174,9 @@ impl Game<'_> {
                         mob_motion: None,
                         vehicle_slab: None,
                         vehicle_attachment: None,
+                        sort: sort.get().0,
+                        hurt: false,
+                        grounded: false,
                     },
                 )
             };
@@ -1177,7 +1186,11 @@ impl Game<'_> {
                 hitbox!(@emit false, $id, $pos, $size, $eye, $living, $view)
             };
             (@emit $projectile:expr, $id:expr, $pos:expr, $size:expr, $eye:expr, $living:expr, $view:expr) => {
-                emit($id, $projectile, None, HitboxShape::sized($pos, $size, $eye, $living, $view))
+                emit($id, $projectile, None, HitboxShape {
+                    sort: sort.get().0,
+                    grounded: sort.get().1,
+                    ..HitboxShape::sized($pos, $size, $eye, $living, $view)
+                })
             };
         }
         macro_rules! projectile_box {
@@ -1237,6 +1250,13 @@ impl Game<'_> {
                     mob_motion: Some([m.velocity.x, m.velocity.y, m.velocity.z]),
                     vehicle_slab,
                     vehicle_attachment: m.extra.seat.map(|(vehicle, offset, _)| (vehicle, offset)),
+                    sort: match (m.kind.id.trim_start_matches("minecraft:"), m.category()) {
+                        ("player", _) => Sort::Player,
+                        (_, "monster") => Sort::Monster,
+                        _ => Sort::Mob,
+                    },
+                    hurt: m.hurt_time > 0,
+                    grounded: false,
                 },
             );
         }
@@ -1244,6 +1264,7 @@ impl Game<'_> {
             let [w, h, e] = self.client_copy_answer(id, vanilla).unwrap_or(vanilla);
             ((w, h), e)
         };
+        sort.set((Sort::Item, false));
         for item in &self.dropped {
             let pos = at(item.previous, item.position);
             // EntityType.ITEM: 0.25 by 0.25, eyes at 0.2125.
@@ -1252,6 +1273,7 @@ impl Game<'_> {
         }
         // The other entities (EntityTypes sizes; eyes at 0.85 of the height
         // unless the type sets one).
+        sort.set((Sort::Frame, false));
         for p in &self.paintings {
             let (min, max) = p.bounds();
             let centre = std::array::from_fn(|i| (min[i] + max[i]) / 2.0);
@@ -1268,6 +1290,7 @@ impl Game<'_> {
                 .map_or(0.0, |e| e as f32);
             entity_box!(f.id, min, max, centre, eye, false, step_view(f.step()));
         }
+        sort.set((Sort::All, false));
         for c in &self.cushions {
             let (min, max) = c.bounds();
             let p = c.position;
@@ -1292,6 +1315,7 @@ impl Game<'_> {
                 (0.0, 0.0),
             );
         }
+        sort.set((Sort::ArmorStand, false));
         for a in self.armor_stands.iter().filter(|a| !a.invisible) {
             // ArmorStand.getDimensions: a marker has none, a small one is
             // half scale with its eyes at 0.9875; both times its `minecraft:scale`.
@@ -1314,6 +1338,7 @@ impl Game<'_> {
                 (0.0, a.render_yaw(alpha)),
             );
         }
+        sort.set((Sort::All, false));
         for b in &self.boats {
             let h = super::boats::HEIGHT as f32;
             let (size, eye) = copy_dims(b.id, [super::boats::WIDTH as f32, h, h]);
@@ -1341,6 +1366,7 @@ impl Game<'_> {
                 (0.0, c.yaw),
             );
         }
+        sort.set((Sort::Xp, false));
         for o in &self.orbs {
             let (size, eye) = copy_dims(o.id, [0.5, 0.5, 0.425]);
             hitbox!(
@@ -1352,6 +1378,7 @@ impl Game<'_> {
                 (0.0, 0.0),
             );
         }
+        sort.set((Sort::All, false));
         for f in &self.falling {
             let (size, eye) = copy_dims(f.id, f.vanilla_dims());
             hitbox!(
@@ -1374,6 +1401,7 @@ impl Game<'_> {
                 (0.0, 0.0),
             );
         }
+        sort.set((Sort::EndCrystal, false));
         for c in &self.crystals {
             let p = c.position;
             let (size, eye) = copy_dims(c.id, [2.0, 2.0, 1.7]);
@@ -1404,10 +1432,14 @@ impl Game<'_> {
                     mob_motion: None,
                     vehicle_slab: None,
                     vehicle_attachment: None,
+                    sort: super::vision_hitboxes::sort_of(&p.kind),
+                    hurt: false,
+                    grounded: p.arrow.as_ref().is_some_and(|a| a.in_ground),
                 },
             );
         }
         for t in &self.tridents {
+            sort.set((Sort::Arrow, t.in_ground));
             let (size, eye) = copy_dims(t.id, [0.5, 0.5, 0.13]);
             projectile_box!(
                 t.id,
@@ -1418,6 +1450,7 @@ impl Game<'_> {
                 (t.pitch, t.yaw),
             );
         }
+        sort.set((Sort::Projectile, false));
         for t in &self.potions.thrown {
             projectile_box!(
                 t.id,
@@ -1428,6 +1461,7 @@ impl Game<'_> {
                 (0.0, 0.0),
             );
         }
+        sort.set((Sort::All, false));
         // EntityType.EYE_OF_ENDER: 0.25 by 0.25, never turned; extends Entity, not Projectile.
         for (id, previous, now) in self.end.eye_motions() {
             let v = |p: glam::DVec3| Vec3::new(p.x, p.y, p.z);
@@ -1440,6 +1474,7 @@ impl Game<'_> {
                 (0.0, 0.0),
             );
         }
+        sort.set((Sort::Projectile, false));
         for r in &self.rockets {
             // Projectile.updateRotation: the look follows the motion.
             let v = r.velocity;
@@ -1468,6 +1503,7 @@ impl Game<'_> {
             let (size, eye) = copy_dims(h.0, [0.25, 0.25, 0.2125]);
             projectile_box!(h.0, at(h.1, h.2), size, eye, false, (0.0, 0.0));
         }
+        sort.set((Sort::All, false));
         for b in &self.bolts {
             hitbox!(b.id, b.at, (0.0, 0.0), 0.0, false, (0.0, 0.0));
         }
@@ -1477,6 +1513,7 @@ impl Game<'_> {
             let (size, eye) = copy_dims(c.id, super::entity_sizes::cloud_vanilla_dims(c.radius));
             hitbox!(c.id, c.at, size, eye, false, (0.0, 0.0));
         }
+        sort.set((Sort::Monster, false));
         // The dragon: 16 by 8, a living entity; its parts follow
         // (`EnderDragon.getSubEntities`, in `showHitboxes`' own order).
         for d in self.dragon.iter() {
@@ -1506,10 +1543,14 @@ impl Game<'_> {
                         mob_motion: None,
                         vehicle_slab: None,
                         vehicle_attachment: None,
+                        sort: Sort::Monster,
+                        hurt: false,
+                        grounded: false,
                     },
                 );
             }
         }
+        sort.set((Sort::Myself, false));
         // The player's own, unless the camera is in its head.
         if !self.camera_type.is_first_person()
             && let Some(p) = &self.player
@@ -1552,6 +1593,11 @@ pub(in crate::game) struct HitboxShape {
     mob_motion: Option<[f64; 3]>,
     vehicle_slab: Option<([f64; 3], f32, f32)>,
     pub(in crate::game) vehicle_attachment: Option<(u32, f64)>,
+    /// What Vision's hitboxes go by: the kind of entity, whether it was just hit, and whether
+    /// it is stuck in a block.
+    pub(in crate::game) sort: Sort,
+    pub(in crate::game) hurt: bool,
+    pub(in crate::game) grounded: bool,
 }
 
 impl HitboxShape {
@@ -1576,6 +1622,9 @@ impl HitboxShape {
             mob_motion: None,
             vehicle_slab: None,
             vehicle_attachment: None,
+            sort: Sort::All,
+            hurt: false,
+            grounded: false,
         }
     }
 }

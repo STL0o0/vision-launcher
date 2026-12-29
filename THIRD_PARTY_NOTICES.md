@@ -96,6 +96,8 @@ its interface.
   Polyfrost Inc. and contributors, GPL-3.0. The crosshair, its editor and its presets.
 - [VanillaHUD](https://github.com/Polyfrost/VanillaHUD) (`25e53b72bccf614fbe2b7fe5e2709ae1d2868ce3`), Copyright (C)
   Polyfrost Inc. and contributors, GPL-3.0. Minecraft's own HUD as parts to move and style.
+- [PolyHitbox](https://github.com/Polyfrost/PolyHitbox) (`c3dfeeec072511f0771ef4373fab7d921b6a9470`), Copyright (C)
+  Polyfrost Inc. and contributors, GPL-3.0. The hitboxes: which entities, their shapes and their looks.
 
 ## Catnip / Ponder
 

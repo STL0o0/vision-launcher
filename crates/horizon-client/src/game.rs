@@ -1537,6 +1537,8 @@ struct Game<'a> {
     debug_renderers_version: Option<u64>,
     /// Reused storage for the frame-local native debug hitbox projection.
     debug_hitboxes: Vec<mod_api::DebugEntityHitbox>,
+    /// Vision's shapes in the world, kept for their room.
+    vision_shapes: horizon_client::gfx::vision_shapes::Shapes,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
     /// Next undrawn mod layer in HUD `gui_layers::order`; `None` while hidden or outside its pass.
@@ -10003,6 +10005,11 @@ impl Game<'_> {
             &mut world_geometry,
             &mut entities,
         );
+        let mut vision_shapes = std::mem::take(&mut self.vision_shapes);
+        vision_shapes.clear();
+        if !title {
+            self.vision_hitboxes(&mut vision_shapes, alpha as f32, at, view, fov_degrees, size);
+        }
         // FishingHookRenderer's line, then DebugRenderer: chunk borders and
         // hitboxes (F3+G, F3+B) and mod rims in their usual order.
         let have_rims = lines.len() != fishing_end;
@@ -10153,7 +10160,10 @@ impl Game<'_> {
             },
             additive: &additive,
             see_through: &see_through,
-            world_primitives: world_geometry.batch_with(&self.pack.render.mod_pipelines),
+            world_primitives: horizon_client::gfx::world_primitives::Batch {
+                shapes: Some(&vision_shapes),
+                ..world_geometry.batch_with(&self.pack.render.mod_pipelines)
+            },
             shadow_only: &shadow_only,
             celestial: if self.settings.horizon.sky || title {
                 &celestial
@@ -10257,6 +10267,7 @@ impl Game<'_> {
         self.hud_batch = hud;
         self.entity_vertices = entities;
         self.world_geometry = Some(world_geometry);
+        self.vision_shapes = vision_shapes;
         *self.entity_spans.get_mut() = entity_spans;
         *self.entity_motion.get_mut() = entity_motion;
         *self.entity_motion_posed.get_mut() = entity_motion_posed;
@@ -12505,6 +12516,7 @@ impl<'a> Game<'a> {
             debug_renderers_version: None,
             debug_hitboxes: Vec::new(),
             gizmo_scratch: Default::default(),
+            vision_shapes: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),
             hud_layers_drawn: Default::default(),

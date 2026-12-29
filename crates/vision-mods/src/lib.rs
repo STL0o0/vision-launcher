@@ -4,12 +4,21 @@
 #![forbid(unsafe_code)]
 
 pub mod crosshair;
+pub mod hitboxes;
+mod mix;
+
+pub use mix::Mix;
 
 use vision_config::Module;
 
 /// Every mod with settings here, in the order the list has them.
 pub fn modules() -> Vec<&'static dyn Module> {
-    vec![&crosshair::CROSSHAIR]
+    vec![&crosshair::CROSSHAIR, &hitboxes::HITBOXES]
+}
+
+/// A key went down in the game: whether a mod took it for its own.
+pub fn pressed(press: &vision_config::keybind::Press<'_>) -> bool {
+    hitboxes::pressed(press)
 }
 
 /// What the button `key` of the mod `module` does. Whether it is one of these mods'.

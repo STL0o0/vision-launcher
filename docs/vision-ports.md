@@ -44,7 +44,7 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 8 | VanillaHUD | GPL | HUD elements | done |
 | 9 | PolySprint | AGPL | Toggle Sprint | done |
 | 10 | PolyCrosshair (with CrosshairV2) | GPL | Crosshair | done |
-| 11 | PolyHitbox | GPL | Hitboxes | todo |
+| 11 | PolyHitbox | GPL | Hitboxes | done |
 | 12 | PolyNametag | GPL | Nametags | todo |
 | 13 | TeamColors | GPL | Team Colours | todo |
 | 14 | DamageTint | LGPL | Damage Tint | todo |

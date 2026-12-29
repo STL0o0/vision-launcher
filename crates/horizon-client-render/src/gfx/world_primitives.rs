@@ -37,6 +37,9 @@ pub struct Batch<'a> {
     pub stage_ends: [[u32; 4]; STAGES - 1],
     /// The quads mods draw with their own pipelines (`gfx::mod_pipelines`), with their stages.
     pub pipelines: super::mod_pipelines::Batch<'a>,
+    /// Vision's own shapes (hitboxes, block overlays), which draw before translucent terrain
+    /// whether or not anything else is here.
+    pub shapes: Option<&'a super::vision_shapes::Shapes>,
     /// Per-frame shader-pack uniform values submitted by mods via `set_pack_uniform`.
     pub pack_uniforms: &'a [(&'static str, mod_api::PackUniformValue)],
 }

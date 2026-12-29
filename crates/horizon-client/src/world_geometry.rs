@@ -458,6 +458,7 @@ impl WorldGeometry {
                 bytes: &self.buffer_bytes,
             },
             pack_uniforms: &self.pack_uniforms,
+            shapes: None,
         }
     }
     /// [`Self::batch`] for a frame drawn with the resources that built `pipelines`, the set

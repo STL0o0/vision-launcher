@@ -947,6 +947,7 @@ use upload_retry::UploadRetries;
 pub mod cube_capture;
 mod view;
 mod view_sections;
+pub mod vision_shapes;
 mod visbuffer;
 mod water_mirror;
 mod wgsl_prefix;
@@ -2377,6 +2378,7 @@ pub struct Renderer {
     see_through_over_pack_pipeline: wgpu::RenderPipeline,
     /// Native mods' world primitives (`Frame::world_primitives`).
     world_primitives: world_primitives::WorldPrimitives,
+    vision_shapes: vision_shapes::VisionShapes,
     /// What draws them over a Java shader pack's picture, made with the first such frame.
     pack_primitives: Option<pack_primitives::PackPrimitives>,
     text_polygon_offset_pipeline: wgpu::RenderPipeline,
@@ -4448,6 +4450,7 @@ impl Renderer {
         );
         let world_primitives =
             world_primitives::WorldPrimitives::new(&device, (frame_format, linear_light));
+        let vision_shapes = vision_shapes::VisionShapes::new(&device, (frame_format, linear_light));
         }
         drop(terrain_step);
         let make_globals = |label| {
@@ -6117,6 +6120,7 @@ impl Renderer {
             see_through_pipeline,
             see_through_over_pack_pipeline,
             world_primitives,
+            vision_shapes,
             pack_primitives: None,
             text_polygon_offset_pipeline,
             world_text_pipeline,
@@ -10254,6 +10258,18 @@ impl Renderer {
             frame.weather_time,
         );
         let pack = self.pack_blocks(frame, fog, globals.fog_ends, &globals);
+        {
+            let (uploads, encoder) = (&mut self.uploads, &mut encoder);
+            self.vision_shapes.prepare(
+                &self.device,
+                &mut |buffer, offset, bytes| uploads.buffer(encoder, buffer, offset, bytes),
+                frame.world_primitives.shapes.filter(|_| !frame.title),
+                || {
+                    let warp = WorldWarp::uniform(frame.world_warp);
+                    vision_shapes::Globals::new(jittered, globals.fog, globals.fog_color, warp)
+                },
+            );
+        }
         // Draw native world primitives with the world’s jittered projection and pixel widths.
         let world_primitives = !frame.title && {
             let (uploads, encoder) = (&mut self.uploads, &mut encoder);
@@ -13039,6 +13055,11 @@ impl Renderer {
                 pass.set_pipeline(&self.debug_lines_on_top);
                 pass.set_vertex_buffer(0, self.debug_line_buffer.slice(..));
                 pass.draw(0..4, debug_depth..debug_depth + debug_top);
+            }
+            if self.vision_shapes.draws() {
+                pass.stage(self.own_timing.as_mut(), "vision shapes");
+                self.vision_shapes.draw(&mut pass);
+                pass.set_bind_group(0, &self.group, &[]);
             }
             // One of Horizon's own packs reads the world before translucent terrain
             // (`opaque_depth`, `opaque_color`): the pass ends, the targets are copied, and a
