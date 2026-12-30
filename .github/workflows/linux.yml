@@ -1,0 +1,58 @@
+# Builds the Linux files of a release, see tools/release-linux.sh. Started by hand; it publishes
+# nothing: the files are an artifact of the run, to be tried before they join the release.
+name: Linux
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release whose Windows engine has the data files
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # An old system: the programs then start on every newer one
+    container: ubuntu:22.04
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOME: /root
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: |
+          apt-get update -q
+          apt-get install -yq build-essential pkg-config cmake git curl unzip zip python3 libasound2-dev libudev-dev \
+            libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libssl-dev
+      - uses: actions/checkout@v4
+        with:
+          path: launcher
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: engine
+          path: engine
+          persist-credentials: false
+      - name: Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo /root/.cargo/bin >> "$GITHUB_PATH"
+          /root/.cargo/bin/rustup toolchain install --profile minimal 1.100.1 "$(tr -d '\r\n' < engine/tools/ci/rust-version)"
+      - name: Build
+        env:
+          RELEASE: ${{ inputs.release }}
+          REPO: ${{ github.repository }}
+        run: |
+          free -g; df -h .; nproc
+          git config --global --add safe.directory '*'
+          export HORIZON_GAME_BUILD_ID="$(git -C engine rev-parse HEAD)"
+          curl -sSfL -o windows.zip "https://github.com/$REPO/releases/download/$RELEASE/vision-engine-windows-x64.zip"
+          bash launcher/tools/release-linux.sh launcher engine windows.zip out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out
+          compression-level: 0
+          retention-days: 7
