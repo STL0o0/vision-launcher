@@ -49,7 +49,11 @@ fn click(app: &mut App, label: &str) {
 
 fn shot(app: &App, name: &str) {
     if let Some(dir) = std::env::var_os("VISION_SHOTS") {
-        let image = screen(app).snapshot(&app.theme()).unwrap();
+        let mut screen = screen(app);
+        // Pictures come in after they were first asked for
+        let _ = screen.snapshot(&app.theme()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        let image = screen.snapshot(&app.theme()).unwrap();
         image.matches_image(PathBuf::from(dir).join(name)).unwrap();
     }
 }

@@ -12,7 +12,7 @@ cargo run -p vision_app
 Sign in with a Microsoft account that owns Minecraft, then press Launch. The first launch downloads the game and
 Horizon and prepares them.
 
-Vision keeps its files in `%APPDATA%\Vision\Launcher` (`Launcher-dev` for debug builds). Set `VISION_DATA_DIR` to
+Vision keeps its files in `%APPDATA%\Vision\Launcher`, on Linux in `~/.local/share/Vision/Launcher` (`Launcher-dev` for debug builds). Set `VISION_DATA_DIR` to
 use another folder.
 
 ## Layout
@@ -43,7 +43,14 @@ tools\release.ps1 -Publish
 
 It makes `Vision-Setup.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php), which is what people download, and the two
 files that installed launchers update from. It leaves out everything that was made from your own copy of Minecraft. The engine's source is this repository's `engine`
-branch: Horizon with Vision's changes on top. It needs a 64-bit Windows and a processor from about 2013 or newer (AVX2).
+branch: Horizon with Vision's changes on top. It needs a 64-bit Windows or Linux and a processor from about 2013 or newer (AVX2).
+
+### Linux
+
+`tools/release-linux.sh LAUNCHER_SOURCE ENGINE_SOURCE vision-engine-windows-x64.zip OUT` makes the same for Linux. Run it on
+Ubuntu 22.04, so that the programs start on every newer system. `Vision-Linux.tar.gz` is for people: unpack it and run
+`./install.sh`, which needs no root (`./install.sh --uninstall` removes it). `release.ps1 -Publish -Linux OUT` adds the
+files to the release.
 
 ## Website
 

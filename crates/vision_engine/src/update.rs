@@ -14,8 +14,12 @@ use crate::{EngineError, EngineResult};
 // STL0o0/vision-launcher by its number, which stays when the account or the repository is renamed;
 // an old name can be registered by someone else
 const RELEASES: &str = "https://api.github.com/repositories/1516826832/releases/latest";
-const LAUNCHER: &str = "vision-windows-x64.exe";
-const ENGINE: &str = "vision-engine-windows-x64.zip";
+const LAUNCHER: &str = if cfg!(windows) { "vision-windows-x64.exe" } else { "vision-linux-x86_64" };
+const ENGINE: &str = if cfg!(windows) {
+    "vision-engine-windows-x64.zip"
+} else {
+    "vision-engine-linux-x86_64.tar.gz"
+};
 /// Beside the engine: which release it came from
 const RECORD: &str = "vision-release.json";
 
@@ -117,7 +121,7 @@ pub(crate) async fn check(
     builds: &Path,
     running: &str,
 ) -> EngineResult<Option<Update>> {
-    if !cfg!(windows) || !cfg!(target_arch = "x86_64") {
+    if !cfg!(any(windows, target_os = "linux")) || !cfg!(target_arch = "x86_64") {
         return Ok(None);
     }
     let failed = |err: reqwest::Error| EngineError::Update(err.to_string());
@@ -266,6 +270,9 @@ fn leftover(exe: &Path) -> PathBuf {
 
 /// Windows lets a running program be renamed but not replaced
 fn swap_launcher(new: &Path, exe: &Path) -> EngineResult<()> {
+    // A download is no program yet
+    #[cfg(unix)]
+    std::fs::set_permissions(new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
     let old = leftover(exe);
     let _ = std::fs::remove_file(&old);
     std::fs::rename(exe, &old)?;
@@ -376,7 +383,22 @@ mod tests {
         assert_eq!(first.is_some(), engine_runs_here(), "without an engine it is always news");
     }
 
-    #[cfg(windows)]
+    /// The engine as a release has it
+    fn packed(dir: &Path) -> Vec<u8> {
+        let archive = dir.join("engine.packed");
+        let (tar, how) = match std::env::var_os("SystemRoot") {
+            Some(root) => (PathBuf::from(root).join("System32/tar.exe"), ["-a", "-cf"]),
+            None => (PathBuf::from("tar"), ["-z", "-cf"]),
+        };
+        // Windows' tar takes the kind from the name
+        let named = if cfg!(windows) { archive.with_extension("zip") } else { archive };
+        let mut tar = std::process::Command::new(tar);
+        let made = tar.args(how).arg(&named).arg("-C").arg(dir).arg("engine").status().unwrap();
+        assert!(made.success());
+        std::fs::read(named).unwrap()
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
     #[tokio::test]
     async fn a_release_is_downloaded_checked_and_put_in_place() {
         let dir = scratch("whole");
@@ -389,18 +411,7 @@ mod tests {
         std::fs::write(&exe, "old").unwrap();
 
         engine_at(&dir.join("new"), "new", "26");
-        let zip = dir.join("engine.zip");
-        let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/tar.exe");
-        let made = std::process::Command::new(tar)
-            .args(["-a", "-cf"])
-            .arg(&zip)
-            .arg("-C")
-            .arg(dir.join("new"))
-            .arg("engine")
-            .status()
-            .unwrap();
-        assert!(made.success());
-        let zip = std::fs::read(zip).unwrap();
+        let zip = packed(&dir.join("new"));
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -440,6 +451,12 @@ mod tests {
         install(&net, &events, &progress, &good, &builds, Some(&exe)).await.unwrap();
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
         assert_eq!(std::fs::read_to_string(leftover(&exe)).unwrap(), "old");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&exe).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o755, "it can be started");
+        }
         if engine_runs_here() {
             let client = find_program(&build, "horizon-client").unwrap();
             assert_eq!(std::fs::read_to_string(client).unwrap(), "new");

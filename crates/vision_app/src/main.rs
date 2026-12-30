@@ -846,14 +846,20 @@ const FONTS: [&[u8]; 3] = [
     include_bytes!("../assets/fonts/Poppins/Poppins-SemiBold.ttf"),
 ];
 
-/// Windows 11 rounds the corners of a window without a frame only when asked
-fn smooth_corners() -> window::settings::PlatformSpecific {
+/// Windows 11 rounds the corners of a window without a frame only when asked. Linux finds the icon
+/// and the name of a window by this name, which `vision.desktop` has too
+fn on_this_system() -> window::settings::PlatformSpecific {
     #[cfg(windows)]
     return window::settings::PlatformSpecific {
         corner_preference: window::settings::platform::CornerPreference::Round,
         ..Default::default()
     };
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return window::settings::PlatformSpecific {
+        application_id: "vision".to_owned(),
+        ..Default::default()
+    };
+    #[cfg(not(any(windows, target_os = "linux")))]
     Default::default()
 }
 
@@ -923,7 +929,7 @@ fn main() -> iced::Result {
             maximized,
             decorations: false,
             icon: app_icon(),
-            platform_specific: smooth_corners(),
+            platform_specific: on_this_system(),
             ..window::Settings::default()
         });
     for font in FONTS {

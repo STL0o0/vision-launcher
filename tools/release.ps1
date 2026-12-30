@@ -10,6 +10,8 @@ param(
     [string]$Repo = 'STL0o0/vision-launcher',
     [string]$Notes = '',
     [switch]$SkipBuild,
+    # What tools/release-linux.sh made; without it the release is for Windows only
+    [string]$Linux = '',
     # The engine is the one of the last release: packs that same file again, so that nobody downloads it twice
     [string]$SameEngine = '',
     [switch]$Publish
@@ -100,6 +102,12 @@ Get-Item $setup, $zip, $exe | Select-Object Name, @{ n = 'MB'; e = { [math]::Rou
 
 if ($Publish) {
     if (-not $Notes) { $Notes = "Vision $version. The engine's source is the ``engine`` branch." }
-    gh release create "v$version" $setup $exe $zip --repo $Repo --title "Vision $version" --notes $Notes
+    $files = @($setup, $exe, $zip)
+    if ($Linux) {
+        foreach ($name in 'Vision-Linux.tar.gz', 'vision-linux-x86_64', 'vision-engine-linux-x86_64.tar.gz') {
+            $files += (Get-Item (Join-Path $Linux $name) -ErrorAction Stop).FullName
+        }
+    }
+    gh release create "v$version" $files --repo $Repo --title "Vision $version" --notes $Notes
     if ($LASTEXITCODE -ne 0) { throw 'GitHub did not take the release.' }
 }

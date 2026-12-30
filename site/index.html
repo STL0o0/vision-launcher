@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vision, a Minecraft launcher in Rust</title>
-<meta name="description" content="Vision is a free Minecraft launcher and client written in Rust, with 48 mods built in. For Windows 10 and 11.">
+<meta name="description" content="Vision is a free Minecraft launcher and client written in Rust, with 50 mods built in. For Windows and Linux.">
 <meta name="theme-color" content="#11171c">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="Poppins-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
@@ -40,7 +40,7 @@ h1{font-size:clamp(2.5rem,7vw,5rem);letter-spacing:-.025em;max-width:13ch;text-s
 .button svg{width:20px;height:20px}
 .button.soon,.button.soon:hover{background:var(--part);color:#d5daee;cursor:default}
 [hidden]{display:none!important}
-.about{font-size:.92rem;color:#d5daee}
+.about{font-size:.92rem;color:#d5daee}.about a{display:block;margin-top:6px;color:#fff}.about a[hidden]{display:none}
 #hint{position:absolute;right:20px;top:84px;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;background:rgb(12 17 25/.6);font-size:.88rem;font-weight:500;transition:opacity .8s}
 #hint.done{opacity:0}
 #hint i{width:12px;height:12px;background:#ffe9b0;box-shadow:0 0 12px #ffbf66}
@@ -87,7 +87,7 @@ code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;
       <a class="button" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M10 3v9M6 9l4 4 4-4M3 17h14"/></svg>
         Download for Windows</a>
-      <span class="about" data-release>Free. Windows 10 or 11, 64-bit.</span>
+      <span class="about"><span data-release>Free. Windows 10 or 11, 64-bit.</span><a data-linux hidden href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Linux.tar.gz">Download for Linux</a></span>
     </div>
   </div></div>
 </header>
@@ -100,7 +100,7 @@ code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;
     <figure><img src="img/mods.jpg" width="1600" height="900" alt="Vision's mods menu open over a world, with mods as tiles" loading="lazy">
       <figcaption><h3>Mods without the setup</h3><p>Every mod is part of the game, so there is nothing to install or match to a version. Nearly all of them start switched off. Press Right Shift in a world to open the menu.</p></figcaption></figure>
     <figure><img src="img/hud.jpg" width="1600" height="900" alt="A cherry grove by a lake, with coordinates, a compass, armour and keystrokes on screen" loading="lazy">
-      <figcaption><h3>Your own HUD</h3><p>Drag widgets where you want them. There are 44, from coordinates, keystrokes and armour to what is playing on Spotify.</p></figcaption></figure>
+      <figcaption><h3>Your own HUD</h3><p>Drag widgets where you want them. There are 45, from a minimap, coordinates, keystrokes and armour to what is playing on Spotify.</p></figcaption></figure>
     <figure><img src="img/skin.jpg" width="1600" height="900" alt="The skin editor with a skin being painted" loading="lazy">
       <figcaption><h3>Change your skin mid-game</h3><p>Paint a skin or find one, and put it on without leaving your world. Capes can be animated GIFs. Capes show only on your screen; other players see your new skin after you rejoin.</p></figcaption></figure>
   </div>
@@ -108,16 +108,16 @@ code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;
 
 <section class="mods"><div class="wrap">
   <h2>The mods</h2>
-  <ul><li>3D Skins</li><li>Auto Text</li><li>Better Chat</li><li>Better Screens</li><li>Black Bar</li><li>Block Overlay</li><li>Camera Views</li><li>Chat Emoji</li><li>Chat Tweaks</li><li>Color Saturation</li><li>Crash Screen</li><li>Crosshair</li><li>Damage Tint</li><li>Dropped Items</li><li>Enchantment Glint</li><li>Entity Limits</li><li>FOV Changer</li><li>FPS Limiter</li><li>Full Bright</li><li>HUD Style</li><li>Hand View</li><li>Hitboxes</li><li>Hotbar Scrolling</li><li>Hypixel</li><li>Inventory Snow</li><li>Low Latency</li><li>Minecraft's HUD</li><li>Motion Blur</li><li>Mount Opacity</li><li>Name Tags</li><li>Nick Hider</li><li>Numerical Enchantments</li><li>Old Animations</li><li>Overlays</li><li>Render Tweaks</li><li>Replay</li><li>Slow Mod Finder</li><li>Smart Search</li><li>Sound Volumes</li><li>Steady View</li><li>Team Colors</li><li>Time Changer</li><li>Toggle Sprint</li><li>Wardrobe</li><li>Watermark</li><li>Wavy Capes</li><li>Weather Changer</li><li>Zoom</li></ul>
+  <ul><li>3D Skins</li><li>Auto Text</li><li>Better Chat</li><li>Better Screens</li><li>Black Bar</li><li>Block Overlay</li><li>Camera Views</li><li>Chat Emoji</li><li>Chat Tweaks</li><li>Color Saturation</li><li>Crash Screen</li><li>Crosshair</li><li>Damage Tint</li><li>Dropped Items</li><li>Enchantment Glint</li><li>Entity Limits</li><li>FOV Changer</li><li>FPS Limiter</li><li>Full Bright</li><li>HUD Style</li><li>Hand View</li><li>Hitboxes</li><li>Hotbar Scrolling</li><li>Hypixel</li><li>Inventory Snow</li><li>Low Latency</li><li>Minecraft's HUD</li><li>Motion Blur</li><li>Mount Opacity</li><li>Name Tags</li><li>Nick Hider</li><li>Numerical Enchantments</li><li>Old Animations</li><li>Overlays</li><li>Render Tweaks</li><li>Replay</li><li>Schematics</li><li>Slow Mod Finder</li><li>Smart Search</li><li>Sound Volumes</li><li>Steady View</li><li>Team Colors</li><li>Time Changer</li><li>Toggle Sprint</li><li>Trails</li><li>Wardrobe</li><li>Watermark</li><li>Wavy Capes</li><li>Weather Changer</li><li>Zoom</li></ul>
 </div></section>
 
 <section id="know"><div class="wrap">
   <h2>Before you install</h2>
   <div class="know">
-    <div><h3>What you need</h3><p>Windows 10 or 11 (64-bit), a processor from about 2013 or newer, and a Microsoft account that owns Minecraft: Java Edition.</p></div>
+    <div><h3>What you need</h3><p><span data-systems>Windows 10 or 11 (64-bit)</span>, a processor from about 2013 or newer, and a Microsoft account that owns Minecraft: Java Edition.</p></div>
     <div><h3>Windows may warn you</h3><p>The installer isn't signed yet, because a certificate costs money every year. Windows then shows "Windows protected your PC". If you got the file from here, choose More info, then Run anyway.</p></div>
     <div><h3>Check the file yourself</h3><p data-check>Every release on <a href="https://github.com/STL0o0/vision-launcher/releases">GitHub</a> lists the checksum of its files.</p></div>
-    <div><h3>What it runs on</h3><p>The game part is built on the open-source Horizon engine and runs Minecraft 26.4.1. Many mods are ports of Polyfrost's. Vision is free software under the GPL-3.0.</p></div>
+    <div><h3>What it runs on</h3><p>The game part is built on the open-source Horizon engine and runs Minecraft 26.4.1. Many mods are ports of Polyfrost's. Schematics is Rustematica by Unknownday, after Litematica by masa. The idea of worlds as planets comes from Dreams Menu by MrDmCreeepeR, ported by kwent. Vision is free software under the GPL-3.0.</p></div>
   </div>
   <a class="button last" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">Download for Windows</a>
 </div></section>
@@ -153,6 +153,12 @@ fetch('https://api.github.com/repositories/1516826832/releases/latest').then(r =
     return;
   }
   document.querySelector('[data-release]').textContent = `Free. Version ${release.tag_name.replace(/^v/, '')}, ${Math.round(file.size / 1e6)} MB. Windows 10 or 11, 64-bit.`;
+  const linux = release.assets.find(a => a.name === 'Vision-Linux.tar.gz');
+  if (linux) {
+    const link = document.querySelector('[data-linux]');
+    link.textContent = `Download for Linux (${Math.round(linux.size / 1e6)} MB)`; link.hidden = false;
+    document.querySelector('[data-systems]').textContent = 'Windows 10 or 11, or a Linux from 2022 or newer (both 64-bit)';
+  }
   const sum = (file.digest || '').match(/^sha256:([0-9a-f]{64})$/);
   if (!sum) return;
   const link = document.createElement('a'), code = document.createElement('code');
