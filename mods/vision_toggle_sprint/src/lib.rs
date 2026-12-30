@@ -20,7 +20,7 @@ choice! {
 
 settings! {
     pub struct Sprint in SPRINT = ("vision_toggle_sprint", "Toggle Sprint", "", Category::Combat) {
-        sprint: bool = true => Opt::switch("Toggle Sprint").about("Press sprint once to keep sprinting."),
+        sprint: bool = false => Opt::switch("Toggle Sprint").about("Press sprint once to keep sprinting. Some servers don't allow it."),
         always: bool = false => Opt::switch("Always Sprint").only_with("sprint"),
         sneak: bool = false => Opt::switch("Toggle Sneak").about("Press sneak once to keep sneaking."),
         fly_unsneaks: bool = true => Opt::switch("Unsneak on Flight Start").only_with("sneak"),
@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn one_press_sprints_until_the_next() {
-        let set = Sprint { sneak: true, ..Sprint::default() };
+        let set = Sprint { sprint: true, sneak: true, ..Sprint::default() };
         let mut t = Toggled::default();
         t.look(&set, [true, false], false);
         t.look(&set, [false, false], false);

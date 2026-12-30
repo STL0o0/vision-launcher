@@ -1,5 +1,5 @@
-//! A flat bar with a selection that slides, in place of the hotbar's picture. A port of BlackBar
-//! (Polyfrost, GPL-3.0).
+//! A flat bar with a selection that slides, in place of the hotbar's picture. A port of REDACTION's
+//! Black Bar (Polyfrost, GPL-3.0).
 use mod_api::{
     ClientHost, EquipmentSlot, Flow, GuiLayerPreEvent, Hooks, Registrar, RegistrationContext,
     RenderFramePreEvent, SettingChangedEvent,

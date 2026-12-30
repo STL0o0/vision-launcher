@@ -3,6 +3,7 @@ name = "Vision Watermark"
 version = "0.1.0"
 description = "Your name, or any words, in a corner of the screen. Made for videos and screenshots."
 authors = ["STL0o0"]
+credits = "After the watermark of PolyPlus by Polyfrost (GPL-3.0)"
 license = "GPL-3.0-only"
 api = "0.2"
 side = "client"

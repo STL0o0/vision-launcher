@@ -3,6 +3,7 @@ name = "Vision Minecraft HUD"
 version = "0.1.0"
 description = "Hide the parts of Minecraft's own HUD you don't need: the scoreboard, boss bars, titles and more."
 authors = ["STL0o0"]
+credits = "After the options of VanillaHUD by Polyfrost (GPL-3.0)"
 license = "GPL-3.0-only"
 api = "0.2"
 side = "client"

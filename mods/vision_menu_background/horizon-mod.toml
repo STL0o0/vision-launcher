@@ -3,6 +3,7 @@ name = "Vision Menu Background"
 version = "0.1.0"
 description = "How dark and how blurred the world is behind your inventory and other menus."
 authors = ["STL0o0"]
+credits = "After the options of BetterScreens by Polyfrost (GPL-3.0)"
 license = "GPL-3.0-only"
 api = "0.2"
 side = "client"

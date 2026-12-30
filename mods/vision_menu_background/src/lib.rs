@@ -1,5 +1,5 @@
 //! How dark and how blurred the world is behind your inventory and other menus. After the options
-//! of Better Screens in Vision.
+//! of BetterScreens (Polyfrost, GPL-3.0).
 use mod_api::{
     ClientHost, Flow, Hooks, Registrar, RegistrationContext, RenderFramePreEvent,
     ScreenTransparentBackgroundEvent, SettingChangedEvent,

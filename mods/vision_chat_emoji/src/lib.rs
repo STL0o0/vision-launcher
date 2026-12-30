@@ -1,4 +1,5 @@
-//! Emoji by their name: `:heart:` becomes a heart as you send it. A port of ChatEmoji's names.
+//! Emoji by their name: `:heart:` becomes a heart as you send it. After
+//! PolyPlus's chat emoji (Polyfrost, GPL-3.0).
 use mod_api::{ClientChatEvent, ClientHost, Flow, Hooks, Registrar, RegistrationContext, RenderFramePreEvent, SettingChangedEvent};
 use vision_config::{Category, Opt, Page, clock, settings};
 

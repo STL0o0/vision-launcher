@@ -1,5 +1,5 @@
-//! Your name, or any words, in a corner of the screen: for videos and screenshots. A port of
-//! Vision's Watermark.
+//! Your name, or any words, in a corner of the screen: for videos and screenshots. After
+//! PolyPlus's watermark (Polyfrost, GPL-3.0).
 use mod_api::{ClientHost, GuiRenderPostEvent, Hooks, Registrar, RegistrationContext, RenderFramePreEvent, SettingChangedEvent};
 use vision_config::{Category, Colour, Opt, Page, choice, clock, settings};
 

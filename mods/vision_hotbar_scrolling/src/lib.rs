@@ -9,7 +9,7 @@ settings! {
     pub struct Scrolling in SCROLLING = ("vision_hotbar_scrolling", "Hotbar Scrolling", "", Category::Utility) {
         off: bool = false => Opt::switch("Don't scroll").about("The wheel doesn't change your slot."),
         invert: bool = false => Opt::switch("The other way round").only_without("off"),
-        stop: bool = true => Opt::switch("Stop at the ends")
+        stop: bool = false => Opt::switch("Stop at the ends")
             .about("Doesn't go from the last slot to the first or back.").only_without("off"),
     }
 }
@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn the_ends_hold_and_the_way_turns() {
-        let mut set = Scrolling::default();
+        let mut set = Scrolling { stop: true, ..Scrolling::default() };
         assert_eq!((go(&set, 0, 1), go(&set, 8, -1), go(&set, 4, 1)), (0, 8, 3));
         set.stop = false;
         assert_eq!((go(&set, 0, 1), go(&set, 8, -1)), (8, 0));

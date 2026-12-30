@@ -6,17 +6,20 @@ import hashlib, pathlib, sys, tomllib, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GAME, VERSION = "26.4.1", "0.1.0"
-OFF = """full_bright time_changer weather_changer trails hitboxes nick_hider auto_text black_bar
-inventory_snow watermark color_saturation hand_view toggle_sprint""".split()
+OFF = """time_changer weather_changer trails hitboxes nick_hider auto_text black_bar
+inventory_snow watermark color_saturation hand_view""".split()
 README = f"""Vision Mods {VERSION}, for Horizon and Minecraft {GAME}
 
 1. Close the game.
 2. Copy the folder "horizon-mods" and the file "horizon-mods.txt" into Horizon's game folder.
    If you already have a horizon-mods.txt, add the lines of this one to yours instead.
-3. Start Horizon. The first start takes about a minute longer. Each mod's settings are in its Mods menu. To turn a mod on or off, write true or
-   false behind its name in horizon-mods.txt while the game is closed, or use Horizon's launcher.
+3. Start Horizon. The first start takes about a minute longer. Each mod's settings are in its Mods menu.
+   To turn a mod on or off, write true or false behind its name in horizon-mods.txt while the game is closed, or use
+   Horizon's launcher.
 
 Off at first: {", ".join(OFF).replace("_", " ")}.
+Full Bright, Toggle Sprint and Hotbar Scrolling are loaded, but do nothing until you turn on their switches in the
+Mods menu.
 Some servers do not allow every mod. Look at their rules first.
 
 Source, licences and the projects these were ported from:

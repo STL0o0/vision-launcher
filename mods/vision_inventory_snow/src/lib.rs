@@ -1,4 +1,4 @@
-//! Snow over your inventory and menus. A port of PolySnow (Polyfrost, GPL-3.0), without the parts
+//! Snow over your inventory and menus. A port of REDACTION's (Polyfrost, GPL-3.0), without the parts
 //! that follow the cursor.
 use mod_api::{ClientHost, Hooks, Registrar, RegistrationContext, RenderFramePreEvent, ScreenRenderPostEvent, SettingChangedEvent};
 use vision_config::{Category, Colour, Opt, Page, clock, settings};

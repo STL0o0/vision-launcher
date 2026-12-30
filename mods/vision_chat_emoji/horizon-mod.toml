@@ -3,6 +3,7 @@ name = "Vision Chat Emoji"
 version = "0.1.0"
 description = "Write :heart: or :skull: in the chat and send the sign. Everybody sees it, with or without the mod."
 authors = ["STL0o0"]
+credits = "After the chat emoji of PolyPlus by Polyfrost (GPL-3.0)"
 license = "GPL-3.0-only"
 api = "0.2"
 side = "client"

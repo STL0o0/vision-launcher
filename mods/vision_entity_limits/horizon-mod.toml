@@ -3,6 +3,7 @@ name = "Vision Entity Limits"
 version = "0.1.0"
 description = "Leaves out what you don't need to see, or don't need to see from afar. Fewer things to draw, more frames."
 authors = ["STL0o0"]
+credits = "Written for Vision, from the feature list in PolyPatcher's README (Polyfrost); none of its code was used"
 license = "GPL-3.0-only"
 api = "0.2"
 side = "client"

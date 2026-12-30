@@ -1,11 +1,13 @@
 # Every separate mod: its folder under mods/, what players read, its icon (a glyph of Vision's own
-# icon font) and what it is a port of.
+# icon font), what it is a port of (`from`) or was written after (`after`), and those projects' pages.
 [vision_full_bright]
 name = "Vision Full Bright"
 text = "See in the dark: caves and nights are lit without a torch."
-about = "Caves, nights and deep water look as bright as day. No torches and no potion needed. Nothing in the world changes: only your own screen gets lighter."
+about = "Caves, nights and deep water look as bright as day. No torches and no potion needed. Nothing in the world changes: only your own screen gets lighter. It starts off: turn it on in its settings, or put it on a key."
 icon = "sun"
 from = "PolyFullBright by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyFullBright"]
+tags = ["fullbright", "gamma", "light"]
 
 [vision_time_changer]
 name = "Vision Time Changer"
@@ -13,6 +15,8 @@ text = "Pick the time of day you see. The world's own time stays as it is."
 about = "Choose the hour you see, from sunrise to midnight, or let the days fly by. You can pick the moon phase too, and turn the time with [ and ]. Mobs and beds still follow the real time."
 icon = "clock"
 from = "PolyTime by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyTime"]
+tags = ["time", "sky", "moon"]
 
 [vision_weather_changer]
 name = "Vision Weather Changer"
@@ -20,6 +24,8 @@ text = "Pick the weather you see. The world's own stays as it is."
 about = "Clear sky, rain, snow or a thunderstorm whenever you like, with a slider for how strong it is. Only you see it."
 icon = "cloud"
 from = "PolyWeather by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyWeather"]
+tags = ["weather", "rain", "snow"]
 
 [vision_zoom]
 name = "Vision Zoom"
@@ -27,6 +33,8 @@ text = "Look closer at something far away, with your scroll wheel for how close.
 about = "Hold C to look closer, and turn your scroll wheel to go even closer. It moves smoothly, slows your mouse down while you aim, and has a second key for slow, film-like zooms."
 icon = "zoom"
 from = "PolyZoom by Polyfrost (GPL-3.0), with Zoomify's easing by isXander"
+repos = ["Polyfrost/PolyZoom", "isXander/Zoomify"]
+tags = ["zoom", "camera"]
 
 [vision_fov_changer]
 name = "Vision FOV Changer"
@@ -34,6 +42,8 @@ text = "Choose how much sprinting, flying, bows and effects change your field of
 about = "Stops your view from stretching when you sprint, fly, draw a bow or get an effect. Each has its own slider: less, more, or none at all."
 icon = "maximise"
 from = "FOVTweaks by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/FOVTweaks"]
+tags = ["fov", "camera"]
 
 [vision_fps_limiter]
 name = "Vision FPS Limiter"
@@ -41,6 +51,8 @@ text = "Any limit for the frame rate, and lower ones for the main menu and while
 about = "Sets your own frame rate limit for the game and the main menu, and a lower one for when you are in another window. Your PC stays cooler and quieter."
 icon = "hud"
 from = "FPSLimiter by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/FPSLimiter"]
+tags = ["fps", "performance"]
 
 [vision_color_saturation]
 name = "Vision Color Saturation"
@@ -48,13 +60,17 @@ text = "Make the world more colourful, or less: saturation, contrast, brightness
 about = "Makes the world more colourful, or calm and grey. Sliders for saturation, contrast, brightness and hue let you give the game your own look."
 icon = "paintbrush"
 from = "ColorSaturation by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/ColorSaturation"]
+tags = ["colour", "saturation", "contrast"]
 
 [vision_hotbar_scrolling]
 name = "Vision Hotbar Scrolling"
 text = "Turns the hotbar's scrolling off or round, or stops it at the ends."
-about = "Stops the scroll wheel at the first and last slot, so you never jump past the end by accident. It can also scroll the other way round, or not at all."
+about = "Can stop the scroll wheel at the first and last slot, so you never jump past the end by accident. It can also scroll the other way round, or not at all. Each starts off: turn on the one you want in its settings."
 icon = "sort"
 from = "ScrollTweaks by Polyfrost (LGPL-3.0)"
+repos = ["Polyfrost/ScrollTweaks"]
+tags = ["hotbar", "scroll"]
 
 [vision_block_overlay]
 name = "Vision Block Overlay"
@@ -62,6 +78,8 @@ text = "Your own outline and overlay on the block you aim at."
 about = "Shows the block you aim at with your own outline and a see-through colour. You choose the colours and how thick the line is."
 icon = "cube"
 from = "PolyBlockOverlay by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/BlockOverlay"]
+tags = ["block", "outline"]
 
 [vision_trails]
 name = "Vision Trails"
@@ -69,14 +87,18 @@ text = "Leaves a trail of particles behind you when you walk. Only you see it."
 about = "Hearts, flames, notes and more follow you while you walk. Pick the particle, how many there are and how wide the trail is. Only you see it."
 icon = "sparkles"
 from = ""
+repos = []
+tags = ["particles", "trail"]
 
 [vision_toggle_sprint]
 name = "Vision Toggle Sprint"
 text = "Sprint and sneak with a single press."
-about = "Press sprint once and keep running, without holding the key. Sneaking can work the same way. A small text shows which one is on."
+about = "Press sprint once and keep running, without holding the key. Sneaking can work the same way. A small text shows which one is on. Both start off: turn them on in its settings."
 icon = "lightning-01"
 from = "PolySprint by Polyfrost (AGPL-3.0)"
 license = "AGPL-3.0-or-later"
+repos = ["Polyfrost/PolySprint"]
+tags = ["sprint", "sneak", "pvp"]
 
 [vision_overlays]
 name = "Vision Overlays"
@@ -84,6 +106,8 @@ text = "Leaves out the fire, the water or the pumpkin that covers your screen, o
 about = "Fire, water and pumpkins no longer cover your screen. Hide them, or only make them fainter, so you can see what you are doing."
 icon = "layers"
 from = "Easeify by Polyfrost (LGPL-3.0)"
+repos = ["Polyfrost/Easeify"]
+tags = ["overlay", "fire", "pumpkin"]
 
 [vision_mount_opacity]
 name = "Vision Mount Opacity"
@@ -91,13 +115,17 @@ text = "Makes the animal you ride see-through, so that you see what is before yo
 about = "Makes the horse or pig you ride see-through, so you can see the ground in front of you."
 icon = "droplet"
 from = "MountOpacity by Polyfrost (LGPL-3.0)"
+repos = ["Polyfrost/MountOpacity"]
+tags = ["horse", "mount"]
 
 [vision_render_tweaks]
 name = "Vision Render Tweaks"
 text = "Leaves out lightning bolts, projectiles in your face, the shaking when you are hurt and night vision's flashing."
 about = "Small fixes for things that get in your way: lightning bolts, arrows right in front of your face, and night vision that flashes before it ends."
 icon = "eye-off"
-from = "RenderTweaks by Polyfrost (LGPL-3.0)"
+from = "RenderTweaks (LGPL-3.0) and LegacyTweaks (GPL-3.0) by Polyfrost"
+repos = ["Polyfrost/RenderTweaks", "Polyfrost/LegacyTweaks"]
+tags = ["render", "projectiles"]
 
 [vision_entity_limits]
 name = "Vision Entity Limits"
@@ -105,6 +133,9 @@ text = "Leaves out what you don't need to see, or don't need to see from afar. F
 about = "Hides armour stands, item frames, arrows and other things you don't need, or anything that is too far away. Fewer things to draw means more frames in busy places."
 icon = "filter"
 from = ""
+after = "Written for Vision, from the feature list in PolyPatcher's README (Polyfrost); none of its code was used"
+repos = ["Polyfrost/PolyPatcher"]
+tags = ["entities", "fps"]
 
 [vision_numerical_enchantments]
 name = "Vision Numerical Enchantments"
@@ -112,6 +143,8 @@ text = "Shows the levels of enchantments as numbers instead of Roman numerals."
 about = "Shows Sharpness 5 instead of Sharpness V. It is easiest to notice on servers with very high levels."
 icon = "list"
 from = "NumericalEnchantments by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/NumericalEnchantments"]
+tags = ["enchantments", "tooltip"]
 
 [vision_hitboxes]
 name = "Vision Hitboxes"
@@ -119,6 +152,8 @@ text = "Shows the hitboxes of players, mobs and dropped items in your own colour
 about = "Draws a box round players, mobs and items, each in its own colour, and another colour on the one you aim at. Some servers don't allow this, so look at their rules."
 icon = "select-all"
 from = "PolyHitbox by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyHitbox"]
+tags = ["hitbox", "pvp"]
 
 [vision_crosshair]
 name = "Vision Crosshair"
@@ -126,13 +161,18 @@ text = "Your own crosshair: its shape, size, gap and colour, and another colour 
 about = "Build your own crosshair: cross, dot, circle and more, in any size and colour. It turns red when you aim at a mob or player."
 icon = "crosshair"
 from = "PolyCrosshair by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyCrosshair"]
+tags = ["crosshair", "pvp"]
 
 [vision_hud]
 name = "Vision HUD"
 text = "Your frame rate, ping, coordinates, clicks, keystrokes, armour, effects and more, each in the corner you like."
 about = "Shows your frame rate, ping, coordinates, clicks, keys, armour and effects. Put each one in the corner you like, and choose the size and colours."
 icon = "group"
-from = "ideas of EvergreenHUD by isXander and Polyfrost (GPL-3.0)"
+from = ""
+after = "After the widgets of EvergreenHUD by isXander and Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/EvergreenHUD"]
+tags = ["hud", "fps", "keystrokes", "armor", "coordinates"]
 
 [vision_name_tags]
 name = "Vision Name Tags"
@@ -140,6 +180,8 @@ text = "Choose whose name tags show, how strong they are through walls, and see 
 about = "Choose whose name tags you see and how strong they are through walls. It can also show everyone's ping next to their name."
 icon = "person"
 from = "PolyNametag by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyNametag"]
+tags = ["nametag", "ping"]
 
 [vision_nick_hider]
 name = "Vision Nick Hider"
@@ -147,6 +189,8 @@ text = "Hides your name, or everyone's, on your own screen. Made for recordings 
 about = "Swaps your name, or everyone's, for another one on your own screen. Good for recording and streaming."
 icon = "lock"
 from = "NickHider by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/NickHider"]
+tags = ["name", "streaming"]
 
 [vision_chat_tweaks]
 name = "Vision Chat Tweaks"
@@ -154,6 +198,8 @@ text = "Repeated messages become one, empty ones go, words you don't want to see
 about = "The same message ten times becomes one with a counter. Empty messages go away, words you pick are hidden, and the chat remembers 1,000 messages instead of 100."
 icon = "chat"
 from = "Chatting by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/Chatting"]
+tags = ["chat"]
 
 [vision_chat_emoji]
 name = "Vision Chat Emoji"
@@ -161,13 +207,19 @@ text = "Write :heart: or :skull: in the chat and send the sign. Everybody sees i
 about = "Type :heart:, :skull: or :fire: and the sign is sent instead. Everybody can see it, even without the mod."
 icon = "star"
 from = ""
+after = "After the chat emoji of PolyPlus by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyPlus"]
+tags = ["chat", "emoji"]
 
 [vision_auto_text]
 name = "Vision Auto Text"
 text = "Six keys for messages or commands you type all the time."
 about = "Put a message or command you use a lot on a key. There are six of them, and they can send at once or only be written into the chat."
 icon = "keyboard"
-from = ""
+from = "AutoText by Polyfrost (AGPL-3.0)"
+license = "AGPL-3.0-or-later"
+repos = ["Polyfrost/AutoText"]
+tags = ["chat", "macro", "commands"]
 
 [vision_sound_volumes]
 name = "Vision Sound Volumes"
@@ -175,6 +227,8 @@ text = "Turn rain, villagers, endermen, portals or any other sound down, up or o
 about = "Turn single sounds down, up or off: rain, villagers, endermen, portals and more. Everything else stays as loud as it was."
 icon = "volume"
 from = "SoundTweaks by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/SoundTweaks"]
+tags = ["sound", "volume"]
 
 [vision_hand_view]
 name = "Vision Hand View"
@@ -182,6 +236,8 @@ text = "Your hands and what they hold: smaller, bigger, further away or out of t
 about = "Makes your hands and items smaller, bigger, further away or lower, so they cover less of the screen."
 icon = "sword"
 from = "REDACTION by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/REDACTION"]
+tags = ["hand", "viewmodel"]
 
 [vision_steady_view]
 name = "Vision Steady View"
@@ -189,6 +245,9 @@ text = "Keeps the view level when you are hurt."
 about = "Your screen no longer tilts when something hits you, so you can keep aiming."
 icon = "level"
 from = ""
+after = "After the options of ShakeTweaks by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/ShakeTweaks"]
+tags = ["camera", "shake"]
 
 [vision_camera_views]
 name = "Vision Camera Views"
@@ -196,6 +255,8 @@ text = "Look at yourself while you hold a key, from as far away as you like, and
 about = "Hold a key to look at yourself from behind or from the front, from up to 16 blocks away. Let go and you are back."
 icon = "camera"
 from = "Behind You by isXander and Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/BehindYouV3", "isXander/BehindYou"]
+tags = ["camera", "third-person"]
 
 [vision_minecraft_hud]
 name = "Vision Minecraft HUD"
@@ -203,13 +264,18 @@ text = "Hide the parts of Minecraft's own HUD you don't need: the scoreboard, bo
 about = "Hides the parts of Minecraft's own screen you don't want, such as the scoreboard, boss bars or titles. Good for clean screenshots."
 icon = "grid"
 from = ""
+after = "After the options of VanillaHUD by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/VanillaHUD"]
+tags = ["hud", "scoreboard", "bossbar"]
 
 [vision_black_bar]
 name = "Vision Black Bar"
 text = "A flat hotbar with a selection that slides from slot to slot."
 about = "Swaps the hotbar for a flat, dark one. The selection slides smoothly from slot to slot."
 icon = "hotbar"
-from = "BlackBar by Polyfrost (GPL-3.0)"
+from = "REDACTION's Black Bar by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/REDACTION"]
+tags = ["hotbar", "hud"]
 
 [vision_menu_background]
 name = "Vision Menu Background"
@@ -217,13 +283,18 @@ text = "How dark and how blurred the world is behind your inventory and other me
 about = "Decide what is behind your inventory and menus: any colour, any strength, and as much blur as you like."
 icon = "image"
 from = ""
+after = "After the options of BetterScreens by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/BetterScreens"]
+tags = ["gui", "blur"]
 
 [vision_inventory_snow]
 name = "Vision Inventory Snow"
 text = "Lets it snow over your inventory and menus."
 about = "Snow falls quietly over your inventory and menus, and flakes close to each other are joined by thin lines."
 icon = "snowflake"
-from = "PolySnow by Polyfrost (GPL-3.0)"
+from = "REDACTION's snow by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/REDACTION"]
+tags = ["snow", "gui"]
 
 [vision_watermark]
 name = "Vision Watermark"
@@ -231,3 +302,6 @@ text = "Your name, or any words, in a corner of the screen. Made for videos and 
 about = "Puts your name or any words in a corner of the screen, so everyone knows whose video it is."
 icon = "text"
 from = ""
+after = "After the watermark of PolyPlus by Polyfrost (GPL-3.0)"
+repos = ["Polyfrost/PolyPlus"]
+tags = ["watermark", "recording"]

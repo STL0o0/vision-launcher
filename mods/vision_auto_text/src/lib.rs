@@ -1,4 +1,6 @@
-//! Says a line of yours, or runs a command, with one key. A port of AutoText's keys.
+//! Says a line of yours, or runs a command, with one key.
+//!
+//! AutoText. Copyright (C) Polyfrost Inc. and contributors, AGPL-3.0; ported to Rust for Vision.
 use mod_api::{ClientHost, Hooks, Registrar, RegistrationContext, RenderFramePreEvent, SettingChangedEvent};
 use vision_config::{Category, Keybind, Opt, Page, clock, settings};
 

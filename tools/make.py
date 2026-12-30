@@ -30,7 +30,8 @@ sdk = "{SDK}"
     manifest = folder / "horizon-mod.toml"
     old = manifest.read_text("utf-8") if manifest.exists() else ""
     wasm = old[old.index("[wasm]"):] if "[wasm]" in old else ""
-    credits = f'credits = {q("A port of " + mod["from"])}\n' if mod["from"] else ""
+    credit = "A port of " + mod["from"] if mod["from"] else mod.get("after", "")
+    credits = f"credits = {q(credit)}\n" if credit else ""
     manifest.write_text(f'''id = "{id}"
 name = {q(mod["name"])}
 version = "{VERSION}"

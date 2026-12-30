@@ -1,5 +1,5 @@
 //! A calmer picture: how much the view tilts when you are hurt, rolls and shakes. Written for
-//! Vision, with the idea of PolyPatcher's options (Polyfrost).
+//! Vision, after the options of ShakeTweaks (Polyfrost, GPL-3.0).
 use mod_api::{
     CameraShakeEvent, ClientHost, Flow, Hooks, HurtCameraEvent, Registrar, RegistrationContext,
     RenderFramePreEvent, SettingChangedEvent,
