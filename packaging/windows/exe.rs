@@ -55,6 +55,17 @@ pub fn resources(bin: &str) {
         };
         let mut resource = winresource::WindowsResource::new();
         resource.set_icon(&resource_icon);
+        // Who made it, as Explorer, the Task Manager and virus scanners show it
+        resource
+            .set("CompanyName", "Vision")
+            .set("ProductName", "Vision")
+            .set("FileDescription", "Vision")
+            .set("InternalName", bin)
+            .set("OriginalFilename", &format!("{bin}.exe"))
+            .set(
+                "LegalCopyright",
+                "LGPL-3.0-or-later. Built on Horizon. Source: github.com/STL0o0/vision-launcher",
+            );
         if std::env::var_os("CARGO_FEATURE_WINDOWS_SEGMENT_HEAP").is_some() {
             let manifest = manifest_dir.join("../horizon-client/windows-segment-heap.manifest");
             println!("cargo:rerun-if-changed={}", manifest.display());
