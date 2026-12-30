@@ -20,14 +20,14 @@ build() {
 if [ -z "${SKIP_BUILD:-}" ]; then
     build "$launcher" "${LAUNCHER_RUST:-1.100.1}" "" -p vision_app
     build "$engine" "$(tr -d '\r\n' < "$engine/tools/ci/rust-version")" "-C target-cpu=x86-64-v3 -Z tune-cpu=skylake" \
-        -p horizon-game -p horizon-prepare -p horizon-ctl
+        -p horizon-game -p horizon-prepare
 fi
 
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 unzip -q "$windows" -d "$work/pack"
 root="$(dirname "$(find "$work/pack" -name horizon-client.exe)")"
 find "$root" \( -name '*.exe' -o -name '*.dll' -o -name 'DXC-*' \) -delete
-for program in horizon-client horizon-prepare horizon-ctl; do
+for program in horizon-client horizon-prepare; do
     install -s -m755 "${CARGO_TARGET_DIR:-$engine/target}/release/$program" "$root/$program"
 done
 cp "$engine/LICENSE" "$engine/THIRD_PARTY_NOTICES.md" "$root/"
