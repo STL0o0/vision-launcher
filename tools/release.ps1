@@ -58,9 +58,9 @@ $pack = Join-Path $Out 'pack'
 if (Test-Path $pack) { Remove-Item $pack -Recurse -Force }
 $inside = (Get-ChildItem $Engine -Recurse -Filter 'horizon-client.exe' | Select-Object -First 1).Directory
 $target = New-Item (Join-Path $pack $inside.Name) -ItemType Directory -Force
-# tools and the server program are for developing Horizon: neither the launcher nor the game uses them.
+# tools, the server and horizon-ctl are for developing Horizon: neither the launcher nor the game uses them.
 # .local holds what was made from the player's own copy of Minecraft: Mojang's files, never ours to give
-Get-ChildItem $inside.FullName -Force | Where-Object Name -notin '.local', 'horizon-client.exe', 'tools', 'horizon-server.exe' |
+Get-ChildItem $inside.FullName -Force | Where-Object Name -notin '.local', 'horizon-client.exe', 'tools', 'horizon-server.exe', 'horizon-ctl.exe' |
     Copy-Item -Destination $target.FullName -Recurse -Force
 Copy-Item $client $target.FullName
 Copy-Item (Join-Path $Source 'LICENSE'), (Join-Path $Source 'THIRD_PARTY_NOTICES.md') $target.FullName -Force
