@@ -1,13 +1,13 @@
 //! Versions, Worlds and Screenshots: a grid of cards, and what is chosen beside it
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use iced::widget::{button, column, container, grid, image, row, scrollable, space, stack, text};
+use iced::widget::{button, column, container, grid, image, row, scrollable, space, stack};
 use iced::{Border, Center, Color, ContentFit, Element, Fill, Padding};
 use vision_engine::worlds::{GameMode, World};
 
 use crate::chrome::{empty, picture_card};
 use crate::ui::{
-    Colors, Icon, Kind, MEDIUM, REGULAR, SEMIBOLD, border, button_style, fade, icon, notice, search_input,
+    text, Colors, Icon, Kind, medium, regular, semibold, border, button_style, fade, icon, notice, search_input,
 };
 use crate::{App, Folder, Message, Page, Tab, WorldFilter, art, home, motion};
 
@@ -48,7 +48,7 @@ fn page<'a>(app: &'a App, content: Element<'a, Message>) -> Element<'a, Message>
 
 fn heading<'a>(c: Colors, title: &'a str, about: &'a str) -> Element<'a, Message> {
     column![
-        text(title).size(32).font(SEMIBOLD).color(c.text),
+        text(title).size(32).font(semibold()).color(c.text),
         text(about).size(13).color(c.muted),
     ]
     .spacing(6)
@@ -72,7 +72,7 @@ fn filters(app: &App) -> Element<'_, Message> {
         let label = column![
             text(filter.label())
                 .size(14)
-                .font(if on { MEDIUM } else { REGULAR })
+                .font(if on { medium() } else { regular() })
                 .color(ink),
             // Where the line under the chosen one goes
             space().width(14).height(2),
@@ -110,9 +110,9 @@ fn card<'a>(
     let words = column![
         text(title.to_owned())
             .size(20)
-            .font(SEMIBOLD)
+            .font(semibold())
             .color(fade(INK, c.alpha))
-            .wrapping(text::Wrapping::None),
+            .wrapping(iced::widget::text::Wrapping::None),
         text(about).size(11).color(fade(INK, 0.75 * c.alpha)),
     ]
     .spacing(6);
@@ -133,11 +133,11 @@ fn details<'a>(
     // Comes in with the page, and again for another world
     let cue = if app.coming.page == motion::Cue::Rest { app.coming.scene } else { app.coming.page };
     let (c, seen) = app.coming(cue, 0);
-    let badge = container(text(badge).size(11).font(MEDIUM).color(fade(INK, seen)))
+    let badge = container(text(badge).size(11).font(medium()).color(fade(INK, seen)))
         .padding([4, 10])
         .style(move |_| container::Style {
             background: Some(fade(Color::BLACK, 0.55 * seen).into()),
-            border: Border::default().rounded(7),
+            border: Border::default().rounded(c.corner(7.0)),
             ..container::Style::default()
         });
     let picture = stack![
@@ -146,7 +146,7 @@ fn details<'a>(
             .content_fit(ContentFit::Cover)
             .width(Fill)
             .height(200)
-            .border_radius(iced::border::top(15)),
+            .border_radius(iced::border::top(c.corner(15.0))),
         container(space()).width(Fill).height(200).style(move |_| {
             container::Style::default().background(
                 iced::gradient::Linear::new(iced::Degrees(180.0))
@@ -157,7 +157,7 @@ fn details<'a>(
         container(badge).padding(14),
     ];
     let mut list = column![
-        text(title).size(24).font(SEMIBOLD).color(c.text),
+        text(title).size(24).font(semibold()).color(c.text),
         text(about).size(13).color(c.muted),
         space().height(8),
     ]
@@ -167,7 +167,7 @@ fn details<'a>(
             .push(
                 row![
                     text(name).size(13).color(c.muted).width(Fill),
-                    text(value).size(13).font(MEDIUM).color(c.text),
+                    text(value).size(13).font(medium()).color(c.text),
                 ]
                 .padding([5, 0]),
             )
@@ -177,7 +177,7 @@ fn details<'a>(
         .push(space().height(4))
         .push(text(words).size(13).color(c.muted));
     let side = |image, message| {
-        button(icon(image, 16.0, c.text))
+        button(icon(c, image, 16.0, c.text))
             .padding(9)
             .on_press(message)
             .style(move |_, status| button_style(c, Kind::Secondary, status))
@@ -205,7 +205,7 @@ fn details<'a>(
     .padding(1)
     .style(move |_| container::Style {
         background: Some(c.elevated.into()),
-        border: border(c.border, 16.0),
+        border: border(c.border, c.corner(16.0)),
         ..container::Style::default()
     });
     motion::rise(c, seen, panel)
@@ -354,7 +354,7 @@ pub fn screenshots(app: &App) -> Element<'_, Message> {
         )
     };
     let folder = button(
-        row![icon(Icon::Folder, 15.0, c.text), text("Open folder").size(14).font(MEDIUM)]
+        row![icon(c, Icon::Folder, 15.0, c.text), text("Open folder").size(14).font(medium())]
             .spacing(8)
             .align_y(Center),
     )

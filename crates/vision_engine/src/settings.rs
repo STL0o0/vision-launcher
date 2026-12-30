@@ -30,14 +30,6 @@ impl std::fmt::Display for WhilePlaying {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Mode {
-    #[default]
-    Dark,
-    Light,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -47,14 +39,9 @@ pub struct Settings {
     /// Pages glide in and buttons move
     pub animations: bool,
     pub while_playing: WhilePlaying,
-    pub mode: Mode,
-    /// `#RRGGBB`
-    pub accent: String,
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
-    /// Vision's sprint toggle and so on
-    pub vision_mods: bool,
     /// `KEY=value` pairs separated by spaces
     pub environment: String,
     pub pre_launch: String,
@@ -69,12 +56,9 @@ impl Default for Settings {
             auto_update: true,
             animations: true,
             while_playing: WhilePlaying::default(),
-            mode: Mode::default(),
-            accent: "#2B4BFF".to_owned(),
             fullscreen: false,
             width: 1280,
             height: 720,
-            vision_mods: true,
             environment: String::new(),
             pre_launch: String::new(),
             wrapper: String::new(),

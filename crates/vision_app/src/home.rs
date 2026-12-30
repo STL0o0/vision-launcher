@@ -1,9 +1,9 @@
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, row, space};
 use iced::{Border, Center, Color, Element, Fill, Padding};
 use vision_events::LaunchStage;
 
 use crate::chrome::{SIDE, picture_card};
-use crate::ui::{Icon, Kind, MEDIUM, SEMIBOLD, bar, button_style, fade, icon, notice};
+use crate::ui::{text, Icon, Kind, medium, semibold, bar, button_style, fade, icon, notice};
 use crate::ui::Colors;
 use crate::{App, Message, Page, Tab, art, motion};
 
@@ -28,7 +28,7 @@ pub fn launch_button(app: &App, c: Colors, wide: bool) -> Element<'_, Message> {
         ),
     };
     let ready = message.is_some();
-    let label = text(label).size(16).font(MEDIUM);
+    let label = text(label).size(16).font(medium());
     let button = button(if wide { label.width(Fill).align_x(Center) } else { label })
         .padding([9, 24])
         .on_press_maybe(message)
@@ -43,7 +43,7 @@ pub fn progress(app: &App, c: Colors, ink: Color) -> Option<Element<'_, Message>
         (Some(step), Some(_)) => Some(
             column![
                 row![
-                    text(&step.label).size(13).font(MEDIUM).color(ink).width(Fill),
+                    text(&step.label).size(13).font(medium()).color(ink).width(Fill),
                     text(format!("{:.0}%", step.fraction * 100.0))
                         .size(13)
                         .color(fade(ink, 0.75)),
@@ -74,7 +74,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         || "Vision · Every world and server".to_owned(),
         |world| format!("{} · {}", world.mode.label(), world.version),
     );
-    let tune = button(icon(Icon::Tune, 20.0, ink))
+    let tune = button(icon(c, Icon::Tune, 20.0, ink))
         .padding(10)
         .on_press(Message::Open(Page::Settings(Tab::Minecraft)))
         .style(move |_, status| button_style(c, Kind::Ghost, status));
@@ -90,7 +90,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let mut cards = row![shaped(motion::rise(card, up, picture_card(
         card,
         art::game(),
-        text(game_title()).size(27).font(SEMIBOLD).color(fade(INK, up)).into(),
+        text(game_title()).size(27).font(semibold()).color(fade(INK, up)).into(),
         210.0,
         world.is_none(),
         Message::Pick(None),
@@ -103,9 +103,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
             art::world(&world.folder),
             text(&world.name)
                 .size(27)
-                .font(SEMIBOLD)
+                .font(semibold())
                 .color(fade(INK, up))
-                .wrapping(text::Wrapping::None)
+                .wrapping(iced::widget::text::Wrapping::None)
                 .into(),
             210.0,
             app.pick.as_ref() == Some(&world.folder),
@@ -115,7 +115,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let (card, up) = coming(app.worlds.len().min(2) + 2);
     cards = cards.push(motion::rise(card, up, motion::lift(
         card,
-        button(container(icon(Icon::Grid, 44.0, fade(INK, up))).center(Fill))
+        button(container(icon(c, Icon::Grid, 44.0, fade(INK, up))).center(Fill))
             .width(97)
             .height(210)
             .on_press(Message::Open(Page::Worlds))
@@ -130,7 +130,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 border: Border {
                     color: fade(Color::WHITE, 0.14 * up),
                     width: 1.0,
-                    radius: 14.0.into(),
+                    radius: c.corner(14.0).into(),
                 },
                 ..button::Style::default()
             }),
@@ -145,8 +145,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
             c,
             seen,
             column![
-                text(title).size(56).font(SEMIBOLD).color(ink),
-                text(about).size(15).font(SEMIBOLD).color(soft),
+                text(title).size(56).font(semibold()).color(ink),
+                text(about).size(15).font(semibold()).color(soft),
                 space().height(14),
                 play,
             ],

@@ -1,0 +1,106 @@
+# Builds Vision for Windows to be tried and runs the tests, so nobody's own computer has to.
+# Started by hand; it publishes nothing: the files are artifacts of the run.
+name: Try
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: The branch of the engine
+        default: engine-next
+      parts:
+        description: "What to do: game, engine-tests, launcher, mods"
+        default: game engine-tests launcher mods
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: never
+defaults:
+  run:
+    shell: bash
+jobs:
+  game:
+    if: contains(inputs.parts, 'game')
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.engine }}", persist-credentials: false }
+      - run: rustup toolchain install --profile minimal "$(tr -d '\r\n' < tools/ci/rust-version)" && rustup default "$(tr -d '\r\n' < tools/ci/rust-version)"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: game-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: game-
+      - run: cargo build --locked --profile fast -p horizon-game
+      - uses: actions/upload-artifact@v4
+        with: { name: game, path: target/fast/horizon-client.exe, retention-days: 7, if-no-files-found: error }
+  engine-tests:
+    if: contains(inputs.parts, 'engine-tests')
+    runs-on: windows-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: menus, tests: "-p vision-hub -p vision-hud -p vision-client -p vision-packs" }
+          - { name: drawing, tests: "-p horizon-client-render --lib -- font vision hud" }
+    name: engine tests (${{ matrix.name }})
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.engine }}", persist-credentials: false }
+      - run: rustup toolchain install --profile minimal "$(tr -d '\r\n' < tools/ci/rust-version)" && rustup default "$(tr -d '\r\n' < tools/ci/rust-version)"
+      - run: cargo test --locked ${{ matrix.tests }}
+  launcher:
+    if: contains(inputs.parts, 'launcher')
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: rustup toolchain install --profile minimal 1.100.1 && rustup default 1.100.1
+      - run: cargo test --locked -p vision_app -p vision_engine
+        env:
+          VISION_SHOTS: ${{ github.workspace }}/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: launcher-pictures, path: shots, retention-days: 7 }
+  mods:
+    if: contains(inputs.parts, 'mods')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      # The mods look for the SDK five folders up
+      - uses: actions/checkout@v4
+        with: { ref: mods, path: x/y/vision-mods, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: horizon-rust/horizon, ref: 0ee5716f88bfaa425dfff7755b64244b5e99f17d, path: vision-sdk, persist-credentials: false }
+      - run: |
+          rustup toolchain install --profile minimal 1.99.1 -t wasm32-unknown-unknown && rustup default 1.99.1
+          cargo build --release --locked -p cargo-horizon-mod --manifest-path vision-sdk/Cargo.toml --target-dir tool
+          echo "$PWD/tool/release" >> "$GITHUB_PATH"
+      - name: Test and pack every mod
+        run: |
+          mkdir -p out log; bad=0
+          for mod in x/y/vision-mods/mods/*/; do
+            id="$(basename "$mod")"
+            if (cd "$mod" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/check" cargo test --quiet \
+                && cargo horizon-mod build --wasm) > "log/$id.txt" 2>&1 \
+                && cp "$mod"target/horizon-mod/*.hmod out/; then echo "ok   $id"
+            else echo "FAIL $id"; tail -40 "log/$id.txt"; bad=1; fi
+            rm -rf "$mod/target"
+          done
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mods
+          path: |
+            out
+            log
+          retention-days: 7

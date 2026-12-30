@@ -21,6 +21,7 @@ vision_java.workspace = true
 iced.workspace = true
 image.workspace = true
 open.workspace = true
+resvg.workspace = true
 rfd.workspace = true
 sysinfo.workspace = true
 tokio.workspace = true

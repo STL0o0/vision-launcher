@@ -166,7 +166,7 @@ pub fn mark<'a>(
 }
 
 pub fn underline<'a>(c: Colors, at: Option<usize>, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    let border = Border::default().rounded(1);
+    let border = Border::default().rounded(c.corner(1.0));
     motion(c, Effect::Mark { at, fill: c.text, border, line: true }, content)
 }
 
@@ -361,7 +361,7 @@ impl Widget<Message, Theme, Renderer> for Motion<'_> {
         let change = match self.effect {
             Effect::Switch(_) => {
                 let on = state.way.at(now);
-                let round = Border::default().rounded(bounds.height / 2.0);
+                let round = Border::default().rounded(c.dot(bounds.height / 2.0));
                 let track = Border { width: 1.0, color: mix(c.border, c.accent, on), ..round };
                 renderer.fill_quad(quad(bounds, track), mix(c.component, c.accent, on));
                 let gap = bounds.height * 0.15;
@@ -374,7 +374,7 @@ impl Widget<Message, Theme, Renderer> for Motion<'_> {
                 return;
             }
             Effect::Bar { track, fill, .. } => {
-                let round = Border::default().rounded(bounds.height / 2.0);
+                let round = Border::default().rounded(c.dot(bounds.height / 2.0));
                 renderer.fill_quad(quad(bounds, round), track);
                 let full = Rectangle { width: bounds.width * state.way.at(now), ..bounds };
                 if full.width > 0.0 {

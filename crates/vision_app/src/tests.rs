@@ -23,7 +23,7 @@ fn account(name: &str) -> MinecraftAccount {
 
 fn screen(app: &App) -> Simulator<'_, Message> {
     let settings = iced::Settings {
-        default_font: ui::REGULAR,
+        default_font: ui::regular(),
         fonts: FONTS.iter().map(|font| (*font).into()).collect(),
         ..iced::Settings::default()
     };
@@ -103,10 +103,50 @@ fn search_finds_settings_on_other_tabs() {
 fn a_changed_setting_is_saved() {
     let mut app = app();
     app.page = Page::Settings(Tab::Appearance);
-    click(&mut app, "Light");
+    let animations = app.settings.animations;
+    app.settings.animations = !animations;
+    let _ = app.update(Message::Change(Box::new(app.settings.clone())));
     assert_eq!(Settings::load(), app.settings);
-    assert_eq!(app.settings.mode, vision_engine::settings::Mode::Light);
-    shot(&app, "settings-light");
+}
+
+#[test]
+fn a_theme_is_the_launchers_and_the_games() {
+    let mut app = app();
+    app.accounts = vec![account("Steve")];
+    let saved = || {
+        let file = vision_engine::instance_dir().unwrap().join("vision/config/vision.json");
+        std::fs::read_to_string(file).unwrap()
+    };
+    let settle = |app: &mut App| {
+        let start = Instant::now();
+        for seconds in [0, 5] {
+            let _ = app.update(Message::Frame(start + std::time::Duration::from_secs(seconds)));
+        }
+    };
+    for theme in ["light", "glass_dark", "latte", "minecraft_light", "minecraft_dark"] {
+        let _ = app.update(Message::Theme(theme));
+        assert_eq!(app.look.palette.id, theme);
+        assert!(saved().contains(&format!("\"{theme}\"")));
+        for (name, page) in [("home", Page::Home), ("settings", Page::Settings(Tab::Appearance))] {
+            app.page = page;
+            settle(&mut app);
+            shot(&app, &format!("theme-{theme}-{name}"));
+        }
+    }
+    assert_eq!(app.look, Look::load());
+    let _ = app.update(Message::Accent("#22C55".to_owned()));
+    assert_eq!((app.look.accent, app.accent.as_str()), (None, "#22C55"));
+    let _ = app.update(Message::Accent("#22C55E".to_owned()));
+    assert_eq!(app.look.accent, Some(0xFF22_C55E));
+    // The game would write over it
+    app.stage = Some(LaunchStage::Checking);
+    let _ = app.update(Message::Theme("nord"));
+    assert_eq!(app.look.palette.id, "minecraft_dark");
+    assert!(app.error.is_some());
+    app.stage = None;
+    let _ = app.update(Message::Accent(String::new()));
+    let _ = app.update(Message::Theme("dark"));
+    assert_eq!(app.look, Look::default());
 }
 
 #[test]

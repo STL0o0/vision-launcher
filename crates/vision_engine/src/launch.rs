@@ -58,9 +58,7 @@ impl Launcher {
         stage(LaunchStage::Launching);
         let game_dir = instance_dir()?;
         std::fs::create_dir_all(&game_dir)?;
-        if settings.vision_mods {
-            horizon_mods::install(&game_dir);
-        }
+        horizon_mods::retire(&game_dir);
         run_hook("pre-launch", &settings.pre_launch, &game_dir).await?;
 
         let mut world = world;

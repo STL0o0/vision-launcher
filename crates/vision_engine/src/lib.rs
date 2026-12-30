@@ -1,6 +1,7 @@
 //! Vision's core. The interface owns a [`Launcher`] and reads its events; nothing in here
 //! knows how anything is drawn.
 
+pub mod look;
 pub mod horizon;
 mod horizon_mods;
 mod java_store;

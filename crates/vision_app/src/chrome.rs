@@ -2,15 +2,14 @@
 //! buttons, the notifications, and the edges that resize the window
 use iced::gradient::Linear;
 use iced::widget::{
-    button, center, column, container, image, mouse_area, opaque, row, space, stack, text,
+    button, center, column, container, image, mouse_area, opaque, row, space, stack,
 };
 use iced::window::Direction;
 use iced::{
     Border, Center, Color, ContentFit, Degrees, Element, Fill, Padding, Right, Top, mouse,
 };
-use vision_engine::settings::Mode;
 
-use crate::ui::{Colors, Icon, Kind, MEDIUM, REGULAR, SEMIBOLD, action, border, button_style, fade, icon};
+use crate::ui::{text, Colors, Icon, Kind, medium, regular, semibold, action, border, button_style, fade, icon};
 use crate::{App, Message, News, Page, Scene, Tab, WindowAction, art, motion};
 
 /// The space beside the page's content
@@ -62,7 +61,7 @@ fn scene<'a>(app: &App, (home, world): &Scene, seen: f32) -> Element<'a, Message
         ]
         .into();
     }
-    let top = if app.settings.mode == Mode::Dark { 0.66 } else { 0.72 };
+    let top = if c.light { 0.72 } else { 0.66 };
     stack![
         picture,
         shade(180.0, &[(0.0, fade(c.page, top)), (0.23, c.page), (1.0, c.page)]),
@@ -70,8 +69,8 @@ fn scene<'a>(app: &App, (home, world): &Scene, seen: f32) -> Element<'a, Message
     .into()
 }
 
-fn window_button<'a>(image: Icon, ink: Color, message: Message) -> button::Button<'a, Message> {
-    button(icon(image, 19.0, ink))
+fn window_button<'a>(c: Colors, image: Icon, ink: Color, message: Message) -> button::Button<'a, Message> {
+    button(icon(c, image, 19.0, ink))
         .padding(8)
         .on_press(message)
         .style(move |_, status| button::Style {
@@ -80,7 +79,7 @@ fn window_button<'a>(image: Icon, ink: Color, message: Message) -> button::Butto
                 button::Status::Pressed => Some(fade(ink, 0.2).into()),
                 _ => None,
             },
-            border: Border::default().rounded(8),
+            border: Border::default().rounded(c.corner(8.0)),
             ..button::Style::default()
         })
 }
@@ -92,23 +91,23 @@ fn face(app: &App) -> Element<'_, Message> {
         Some(skin) => image(skin.face.clone())
             .width(26)
             .height(26)
-            .border_radius(5)
+            .border_radius(c.corner(5.0))
             .into(),
-        None => container(icon(Icon::Users, 15.0, c.muted))
+        None => container(icon(c, Icon::Users, 15.0, c.muted))
             .center(26)
             .style(move |_| container::Style {
                 background: Some(c.component.into()),
-                border: border(c.border, 5.0),
+                border: border(c.border, c.corner(5.0)),
                 ..container::Style::default()
             })
             .into(),
     };
     let gear = container(
-        container(icon(Icon::Settings, 11.0, c.muted))
+        container(icon(c, Icon::Settings, 11.0, c.muted))
             .padding(2)
             .style(move |_| container::Style {
                 background: Some(c.page.into()),
-                border: Border::default().rounded(8),
+                border: Border::default().rounded(c.corner(8.0)),
                 ..container::Style::default()
             }),
     )
@@ -126,12 +125,14 @@ fn bar(app: &App) -> Element<'_, Message> {
     // Home's picture is dark in both themes
     let ink = if app.page == Page::Home { Color::WHITE } else { c.text };
     let logo = row![
-        icon(Icon::Vision, 34.0, ink),
-        text("VISION").size(31).font(SEMIBOLD).color(ink),
+        icon(c, Icon::Vision, 34.0, ink),
+        text("VISION").size(31).font(crate::ui::LOGO).color(ink),
     ]
     .spacing(18)
     .align_y(Center);
 
+    // Home's letters are white in every theme
+    let chip = if app.page == Page::Home && c.light { fade(Color::WHITE, 0.25) } else { fade(c.component, 0.85) };
     let mut tabs = row![].spacing(4);
     for (label, page) in TABS {
         let on = app.page == page;
@@ -139,7 +140,7 @@ fn bar(app: &App) -> Element<'_, Message> {
             button(
                 text(label)
                     .size(16)
-                    .font(if on { MEDIUM } else { REGULAR })
+                    .font(if on { medium() } else { regular() })
                     .color(fade(ink, if on { 1.0 } else { 0.62 })),
             )
             .padding([7, 18])
@@ -148,7 +149,7 @@ fn bar(app: &App) -> Element<'_, Message> {
                 let lit = status == button::Status::Hovered;
                 button::Style {
                     background: (lit && !on).then(|| fade(c.component, 0.4).into()),
-                    border: Border::default().rounded(10),
+                    border: Border::default().rounded(c.corner(10.0)),
                     ..button::Style::default()
                 }
             }),
@@ -156,28 +157,28 @@ fn bar(app: &App) -> Element<'_, Message> {
     }
 
     let at = TABS.iter().position(|(_, page)| app.page == *page);
-    let tabs = motion::mark(c, at, fade(c.component, 0.85), border(c.border, 10.0), tabs);
+    let tabs = motion::mark(c, at, chip, border(c.border, c.corner(10.0)), tabs);
 
-    let bell = window_button(Icon::Bell, ink, Message::ToggleBell);
+    let bell = window_button(c, Icon::Bell, ink, Message::ToggleBell);
     let dot = container(space().width(7).height(7)).style(move |_| container::Style {
         background: (app.unread).then(|| c.accent.into()),
-        border: Border::default().rounded(4),
+        border: Border::default().rounded(c.corner(4.0)),
         ..container::Style::default()
     });
     let bell = stack![bell, container(dot).padding(6).align_right(Fill)];
     let fresh = matches!(app.news, News::Restart(_)).then(|| {
         action(c, "Update", Kind::Primary, app.stage.is_none().then_some(Message::Restart))
     });
-    let people = window_button(Icon::Users, ink, Message::Open(Page::Settings(Tab::Accounts)));
+    let people = window_button(c, Icon::Users, ink, Message::Open(Page::Settings(Tab::Accounts)));
     let act = |action| Message::Window(action);
     let end = row![
         // The accounts are also one press away in the settings, and the bar has no room for both
         fresh.unwrap_or(people.into()),
         bell,
         face(app),
-        window_button(Icon::Minimize, ink, act(WindowAction::Minimize)),
-        window_button(Icon::Expand, ink, act(WindowAction::Maximize)),
-        window_button(Icon::WindowClose, ink, act(WindowAction::Close)),
+        window_button(c, Icon::Minimize, ink, act(WindowAction::Minimize)),
+        window_button(c, Icon::Expand, ink, act(WindowAction::Maximize)),
+        window_button(c, Icon::WindowClose, ink, act(WindowAction::Close)),
     ]
     .spacing(5)
     .align_y(Center);
@@ -200,14 +201,14 @@ fn bar(app: &App) -> Element<'_, Message> {
 /// The last things that went wrong, under the bell
 fn notifications(app: &App) -> Element<'_, Message> {
     let (c, seen) = app.coming(app.coming.bell, 0);
-    let mut list = column![text("Notifications").size(16).font(SEMIBOLD).color(c.text)].spacing(10);
+    let mut list = column![text("Notifications").size(16).font(semibold()).color(c.text)].spacing(10);
     if app.notes.is_empty() {
         list = list.push(text("Nothing new.").size(13).color(c.muted));
     }
     for note in app.notes.iter().rev() {
         list = list.push(
             row![
-                icon(Icon::Alert, 16.0, c.danger),
+                icon(c, Icon::Alert, 16.0, c.danger),
                 text(note).size(13).color(c.text).width(Fill)
             ]
             .spacing(10),
@@ -218,7 +219,7 @@ fn notifications(app: &App) -> Element<'_, Message> {
         .width(320)
         .style(move |_| container::Style {
             background: Some(c.elevated.into()),
-            border: border(c.border, 12.0),
+            border: border(c.border, c.corner(12.0)),
             ..container::Style::default()
         });
     mouse_area(
@@ -278,7 +279,7 @@ pub fn frame<'a>(app: &'a App, page: Element<'a, Message>) -> Element<'a, Messag
 /// The small line that leads back, over a page's title
 pub fn back<'a>(c: Colors, label: String, page: Page) -> Element<'a, Message> {
     button(
-        row![icon(Icon::Back, 13.0, c.text), text(label).size(13).color(c.text)]
+        row![icon(c, Icon::Back, 13.0, c.text), text(label).size(13).color(c.text)]
             .spacing(6)
             .align_y(Center),
     )
@@ -309,13 +310,13 @@ pub fn picture_card<'a>(
                 .content_fit(ContentFit::Cover)
                 .width(Fill)
                 .height(Fill)
-                .border_radius(radius),
+                .border_radius(c.corner(radius)),
             container(space())
                 .width(Fill)
                 .height(Fill)
                 .style(move |_| container::Style {
                     background: Some(foot.into()),
-                    border: Border::default().rounded(radius),
+                    border: Border::default().rounded(c.corner(radius)),
                     ..container::Style::default()
                 }),
             container(words).padding(18).width(Fill).align_bottom(Fill),
@@ -336,7 +337,7 @@ pub fn picture_card<'a>(
             }
             .into(),
         ),
-        border: Border::default().rounded(radius + 1.0),
+        border: Border::default().rounded(c.corner(radius + 1.0)),
         ..button::Style::default()
     });
     motion::lift(c, card)
@@ -345,8 +346,8 @@ pub fn picture_card<'a>(
 pub fn empty<'a>(c: Colors, image: Icon, title: &'a str, words: &'a str) -> Element<'a, Message> {
     center(
         column![
-            icon(image, 40.0, c.muted),
-            text(title).size(18).font(MEDIUM).color(c.text),
+            icon(c, image, 40.0, c.muted),
+            text(title).size(18).font(medium()).color(c.text),
             text(words).size(13).color(c.muted),
         ]
         .spacing(10)

@@ -20,6 +20,7 @@ use iced::{Element, Point, Subscription, Task, Theme, window};
 use uuid::Uuid;
 use vision_auth::{LoginPageCopy, MicrosoftLoginSession, MinecraftAccount};
 use vision_common::paths;
+use vision_engine::look::{self, Look};
 use vision_engine::settings::WhilePlaying;
 use vision_engine::storage::{self, Usage};
 use vision_engine::worlds::{self, World};
@@ -119,6 +120,10 @@ pub enum Message {
     Open(Page),
     Search(String),
     Change(Box<Settings>),
+    /// One of the game's themes, by its id
+    Theme(&'static str),
+    /// `#RRGGBB` as it is typed, or nothing for the theme's own
+    Accent(String),
     DismissError,
     ToggleBell,
     Window(WindowAction),
@@ -196,6 +201,10 @@ pub struct App {
     coming: Coming,
     launcher: Arc<Launcher>,
     settings: Settings,
+    /// The game's theme, font and accent
+    look: Look,
+    /// The accent as it is typed
+    accent: String,
     data_dir: String,
     page: Page,
     /// The page that settings lead back to
@@ -245,6 +254,8 @@ impl App {
             coming: Coming::default(),
             launcher,
             settings,
+            look: Look::default(),
+            accent: String::new(),
             data_dir: paths::data_dir()
                 .map(|dir| dir.display().to_string())
                 .unwrap_or_default(),
@@ -280,7 +291,7 @@ impl App {
     }
 
     pub fn colors(&self) -> Colors {
-        Colors::of(&self.settings)
+        Colors::of(&self.look, self.settings.animations)
     }
 
     /// The colors for the `order`th thing of a page that may be coming in, and how far it is
@@ -355,6 +366,25 @@ impl App {
     }
 
     /// Reads the worlds and screenshots again
+    /// Puts on what the game last saved
+    fn wear(&mut self, look: Look) {
+        ui::write_in(&look.font);
+        self.accent = look.accent.map_or_else(String::new, |c| format!("#{:06X}", c & 0xFF_FFFF));
+        self.look = look;
+    }
+
+    /// The game writes its settings when it closes, so while it is open they are its own to change
+    fn restyle(&mut self, change: impl FnOnce() -> std::io::Result<Look>) {
+        if self.stage.is_some() {
+            self.fail("The game is open: press Right Shift in it and pick your theme there.".to_owned());
+            return;
+        }
+        match change() {
+            Ok(look) => self.wear(look),
+            Err(err) => self.fail(format!("Your theme could not be saved: {err}")),
+        }
+    }
+
     fn look_again(&mut self) {
         self.worlds = worlds::worlds().unwrap_or_default();
         if self.picked().is_none() {
@@ -461,6 +491,18 @@ impl App {
                     self.fail(format!("Your settings could not be saved: {err}"));
                 }
             }
+            Message::Theme(id) => self.restyle(|| Look::pick(id)),
+            Message::Accent(typed) => {
+                let color = ui::parse_hex(&typed).map(|color| {
+                    let [r, g, b, _] = color.into_rgba8();
+                    u32::from_be_bytes([0xFF, r, g, b])
+                });
+                if color.is_some() || typed.is_empty() {
+                    self.restyle(|| Look::paint(color));
+                } else {
+                    self.accent = typed;
+                }
+            }
             Message::DismissError => self.error = None,
             Message::ToggleBell => {
                 self.bell_open = !self.bell_open;
@@ -531,6 +573,7 @@ impl App {
                 self.step = None;
                 self.has_log = vision_engine::log_file().is_ok_and(|log| log.is_file());
                 self.look_again();
+                self.wear(Look::load());
                 self.fail_if(result.err());
                 let show = window::latest().and_then(|id| window::minimize(id, false));
                 // A failed token renewal marks the account as signed out
@@ -840,18 +883,33 @@ fn login_page() -> LoginPageCopy {
     }
 }
 
-const FONTS: [&[u8]; 3] = [
+const FONTS: [&[u8]; 12] = [
     include_bytes!("../assets/fonts/Poppins/Poppins-Regular.ttf"),
     include_bytes!("../assets/fonts/Poppins/Poppins-Medium.ttf"),
     include_bytes!("../assets/fonts/Poppins/Poppins-SemiBold.ttf"),
+    // The others the game has to choose from
+    include_bytes!("../assets/fonts/more/Geist-Regular.ttf"),
+    include_bytes!("../assets/fonts/more/Geist-Medium.ttf"),
+    include_bytes!("../assets/fonts/more/Geist-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/more/GeistMono-Regular.ttf"),
+    include_bytes!("../assets/fonts/more/PixelifySans-Medium.ttf"),
+    include_bytes!("../assets/fonts/more/PixelifySans-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/more/BricolageGrotesque-Regular.ttf"),
+    include_bytes!("../assets/fonts/more/BricolageGrotesque-Medium.ttf"),
+    include_bytes!("../assets/fonts/more/BricolageGrotesque-SemiBold.ttf"),
 ];
 
 /// Windows 11 rounds the corners of a window without a frame only when asked. Linux finds the icon
 /// and the name of a window by this name, which `vision.desktop` has too
-fn on_this_system() -> window::settings::PlatformSpecific {
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn on_this_system(square: bool) -> window::settings::PlatformSpecific {
     #[cfg(windows)]
     return window::settings::PlatformSpecific {
-        corner_preference: window::settings::platform::CornerPreference::Round,
+        corner_preference: if square {
+            window::settings::platform::CornerPreference::DoNotRound
+        } else {
+            window::settings::platform::CornerPreference::Round
+        },
         ..Default::default()
     };
     #[cfg(target_os = "linux")]
@@ -898,11 +956,14 @@ fn main() -> iced::Result {
         }
     };
     let settings = Settings::load();
+    let look = Look::load();
+    let square = look.round == 0.0;
     let maximized = settings.start_maximized;
     let receiver: Mutex<Option<EventReceiver>> = Mutex::new(Some(receiver));
 
     let boot = move || {
         let mut app = App::new(launcher.clone(), settings.clone());
+        app.wear(look.clone());
         if app.settings.animations {
             app.coming.page = Cue::Armed;
         }
@@ -922,17 +983,20 @@ fn main() -> iced::Result {
         .title("Vision")
         .theme(App::theme)
         .subscription(App::subscription)
-        .default_font(ui::REGULAR)
+        .default_font(ui::regular())
         .window(window::Settings {
             size: iced::Size::new(1200.0, 800.0),
             min_size: Some(iced::Size::new(960.0, 640.0)),
             maximized,
             decorations: false,
             icon: app_icon(),
-            platform_specific: on_this_system(),
+            platform_specific: on_this_system(square),
             ..window::Settings::default()
         });
     for font in FONTS {
+        app = app.font(font);
+    }
+    for font in look::font_files() {
         app = app.font(font);
     }
     app.run()

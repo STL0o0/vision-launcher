@@ -1,22 +1,93 @@
 //! Colors, type and the few widgets every screen shares
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError, RwLock};
+
 use iced::border::Radius;
-use iced::widget::{button, container, pick_list, space, svg, text, text_input, toggler};
+use iced::widget::{Text, button, container, image, pick_list, space, svg, text_input, toggler};
 use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme, font};
-use vision_engine::settings::{Mode, Settings};
+use vision_engine::look::{self, Look};
 
 use crate::{Message, motion};
 
-pub const REGULAR: Font = Font::with_name("Poppins");
-pub const MEDIUM: Font = Font {
-    weight: font::Weight::Medium,
-    ..REGULAR
-};
-pub const SEMIBOLD: Font = Font {
+/// The letters of the logo, whichever font is chosen
+pub const LOGO: Font = Font {
     weight: font::Weight::Semibold,
-    ..REGULAR
+    ..Font::with_name("Poppins")
 };
 
-pub const DEFAULT_ACCENT: Color = Color::from_rgb8(0x2B, 0x4B, 0xFF);
+/// The font of every text: the one picked on the game's Fonts page
+struct Family {
+    name: &'static str,
+    /// Which weights it has, once the system knows it
+    weights: Vec<u16>,
+}
+
+static FAMILY: RwLock<Family> = RwLock::new(Family { name: "Poppins", weights: Vec::new() });
+
+pub fn write_in(font: &look::Font) {
+    let name = match font {
+        look::Font::Vision => "Poppins",
+        look::Font::Minecraft => "Pixelify Sans",
+        look::Font::Named(name) => name,
+    };
+    let mut now = FAMILY.write().unwrap_or_else(PoisonError::into_inner);
+    if now.name != name {
+        *now = Family { name: name.to_owned().leak(), weights: Vec::new() };
+    }
+}
+
+/// The weights a font comes in
+fn weights_of(name: &str) -> Vec<u16> {
+    let system = iced::advanced::graphics::text::font_system();
+    let mut system = system.write().unwrap_or_else(PoisonError::into_inner);
+    let faces = system.raw().db().faces();
+    faces
+        .filter(|face| face.families.iter().any(|(family, _)| family == name))
+        .map(|face| face.weight.0)
+        .collect()
+}
+
+/// A weight the font doesn't have would be written in another font, so the nearest is taken
+fn cut(weight: font::Weight) -> Font {
+    use font::Weight::{Black, Bold, ExtraBold, ExtraLight, Light, Medium, Normal, Semibold, Thin};
+    const ALL: [font::Weight; 9] =
+        [Thin, ExtraLight, Light, Normal, Medium, Semibold, Bold, ExtraBold, Black];
+    let known = |family: &Family| {
+        let wanted = 100 * (1 + ALL.iter().position(|w| *w == weight).unwrap_or(3) as u16);
+        let nearest = family.weights.iter().min_by_key(|has| has.abs_diff(wanted))?;
+        let weight = ALL[usize::from(nearest / 100).clamp(1, 9) - 1];
+        Some(Font { weight, ..Font::with_name(family.name) })
+    };
+    let family = FAMILY.read().unwrap_or_else(PoisonError::into_inner);
+    if let Some(font) = known(&family) {
+        return font;
+    }
+    let name = family.name;
+    drop(family);
+    let weights = weights_of(name);
+    let mut family = FAMILY.write().unwrap_or_else(PoisonError::into_inner);
+    if family.name == name {
+        family.weights = weights;
+    }
+    known(&family).unwrap_or(Font { weight, ..Font::with_name(name) })
+}
+
+pub fn regular() -> Font {
+    cut(font::Weight::Normal)
+}
+
+pub fn medium() -> Font {
+    cut(font::Weight::Medium)
+}
+
+pub fn semibold() -> Font {
+    cut(font::Weight::Semibold)
+}
+
+/// Every text, so that another font reaches all of them at once
+pub fn text<'a>(words: impl iced::widget::text::IntoFragment<'a>) -> Text<'a> {
+    iced::widget::text(words).font(regular())
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
@@ -32,45 +103,48 @@ pub struct Colors {
     /// How much of a page that comes in is there, for its pictures. The colors have it already
     pub alpha: f32,
     pub motion: bool,
+    pub light: bool,
+    /// Icons of pixels
+    pub pixel: bool,
+    pub round: f32,
 }
 
 impl Colors {
-    pub fn of(settings: &Settings) -> Self {
-        let accent = parse_hex(&settings.accent).unwrap_or(DEFAULT_ACCENT);
+    pub fn of(look: &Look, motion: bool) -> Self {
+        let palette = look.palette;
+        let accent = argb(look.accent.unwrap_or(palette.accent));
         let on_accent = if luminance(accent) > 0.4 {
             Color::from_rgb8(0x11, 0x17, 0x1C)
         } else {
             Color::WHITE
         };
-        let motion = settings.animations;
-        match settings.mode {
-            Mode::Dark => Self {
-                page: Color::from_rgb8(0x11, 0x17, 0x1C),
-                elevated: Color::from_rgb8(0x17, 0x1F, 0x26),
-                component: Color::from_rgb8(0x20, 0x2A, 0x33),
-                border: Color::from_rgba8(0xFF, 0xFF, 0xFF, 0.10),
-                text: Color::from_rgb8(0xE3, 0xE7, 0xFF),
-                muted: Color::from_rgb8(0x93, 0x98, 0xA8),
-                accent,
-                on_accent,
-                danger: Color::from_rgb8(0xFF, 0x6B, 0x6B),
-                alpha: 1.0,
-                motion,
-            },
-            Mode::Light => Self {
-                page: Color::from_rgb8(0xF3, 0xF5, 0xF9),
-                elevated: Color::WHITE,
-                component: Color::from_rgb8(0xE6, 0xEA, 0xF1),
-                border: Color::from_rgba8(0x11, 0x17, 0x1C, 0.14),
-                text: Color::from_rgb8(0x17, 0x1C, 0x2B),
-                muted: Color::from_rgb8(0x59, 0x60, 0x70),
-                accent,
-                on_accent,
-                danger: Color::from_rgb8(0xC2, 0x2F, 0x2F),
-                alpha: 1.0,
-                motion,
-            },
+        let danger = if palette.light { 0xFFC2_2F2F } else { 0xFFFF_6B6B };
+        Self {
+            page: argb(palette.page),
+            elevated: argb(palette.elevated),
+            component: argb(palette.component),
+            border: argb(palette.border),
+            text: argb(palette.text),
+            muted: argb(palette.muted),
+            accent,
+            on_accent,
+            danger: argb(danger),
+            alpha: 1.0,
+            motion,
+            light: palette.light,
+            pixel: palette.pixel,
+            round: look.round,
         }
+    }
+
+    /// The radius of a corner, as round as the theme has them
+    pub fn corner(self, radius: f32) -> f32 {
+        radius * self.round
+    }
+
+    /// The radius of something that is round, like a switch. Only square themes change it
+    pub fn dot(self, radius: f32) -> f32 {
+        if self.round == 0.0 { 0.0 } else { radius }
     }
 
     /// The same colors for something that is only partly there
@@ -87,7 +161,7 @@ impl Colors {
             on_accent: dim(self.on_accent),
             danger: dim(self.danger),
             alpha: self.alpha * alpha,
-            motion: self.motion,
+            ..self
         }
     }
 
@@ -104,6 +178,11 @@ impl Colors {
             },
         )
     }
+}
+
+fn argb(color: u32) -> Color {
+    let [a, r, g, b] = color.to_be_bytes();
+    Color::from_rgba8(r, g, b, f32::from(a) / 255.0)
 }
 
 /// `#RRGGBB`, with or without the `#`
@@ -153,7 +232,7 @@ pub fn border(color: Color, radius: impl Into<Radius>) -> Border {
 
 macro_rules! icons {
     ($($name:ident = $file:literal),* $(,)?) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum Icon { $($name),* }
         impl Icon {
             fn bytes(self) -> &'static [u8] {
@@ -178,7 +257,16 @@ icons! {
     Back = "v-back", Search = "v-search", Tune = "v-tune", Grid = "v-grid",
 }
 
-pub fn icon<'a>(icon: Icon, size: f32, color: Color) -> svg::Svg<'a> {
+pub fn icon<'a>(c: Colors, icon: Icon, size: f32, color: Color) -> Element<'a, Message> {
+    // The logo keeps its curves
+    if c.pixel && icon != Icon::Vision {
+        return image(in_pixels(icon, size, color))
+            .width(size)
+            .height(size)
+            .filter_method(image::FilterMethod::Nearest)
+            .opacity(color.a)
+            .into();
+    }
     svg(svg::Handle::from_memory(icon.bytes()))
         .width(size)
         .height(size)
@@ -187,6 +275,49 @@ pub fn icon<'a>(icon: Icon, size: f32, color: Color) -> svg::Svg<'a> {
         .style(move |_, _| svg::Style {
             color: Some(Color { a: 1.0, ..color }),
         })
+        .into()
+}
+
+type Drawn = HashMap<(Icon, u32, [u8; 3]), image::Handle>;
+
+/// The icon in squares as big as a pixel of the screen that isn't scaled, or two for a big one
+fn in_pixels(icon: Icon, size: f32, color: Color) -> image::Handle {
+    static DRAWN: Mutex<Option<Drawn>> = Mutex::new(None);
+    /// Looked at this many times finer than the squares
+    const FINE: u32 = 4;
+    let side = if size > 24.0 { size / 2.0 } else { size }.round() as u32;
+    let [r, g, b, _] = color.into_rgba8();
+    let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = drawn.get_or_insert_default().entry((icon, side, [r, g, b]));
+    known
+        .or_insert_with(|| {
+            let wide = side * FINE;
+            let picture = resvg::usvg::Tree::from_data(icon.bytes(), &Default::default())
+                .ok()
+                .zip(resvg::tiny_skia::Pixmap::new(wide, wide))
+                .map(|(tree, mut picture)| {
+                    let scale = wide as f32 / tree.size().width().max(tree.size().height());
+                    let scale = resvg::tiny_skia::Transform::from_scale(scale, scale);
+                    resvg::render(&tree, scale, &mut picture.as_mut());
+                    picture
+                });
+            let covered = |x: u32, y: u32| {
+                let Some(picture) = &picture else { return 0 };
+                (0..FINE * FINE)
+                    .filter_map(|at| picture.pixel(x * FINE + at % FINE, y * FINE + at / FINE))
+                    .map(|pixel| u32::from(pixel.alpha()))
+                    .sum::<u32>()
+                    / (FINE * FINE)
+            };
+            let pixels: Vec<u8> = (0..side * side)
+                .flat_map(|at| {
+                    let on = covered(at % side, at / side) >= 102;
+                    [r, g, b, if on { 255 } else { 0 }]
+                })
+                .collect();
+            image::Handle::from_rgba(side, side, pixels)
+        })
+        .clone()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,7 +347,7 @@ pub fn button_style(c: Colors, kind: Kind, status: button::Status) -> button::St
         background: Some(Background::Color(fill)),
         text_color: ink,
         border: Border {
-            radius: 8.0.into(),
+            radius: c.corner(8.0).into(),
             width: 1.0,
             color: if kind == Kind::Secondary { c.border } else { Color::TRANSPARENT },
         },
@@ -227,11 +358,11 @@ pub fn button_style(c: Colors, kind: Kind, status: button::Status) -> button::St
 /// A small text button. `None` disables it
 pub fn action<'a>(
     c: Colors,
-    label: impl text::IntoFragment<'a>,
+    label: impl iced::widget::text::IntoFragment<'a>,
     kind: Kind,
     message: Option<Message>,
 ) -> Element<'a, Message> {
-    button(text(label).size(13).font(MEDIUM))
+    button(text(label).size(13).font(medium()))
         .padding([8, 14])
         .on_press_maybe(message)
         .style(move |_, status| button_style(c, kind, status))
@@ -244,7 +375,7 @@ pub fn icon_button<'a>(c: Colors, image: Icon, message: Option<Message>) -> Elem
     } else {
         fade(c.muted, 0.35)
     };
-    button(icon(image, 15.0, color))
+    button(icon(c, image, 15.0, color))
         .padding(8)
         .on_press_maybe(message)
         .style(move |_, status| button_style(c, Kind::Ghost, status))
@@ -255,7 +386,7 @@ pub fn card(c: Colors) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
         background: Some(c.elevated.into()),
         border: Border {
-            radius: 12.0.into(),
+            radius: c.corner(12.0).into(),
             ..Border::default()
         },
         ..container::Style::default()
@@ -265,7 +396,7 @@ pub fn card(c: Colors) -> impl Fn(&Theme) -> container::Style {
 pub fn notice<'a>(c: Colors, message: &'a str, color: Color) -> Element<'a, Message> {
     container(
         iced::widget::row![
-            icon(Icon::Alert, 18.0, color),
+            icon(c, Icon::Alert, 18.0, color),
             text(message).size(13).color(c.text).width(Length::Fill),
             icon_button(c, Icon::Close, Some(Message::DismissError)),
         ]
@@ -276,7 +407,7 @@ pub fn notice<'a>(c: Colors, message: &'a str, color: Color) -> Element<'a, Mess
     .width(Length::Fill)
     .style(move |_| container::Style {
         background: Some(fade(color, 0.12).into()),
-        border: border(fade(color, 0.5), 12.0),
+        border: border(fade(color, 0.5), c.corner(12.0)),
         ..container::Style::default()
     })
     .into()
@@ -292,6 +423,7 @@ pub fn input<'a>(
     text_input(placeholder, value)
         .on_input(on_input)
         .size(13)
+        .font(regular())
         .padding([8, 12])
         .width(width)
         .style(move |_, status| text_input::Style {
@@ -301,7 +433,7 @@ pub fn input<'a>(
                     text_input::Status::Focused { .. } => c.accent,
                     _ => c.border,
                 },
-                8.0,
+                c.corner(8.0),
             ),
             icon: c.muted,
             placeholder: c.muted,
@@ -319,7 +451,7 @@ pub fn search_input<'a>(
 ) -> Element<'a, Message> {
     let field = input(c, placeholder, value, Length::Fill, Message::Search)
         .padding(Padding::from([8, 12]).left(34));
-    let glass = container(icon(Icon::Search, 15.0, c.muted))
+    let glass = container(icon(c, Icon::Search, 15.0, c.muted))
         .padding(Padding::ZERO.left(11))
         .center_y(Length::Fill);
     iced::widget::stack![field, glass].width(width).into()
@@ -343,6 +475,7 @@ pub fn dropdown<'a, T: ToString + PartialEq + Clone + 'a>(
         .width(220)
         .padding([8, 12])
         .text_size(13)
+        .font(regular())
         .style(move |_, status| pick_list::Style {
             text_color: c.text,
             placeholder_color: c.muted,
@@ -353,12 +486,12 @@ pub fn dropdown<'a, T: ToString + PartialEq + Clone + 'a>(
                     pick_list::Status::Opened { .. } => c.accent,
                     _ => c.border,
                 },
-                8.0,
+                c.corner(8.0),
             ),
         })
         .menu_style(move |_| iced::overlay::menu::Style {
             background: c.component.into(),
-            border: border(c.border, 8.0),
+            border: border(c.border, c.corner(8.0)),
             text_color: c.text,
             selected_text_color: c.on_accent,
             selected_background: c.accent.into(),
@@ -377,8 +510,8 @@ mod tests {
 
     #[test]
     fn only_six_digit_colors_parse() {
-        assert_eq!(parse_hex("#2B4BFF"), Some(DEFAULT_ACCENT));
-        assert_eq!(parse_hex("2b4bff"), Some(DEFAULT_ACCENT));
+        assert_eq!(parse_hex("#2B4BFF"), Some(Color::from_rgb8(0x2B, 0x4B, 0xFF)));
+        assert_eq!(parse_hex("2b4bff"), Some(Color::from_rgb8(0x2B, 0x4B, 0xFF)));
         for bad in ["", "#fff", "#GGGGGG", "+12345", "ééé"] {
             assert_eq!(parse_hex(bad), None, "{bad}");
         }

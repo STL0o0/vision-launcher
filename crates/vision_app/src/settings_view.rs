@@ -1,15 +1,16 @@
 //! Settings, laid out like OneClient's: grouped tabs on the left, a search box, and one card
 //! per setting with its own reset. Rows are plain data, so search covers every tab.
 use iced::widget::{
-    button, column, container, image, mouse_area, row, scrollable, space, text,
+    button, column, container, image, mouse_area, row, scrollable, space,
 };
 use iced::{Border, Center, Element, Fill};
-use vision_engine::settings::{Mode, Settings, WhilePlaying};
+use vision_engine::look::PALETTES;
+use vision_engine::settings::{Settings, WhilePlaying};
 use vision_engine::storage::format_bytes;
 
 use crate::chrome::back;
 use crate::ui::{
-    Colors, Icon, Kind, MEDIUM, SEMIBOLD, action, border, button_style, card, dropdown, icon,
+    text, Colors, Icon, Kind, medium, semibold, action, border, button_style, card, dropdown, icon,
     fade, icon_button, input, notice, parse_hex, search_input, toggle,
 };
 use crate::{App, Folder, Message, News, Page, Tab, motion};
@@ -23,7 +24,7 @@ const GROUPS: [(&str, &[Tab]); 2] = [
 ];
 
 const ACCENTS: [&str; 6] = [
-    "#2B4BFF", "#8B5CF6", "#EC4899", "#F97316", "#10B981", "#06B6D4",
+    "#405DFF", "#8B5CF6", "#EC4899", "#F97316", "#10B981", "#06B6D4",
 ];
 
 const WHILE_PLAYING: &[WhilePlaying] = &WhilePlaying::ALL;
@@ -67,7 +68,7 @@ pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
     let header = row![
         text(if searching { "Search" } else { tab.title() })
             .size(30)
-            .font(SEMIBOLD)
+            .font(semibold())
             .color(c.text)
             .width(Fill),
         search_input(c, "Search settings...", &app.search, 256),
@@ -140,7 +141,7 @@ fn sidebar(app: &App, active: Tab) -> Element<'_, Message> {
             list = list.push(
                 button(
                     row![
-                        icon(tab.icon(), 18.0, c.text),
+                        icon(c, tab.icon(), 18.0, c.text),
                         text(tab.title()).size(15).color(c.text)
                     ]
                     .spacing(10)
@@ -163,7 +164,7 @@ fn sidebar(app: &App, active: Tab) -> Element<'_, Message> {
         .push(space::vertical())
         .push(text(about_computer()).size(12).color(c.muted).line_height(1.75))
         .push(space().height(24));
-    motion::mark(c, at, c.elevated, Border::default().rounded(8), list)
+    motion::mark(c, at, c.elevated, Border::default().rounded(c.corner(8.0)), list)
 }
 
 /// The lines at the sidebar's foot: this launcher and this computer
@@ -190,7 +191,7 @@ fn about_computer() -> &'static str {
 }
 
 fn section_header<'a>(c: Colors, label: &'a str) -> Element<'a, Message> {
-    container(text(label.to_uppercase()).size(11).font(MEDIUM).color(c.muted))
+    container(text(label.to_uppercase()).size(11).font(medium()).color(c.muted))
         .padding(iced::Padding::ZERO.top(12).bottom(4).left(6))
         .into()
 }
@@ -198,9 +199,9 @@ fn section_header<'a>(c: Colors, label: &'a str) -> Element<'a, Message> {
 fn card_row(c: Colors, item: Row<'_>) -> Element<'_, Message> {
     container(
         row![
-            icon(item.icon, 20.0, c.text),
+            icon(c, item.icon, 20.0, c.text),
             column![
-                text(item.title).size(15).font(MEDIUM).color(c.text),
+                text(item.title).size(15).font(medium()).color(c.text),
                 text(item.description).size(12).color(c.muted),
             ]
             .spacing(2)
@@ -477,7 +478,7 @@ fn storage(app: &App) -> Vec<Row<'_>> {
             Icon::Database,
             label,
             format!("{}% of the total", bytes * 100 / total.max(1)),
-            text(format_bytes(*bytes)).size(14).font(MEDIUM).into(),
+            text(format_bytes(*bytes)).size(14).font(medium()).into(),
         )
     }));
     rows
@@ -485,69 +486,61 @@ fn storage(app: &App) -> Vec<Row<'_>> {
 
 fn appearance(app: &App) -> Vec<Row<'_>> {
     let (c, s) = (app.part(), &app.settings);
-    let mode = |label, mode| {
-        let kind = if s.mode == mode {
-            Kind::Primary
-        } else {
-            Kind::Secondary
-        };
-        action(c, label, kind, Some(change(s, |s, mode| s.mode = mode)(mode)))
-    };
+    let own = app.look.accent;
     let mut swatches = row![].spacing(6).align_y(Center);
     for hex in ACCENTS {
         let color = parse_hex(hex).unwrap_or(c.accent);
-        let on = s.accent.eq_ignore_ascii_case(hex);
+        let on = own.is_some() && app.accent.eq_ignore_ascii_case(hex);
         swatches = swatches.push(
             button(space().width(12).height(12))
                 .padding(6)
-                .on_press(change(s, |s, hex: &str| s.accent = hex.to_owned())(hex))
+                .on_press(Message::Accent(hex.to_owned()))
                 .style(move |_, _| button::Style {
                     background: Some(fade(color, c.alpha).into()),
                     border: Border {
                         width: if on { 2.0 } else { 0.0 },
-                        ..border(c.text, 12.0)
+                        ..border(c.text, c.dot(12.0))
                     },
                     ..button::Style::default()
                 }),
         );
     }
-    let hex = input(
-        c,
-        "#2B4BFF",
-        &s.accent,
-        96,
-        change(s, |s, hex| s.accent = hex),
-    );
+    let hex = input(c, "#405DFF", &app.accent, 96, Message::Accent);
+    let reset = |message: Option<Message>| icon_button(c, Icon::Reset, message);
+    let first = PALETTES[0].id;
+    let picked = app.look.palette.id;
     vec![
         Row {
             tab: Tab::Appearance,
             section: "Theme",
             icon: Icon::Moon,
             title: "Theme".to_owned(),
-            description: "Dark or light.".to_owned(),
-            control: resettable(
-                app,
-                row![mode("Dark", Mode::Dark), mode("Light", Mode::Light)]
-                    .spacing(6)
-                    .into(),
-                |s, d| s.mode = d.mode,
-            ),
+            description: "For the launcher and everything in the game.".to_owned(),
+            control: row![
+                dropdown(c, &PALETTES, app.look.palette, |palette| Message::Theme(palette.id)),
+                reset((picked != first).then_some(Message::Theme(first))),
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into(),
         },
         Row {
             tab: Tab::Appearance,
             section: "Theme",
             icon: Icon::Paint,
             title: "Accent color".to_owned(),
-            description: if parse_hex(&s.accent).is_some() {
-                "Used for buttons and switches.".to_owned()
+            description: if app.accent.is_empty() || parse_hex(&app.accent).is_some() {
+                "Each theme has its own until you pick one.".to_owned()
             } else {
                 "Type a color as #RRGGBB.".to_owned()
             },
-            control: resettable(
-                app,
-                row![swatches, hex].spacing(12).align_y(Center).into(),
-                |s, d| s.accent = d.accent,
-            ),
+            control: row![
+                row![swatches, hex].spacing(12).align_y(Center),
+                reset(own.map(|_| Message::Accent(String::new()))),
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into(),
         },
         Row {
             tab: Tab::Appearance,
@@ -620,17 +613,6 @@ fn minecraft(app: &App) -> Vec<Row<'_>> {
                     s.width = d.width;
                     s.height = d.height;
                 },
-            ),
-        ),
-        row(
-            "Game",
-            Icon::Cube,
-            "Vision's mods",
-            "Install Vision's sprint toggle. Turn it on or off in the game, under Options > Mods.",
-            resettable(
-                app,
-                toggle(c, s.vision_mods, change(s, |s, on| s.vision_mods = on)),
-                |s, d| s.vision_mods = d.vision_mods,
             ),
         ),
         row(
@@ -709,14 +691,14 @@ fn accounts_page(app: &App) -> Element<'_, Message> {
             .on_exit(Message::SkinDropped)
             .interaction(iced::mouse::Interaction::Grab)
             .into(),
-        None => container(icon(Icon::Users, 48.0, fade(c.muted, 0.6)))
+        None => container(icon(c, Icon::Users, 48.0, fade(c.muted, 0.6)))
             .center_x(160)
             .center_y(260)
             .into(),
     };
     let body = container(body).style(move |_| container::Style {
         background: Some(c.component.scale_alpha(0.45).into()),
-        border: border(c.border, 12.0),
+        border: border(c.border, c.corner(12.0)),
         ..container::Style::default()
     });
     let hint = if app.body.is_some() { "Drag to rotate" } else { " " };
@@ -733,7 +715,7 @@ fn accounts_page(app: &App) -> Element<'_, Message> {
         text("ACTIVE ACCOUNT").size(11).color(c.muted),
         text(active.map_or("Not signed in", |account| account.username.as_str()))
             .size(26)
-            .font(SEMIBOLD)
+            .font(semibold())
             .color(c.text),
         text(kind).size(13).color(c.muted),
         space().height(8),
@@ -744,8 +726,8 @@ fn accounts_page(app: &App) -> Element<'_, Message> {
             .push(
                 button(
                     row![
-                        icon(Icon::Globe, 16.0, c.on_accent),
-                        text("Add Microsoft").size(15).font(MEDIUM)
+                        icon(c, Icon::Globe, 16.0, c.on_accent),
+                        text("Add Microsoft").size(15).font(medium())
                     ]
                     .spacing(7)
                     .align_y(Center),
@@ -763,7 +745,7 @@ fn accounts_page(app: &App) -> Element<'_, Message> {
             words.push(text("Opening your browser…").size(14).color(c.text))
         }
         crate::SignIn::Waiting(session) => words
-            .push(text("Finish in your browser").size(14).font(MEDIUM).color(c.text))
+            .push(text("Finish in your browser").size(14).font(medium()).color(c.text))
             .push(
                 text(format!(
                     "Or open {} on any device and enter {}.",
@@ -788,7 +770,7 @@ fn accounts_page(app: &App) -> Element<'_, Message> {
 
     let mut list = column![
         top,
-        container(text("YOUR ACCOUNTS").size(12).font(MEDIUM).color(c.muted))
+        container(text("YOUR ACCOUNTS").size(12).font(medium()).color(c.muted))
             .padding(iced::Padding::ZERO.top(14).bottom(2)),
     ]
     .spacing(8);
@@ -808,15 +790,15 @@ fn account_row<'a>(
 ) -> Element<'a, Message> {
     let c = app.part();
     let face: Element<'_, Message> = match app.skins.get(&account.id) {
-        Some(skin) => image(skin.face.clone()).opacity(c.alpha).width(32).height(32).border_radius(6).into(),
-        None => container(icon(Icon::Users, 18.0, c.muted)).center(32).into(),
+        Some(skin) => image(skin.face.clone()).opacity(c.alpha).width(32).height(32).border_radius(c.corner(6.0)).into(),
+        None => container(icon(c, Icon::Users, 18.0, c.muted)).center(32).into(),
     };
-    let mut name = row![text(&account.username).size(15).font(MEDIUM).color(c.text)]
+    let mut name = row![text(&account.username).size(15).font(medium()).color(c.text)]
         .spacing(8)
         .align_y(Center);
     if active {
         let badge = row![
-            icon(Icon::Check, 11.0, c.accent),
+            icon(c, Icon::Check, 11.0, c.accent),
             text("Default").size(10).color(c.accent)
         ];
         name = name.push(
@@ -824,7 +806,7 @@ fn account_row<'a>(
                 .padding([2, 8])
                 .style(move |_| container::Style {
                     background: Some(fade(c.accent, 0.12).into()),
-                    border: border(c.accent, 10.0),
+                    border: border(c.accent, c.corner(10.0)),
                     ..container::Style::default()
                 }),
         );
@@ -863,7 +845,7 @@ fn account_row<'a>(
     .width(Fill)
     .style(move |_| container::Style {
         background: Some(c.elevated.into()),
-        border: border(if active { c.accent } else { c.border }, 12.0),
+        border: border(if active { c.accent } else { c.border }, c.corner(12.0)),
         ..container::Style::default()
     })
     .into()

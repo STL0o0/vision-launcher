@@ -88,6 +88,7 @@ thiserror = {version = "=2.0.21"}
 
 
 # ui
+resvg = {version = "0.45.1", default-features = false}
 iced = {version = "=0.14.0", features = ["tokio", "svg", "image-without-codecs", "advanced"]}
 # The formats of the artwork, the skins and the screenshots
 image = {version = "=0.25.10", default-features = false, features = ["png", "jpeg"]}
