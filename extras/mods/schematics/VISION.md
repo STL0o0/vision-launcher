@@ -8,3 +8,4 @@ What Vision changed (December 2026):
 - It also lists the schematics in Litematica's own `schematics` folder.
 - The folders are read when a world opens and while the menu is open, not all the time.
 - Its keys other than O work only once its menu was opened or something is placed, and Vision's mods menu has a switch for it.
+- Its language files are left out: every text is in the code.

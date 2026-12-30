@@ -174,6 +174,12 @@ impl ModsState {
             .native
             .packages()
             .iter()
+            // One built into the client is there for everyone and brings no data. With it on
+            // the list the game would load from a second copy of all its data.
+            .filter(|package| {
+                let client = horizon_mod_package::manifest::Side::Client;
+                !(package.manifest.builtin && package.manifest.side == client)
+            })
             .map(|package| (&package.manifest, true));
         let selected = self.selected.iter().map(|selected| {
             (
