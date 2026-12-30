@@ -1,0 +1,10 @@
+id = "vision_hand_view"
+name = "Vision Hand View"
+version = "0.1.0"
+description = "Your hands and what they hold: smaller, bigger, further away or out of the middle."
+authors = ["STL0o0"]
+credits = "A port of REDACTION by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

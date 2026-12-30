@@ -1,0 +1,10 @@
+id = "vision_weather_changer"
+name = "Vision Weather Changer"
+version = "0.1.0"
+description = "Pick the weather you see. The world's own stays as it is."
+authors = ["STL0o0"]
+credits = "A port of PolyWeather by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

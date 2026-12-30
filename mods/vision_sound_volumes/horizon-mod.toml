@@ -1,0 +1,10 @@
+id = "vision_sound_volumes"
+name = "Vision Sound Volumes"
+version = "0.1.0"
+description = "Turn rain, villagers, endermen, portals or any other sound down, up or off."
+authors = ["STL0o0"]
+credits = "A port of SoundTweaks by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

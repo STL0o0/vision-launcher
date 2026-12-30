@@ -1,0 +1,10 @@
+id = "vision_hotbar_scrolling"
+name = "Vision Hotbar Scrolling"
+version = "0.1.0"
+description = "Turns the hotbar's scrolling off or round, or stops it at the ends."
+authors = ["STL0o0"]
+credits = "A port of ScrollTweaks by Polyfrost (LGPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

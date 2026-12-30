@@ -1,0 +1,10 @@
+id = "vision_zoom"
+name = "Vision Zoom"
+version = "0.1.0"
+description = "Look closer at something far away, with your scroll wheel for how close."
+authors = ["STL0o0"]
+credits = "A port of PolyZoom by Polyfrost (GPL-3.0), with Zoomify's easing by isXander"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

@@ -1,0 +1,10 @@
+id = "vision_block_overlay"
+name = "Vision Block Overlay"
+version = "0.1.0"
+description = "Your own outline and overlay on the block you aim at."
+authors = ["STL0o0"]
+credits = "A port of PolyBlockOverlay by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

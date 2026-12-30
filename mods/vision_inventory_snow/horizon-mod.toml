@@ -1,0 +1,10 @@
+id = "vision_inventory_snow"
+name = "Vision Inventory Snow"
+version = "0.1.0"
+description = "Lets it snow over your inventory and menus."
+authors = ["STL0o0"]
+credits = "A port of PolySnow by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

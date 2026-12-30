@@ -1,0 +1,9 @@
+id = "vision_trails"
+name = "Vision Trails"
+version = "0.1.0"
+description = "Leaves a trail of particles behind you when you walk. Only you see it."
+authors = ["STL0o0"]
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

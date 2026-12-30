@@ -1,0 +1,10 @@
+id = "vision_fov_changer"
+name = "Vision FOV Changer"
+version = "0.1.0"
+description = "Choose how much sprinting, flying, bows and effects change your field of view."
+authors = ["STL0o0"]
+credits = "A port of FOVTweaks by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

@@ -1,0 +1,16 @@
+[package]
+name = "vision_fps_limiter"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "Any limit for the frame rate, and lower ones for the main menu and while you do something else."
+
+[dependencies]
+horizon-mod-api = { path = "../../../../../vision-sdk/crates/horizon-mod-api" }
+vision-config = { path = "../../kit" }
+
+[package.metadata.horizon]
+sdk = "0ee5716f88bfaa425dfff7755b64244b5e99f17d"
+
+[workspace]

@@ -1,0 +1,10 @@
+id = "vision_hud"
+name = "Vision HUD"
+version = "0.1.0"
+description = "Your frame rate, ping, coordinates, clicks, keystrokes, armour, effects and more, each in the corner you like."
+authors = ["STL0o0"]
+credits = "A port of ideas of EvergreenHUD by isXander and Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

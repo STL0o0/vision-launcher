@@ -1,0 +1,10 @@
+id = "vision_camera_views"
+name = "Vision Camera Views"
+version = "0.1.0"
+description = "Look at yourself while you hold a key, from as far away as you like, and skip the front view."
+authors = ["STL0o0"]
+credits = "A port of Behind You by isXander and Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

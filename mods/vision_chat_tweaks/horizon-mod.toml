@@ -1,0 +1,10 @@
+id = "vision_chat_tweaks"
+name = "Vision Chat Tweaks"
+version = "0.1.0"
+description = "Repeated messages become one, empty ones go, words you don't want to see are hidden, and the chat remembers more."
+authors = ["STL0o0"]
+credits = "A port of Chatting by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

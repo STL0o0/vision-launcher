@@ -1,0 +1,16 @@
+[package]
+name = "vision_camera_views"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "Look at yourself while you hold a key, from as far away as you like, and skip the front view."
+
+[dependencies]
+horizon-mod-api = { path = "../../../../../vision-sdk/crates/horizon-mod-api" }
+vision-config = { path = "../../kit" }
+
+[package.metadata.horizon]
+sdk = "0ee5716f88bfaa425dfff7755b64244b5e99f17d"
+
+[workspace]

@@ -1,0 +1,10 @@
+id = "vision_fps_limiter"
+name = "Vision FPS Limiter"
+version = "0.1.0"
+description = "Any limit for the frame rate, and lower ones for the main menu and while you do something else."
+authors = ["STL0o0"]
+credits = "A port of FPSLimiter by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

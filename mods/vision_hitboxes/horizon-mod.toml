@@ -1,0 +1,10 @@
+id = "vision_hitboxes"
+name = "Vision Hitboxes"
+version = "0.1.0"
+description = "Shows the hitboxes of players, mobs and dropped items in your own colours."
+authors = ["STL0o0"]
+credits = "A port of PolyHitbox by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

@@ -1,0 +1,10 @@
+id = "vision_full_bright"
+name = "Vision Full Bright"
+version = "0.1.0"
+description = "See in the dark: caves and nights are lit without a torch."
+authors = ["STL0o0"]
+credits = "A port of PolyFullBright by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

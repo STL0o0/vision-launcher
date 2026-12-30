@@ -1,0 +1,10 @@
+id = "vision_crosshair"
+name = "Vision Crosshair"
+version = "0.1.0"
+description = "Your own crosshair: its shape, size, gap and colour, and another colour on enemies."
+authors = ["STL0o0"]
+credits = "A port of PolyCrosshair by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

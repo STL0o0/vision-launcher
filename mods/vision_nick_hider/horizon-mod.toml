@@ -1,0 +1,10 @@
+id = "vision_nick_hider"
+name = "Vision Nick Hider"
+version = "0.1.0"
+description = "Hides your name, or everyone's, on your own screen. Made for recordings and streams."
+authors = ["STL0o0"]
+credits = "A port of NickHider by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

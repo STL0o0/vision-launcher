@@ -1,0 +1,10 @@
+id = "vision_numerical_enchantments"
+name = "Vision Numerical Enchantments"
+version = "0.1.0"
+description = "Shows the levels of enchantments as numbers instead of Roman numerals."
+authors = ["STL0o0"]
+credits = "A port of NumericalEnchantments by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

@@ -1,0 +1,9 @@
+id = "vision_auto_text"
+name = "Vision Auto Text"
+version = "0.1.0"
+description = "Six keys for messages or commands you type all the time."
+authors = ["STL0o0"]
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

@@ -1,0 +1,10 @@
+id = "vision_name_tags"
+name = "Vision Name Tags"
+version = "0.1.0"
+description = "Choose whose name tags show, how strong they are through walls, and see everyone's ping on theirs."
+authors = ["STL0o0"]
+credits = "A port of PolyNametag by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

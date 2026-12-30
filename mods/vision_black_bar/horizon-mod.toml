@@ -1,0 +1,10 @@
+id = "vision_black_bar"
+name = "Vision Black Bar"
+version = "0.1.0"
+description = "A flat hotbar with a selection that slides from slot to slot."
+authors = ["STL0o0"]
+credits = "A port of BlackBar by Polyfrost (GPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

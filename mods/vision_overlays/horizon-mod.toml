@@ -1,0 +1,10 @@
+id = "vision_overlays"
+name = "Vision Overlays"
+version = "0.1.0"
+description = "Leaves out the fire, the water or the pumpkin that covers your screen, or makes them fainter."
+authors = ["STL0o0"]
+credits = "A port of Easeify by Polyfrost (LGPL-3.0)"
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

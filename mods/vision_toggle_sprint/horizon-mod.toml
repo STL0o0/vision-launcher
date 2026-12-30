@@ -1,0 +1,10 @@
+id = "vision_toggle_sprint"
+name = "Vision Toggle Sprint"
+version = "0.1.0"
+description = "Sprint and sneak with a single press."
+authors = ["STL0o0"]
+credits = "A port of PolySprint by Polyfrost (AGPL-3.0)"
+license = "AGPL-3.0-or-later"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

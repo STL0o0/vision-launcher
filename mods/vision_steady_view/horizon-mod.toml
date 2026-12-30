@@ -1,0 +1,9 @@
+id = "vision_steady_view"
+name = "Vision Steady View"
+version = "0.1.0"
+description = "Keeps the view level when you are hurt."
+authors = ["STL0o0"]
+license = "GPL-3.0-only"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
