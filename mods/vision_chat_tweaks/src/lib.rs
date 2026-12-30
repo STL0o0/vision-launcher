@@ -17,8 +17,6 @@ settings! {
         joins: bool = false => Opt::switch("Hide who joins and leaves"),
         hide: String = String::new() => Opt::text("Hide messages with")
             .about("Words or parts of messages, with commas between them."),
-        size: f32 = 1000.0 => Opt::slider("Messages in the chat", 100.0, 16384.0).step(4.0)
-            .about("Minecraft keeps 100. Takes effect the next time you start the game."),
     }
 }
 static PAGE: Page = Page::new(&CHAT);
@@ -91,11 +89,9 @@ impl Hooks for Mod {
         PAGE.sync(host);
     }
 
-    fn chat_history_capacity(&self, host: &dyn ClientHost, _: &mut ChatHistoryCapacityEvent) -> Option<u32> {
-        // Asked before the first frame.
-        PAGE.changed();
-        PAGE.sync(host);
-        Some(CHAT.get().size as u32)
+    fn chat_history_capacity(&self, _: &dyn ClientHost, _: &mut ChatHistoryCapacityEvent) -> Option<u32> {
+        // Asked while the game starts, when a mod may not read its settings yet. Minecraft keeps 100.
+        Some(1000)
     }
 
     fn client_chat_received(&self, host: &mut dyn ClientHost, event: &mut ClientChatReceivedEvent<'_>) -> Flow {

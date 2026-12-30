@@ -1,0 +1,15 @@
+diff --git a/crates/cargo-horizon-mod/src/wasm.rs b/crates/cargo-horizon-mod/src/wasm.rs
+index 4ef19c9d..97a0d9fe 100644
+--- a/crates/cargo-horizon-mod/src/wasm.rs
++++ b/crates/cargo-horizon-mod/src/wasm.rs
+@@ -436,7 +436,9 @@ pub fn link(role: &str, args: Vec<String>) -> Result<(), String> {
+         ]
+         .map(str::to_owned),
+     );
+-    if role == "std" || std::env::var_os("HORIZON_GROUP_PACKAGE").is_some() {
++    // HORIZON_MOD_LEAF: no other mod uses this one's code, so what it doesn't use itself can go.
++    let leaf = std::env::var_os("HORIZON_MOD_LEAF").is_some();
++    if role == "std" || !leaf && std::env::var_os("HORIZON_GROUP_PACKAGE").is_some() {
+         out.push("--export-all".to_owned());
+     }
+     if role != "std" {

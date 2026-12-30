@@ -61,7 +61,7 @@ impl Hooks for Mod {
     }
 
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
-        if !host.playing() {
+        if host.local_player().is_none() {
             return;
         }
         let set = SNOW.get();

@@ -2,7 +2,7 @@
 //! NumericalEnchantments (Polyfrost, GPL-3.0).
 use mod_api::{
     ClientHost, Hooks, ItemTooltipEvent, Registrar, RegistrationContext, RenderFramePreEvent,
-    SettingChangedEvent, Text, text::TextContent,
+    SettingChangedEvent, text::TextContent,
 };
 use vision_config::{Category, Opt, Page, clock, settings};
 
@@ -40,30 +40,33 @@ fn roman(mut n: u32) -> String {
     out
 }
 
-/// The level a language's key stands for: `enchantment.level.5`, or a potion's `potion.potency.4`,
-/// which is one less than its level.
-fn level(key: &str) -> Option<u32> {
-    if let Some(n) = key.strip_prefix("enchantment.level.") {
-        return n.parse().ok();
-    }
-    let n: u32 = key.strip_prefix("potion.potency.")?.parse().ok()?;
-    (n > 0).then_some(n + 1)
+/// The language's text for `key`, or the key itself, as Minecraft shows it.
+fn worded(translate: &dyn Fn(&str) -> Option<String>, key: String) -> String {
+    translate(&key).unwrap_or(key)
 }
 
-/// Writes the levels in a text out.
-fn write(text: &mut Text, numbers: bool) {
-    let found = match &mut text.content {
-        TextContent::Translatable { key, arguments, .. } => {
-            arguments.iter_mut().for_each(|part| write(part, numbers));
-            level(key)
+/// `line` with the level at its end, or before a potion's time in brackets, written out. Horizon
+/// gives a tooltip as finished text, so the level is found by what the language calls it. `levels`
+/// are those of the item's enchantments. None if there is no level in it.
+fn rewrite(line: &str, levels: &[u32], potion: bool, numbers: bool, translate: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let shown = |level: u32| if numbers { level.to_string() } else { roman(level) };
+    for &level in levels {
+        let word = worded(translate, format!("enchantment.level.{level}"));
+        if let Some(name) = line.strip_suffix(&word).filter(|name| name.ends_with(' ')) {
+            return Some(format!("{name}{}", shown(level)));
         }
-        _ => None,
-    };
-    if let Some(level) = found {
-        let shown = if numbers { level.to_string() } else { roman(level) };
-        text.content = TextContent::Literal(shown);
     }
-    text.children.iter_mut().for_each(|part| write(part, numbers));
+    if !potion {
+        return None;
+    }
+    let (effect, time) = line.split_at(line.find(" (").unwrap_or(line.len()));
+    let (name, word) = effect.rsplit_once(' ')?;
+    // A potion's amplifier is one less than its level; the language names five of them.
+    let amplifier = match word.strip_prefix("potion.potency.") {
+        Some(n) => n.parse().ok()?,
+        None => (1..=5).find(|n| translate(&format!("potion.potency.{n}")).as_deref() == Some(word))?,
+    };
+    Some(format!("{name} {}{time}", shown(amplifier + 1)))
 }
 
 #[derive(Default)]
@@ -84,10 +87,23 @@ impl Hooks for Mod {
         PAGE.sync(host);
     }
 
-    fn item_tooltip(&self, _: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
+    fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
         let numbers = NUMERALS.get().numbers;
-        for (line, _) in event.lines.iter_mut() {
-            write(line, numbers);
+        let levels: Vec<u32> =
+            event.stack.enchantments().into_iter().chain(event.stack.stored_enchantments()).map(|(_, level)| level).collect();
+        let potion = ["potion", "splash_potion", "lingering_potion", "tipped_arrow"].iter().any(|id| {
+            let id = mod_api::Identifier::parse(&format!("minecraft:{id}"));
+            id.ok().and_then(|id| host.item_key(&id)) == Some(event.stack.item())
+        });
+        if levels.is_empty() && !potion {
+            return;
+        }
+        // The first line is the item's name.
+        for (line, _) in event.lines.iter_mut().skip(1) {
+            if let Some(text) = rewrite(&line.plain(), &levels, potion, numbers, &|key| host.translate(key)) {
+                line.content = TextContent::Literal(text);
+                line.children.clear();
+            }
         }
     }
 }
@@ -97,19 +113,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn levels_are_numbers() {
-        let level_of = |key: &str| Text::translate(key, Vec::new());
-        let mut line = level_of("enchantment.minecraft.sharpness")
-            .append(Text::literal(" "))
-            .append(level_of("enchantment.level.5"));
-        write(&mut line, true);
-        assert_eq!(line.children[1].plain(), "5");
-        let mut potion = Text::translate("potion.withAmplifier", vec![level_of("potion.potency.1")]);
-        write(&mut potion, false);
-        let TextContent::Translatable { arguments, .. } = &potion.content else {
-            panic!("the effect keeps its name");
+    fn levels_are_written_out() {
+        let english = |key: &str| match key {
+            "enchantment.level.3" => Some("III".to_owned()),
+            "enchantment.level.5" => Some("V".to_owned()),
+            "potion.potency.1" => Some("II".to_owned()),
+            _ => None,
         };
-        assert_eq!(arguments[0].plain(), "II");
-        assert_eq!(roman(12), "XII");
+        let one = |line: &str, levels: &[u32], potion, numbers| rewrite(line, levels, potion, numbers, &english);
+        assert_eq!(one("Sharpness V", &[3, 5], false, true).as_deref(), Some("Sharpness 5"));
+        assert_eq!(one("Looting III", &[3, 5], false, true).as_deref(), Some("Looting 3"));
+        assert_eq!(one("Mending", &[1], false, true), None);
+        assert_eq!(one("Sharpness enchantment.level.12", &[12], false, false).as_deref(), Some("Sharpness XII"));
+        assert_eq!(one("Speed II (1:30)", &[], true, true).as_deref(), Some("Speed 2 (1:30)"));
+        assert_eq!(one("Night Vision (3:00)", &[], true, true), None);
+        assert_eq!(one("Speed potion.potency.6", &[], true, true).as_deref(), Some("Speed 7"));
     }
 }
