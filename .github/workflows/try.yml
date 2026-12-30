@@ -82,18 +82,22 @@ jobs:
         with: { repository: horizon-rust/horizon, ref: 0ee5716f88bfaa425dfff7755b64244b5e99f17d, path: vision-sdk, persist-credentials: false }
       - run: |
           rustup toolchain install --profile minimal 1.99.1 -t wasm32-unknown-unknown && rustup default 1.99.1
+          git -C vision-sdk apply ../x/y/vision-mods/tools/packer-leaf.patch
           cargo build --release --locked -p cargo-horizon-mod --manifest-path vision-sdk/Cargo.toml --target-dir tool
           echo "$PWD/tool/release" >> "$GITHUB_PATH"
       - name: Test and pack every mod
+        env: { HORIZON_MOD_LEAF: "1" }
         run: |
-          mkdir -p out log; bad=0
+          mkdir -p out log wasm; bad=0
           for mod in x/y/vision-mods/mods/*/; do
             id="$(basename "$mod")"
+            # The big parts are the same for every mod: they go from one to the next
+            mv wasm "${mod}target"
             if (cd "$mod" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/check" cargo test --quiet \
                 && cargo horizon-mod build --wasm) > "log/$id.txt" 2>&1 \
                 && cp "$mod"target/horizon-mod/*.hmod out/; then echo "ok   $id"
             else echo "FAIL $id"; tail -40 "log/$id.txt"; bad=1; fi
-            rm -rf "$mod/target"
+            mv "${mod}target" wasm
           done
           exit $bad
       - uses: actions/upload-artifact@v4
