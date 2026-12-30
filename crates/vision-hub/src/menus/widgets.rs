@@ -337,16 +337,20 @@ fn clock(ui: &mut Ui, [x, y, w, h]: Rect) {
     let night = !(360.0..1080.0).contains(&at);
     ui.clip([x + 1.0, y + 1.0, w - 2.0, h - 2.0], |ui| {
         let strength = if night { 0.42 } else { 0.75 };
+        // Round corners would cut the sweep off, so a rounded end stands in for its last bit.
+        let end = if ui.t.round > 0.0 { 6.0 } else { 1.0 };
         ui.c.sweep(
-            [x + w * 0.35, y + 1.0, w * 0.65 - 6.0, h - 2.0],
+            [x + w * 0.35, y + 1.0, w * 0.65 - end, h - 2.0],
             fade(head, 0.0),
             fade(head, strength),
         );
-        ui.c.rect(
-            [x + w - 7.0, y + 6.0, 6.0, h - 12.0],
-            3.0,
-            fade(blend(head, tail, 0.3), strength),
-        );
+        if ui.t.round > 0.0 {
+            ui.c.rect(
+                [x + w - 7.0, y + 6.0, 6.0, h - 12.0],
+                3.0,
+                fade(blend(head, tail, 0.3), strength),
+            );
+        }
         let (left, wide, ground) = (x + w - 134.0, 112.0, y + 62.0);
         if night {
             for (sx, sy, size) in [

@@ -2382,3 +2382,13 @@ fn emoji_are_as_high_as_the_letters_at_any_gui_scale() {
     let written = Text::from_spans(vec![emoji::picture(sob, &Style::default())]);
     assert_eq!(atlas.font.width_text(&written), 10.0);
 }
+
+#[test]
+fn a_letter_that_shares_its_glyph_is_found() {
+    let font = ab_glyph::FontArc::try_from_slice(horizon_theme::fonts::GEIST_MONO).unwrap();
+    let named: Vec<char> = font.codepoint_ids().map(|(_, c)| c).collect();
+    assert!(!named.contains(&'\u{03bc}'));
+    let more = super::unnamed_letters(&font, |c| !named.contains(&c));
+    assert!(more.contains(&('\u{03bc}', font.glyph_id('\u{00b5}'))));
+    assert!(more.iter().all(|(_, id)| id.0 != 0));
+}

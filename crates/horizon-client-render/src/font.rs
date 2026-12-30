@@ -1208,6 +1208,24 @@ fn strip_pixels(
     }
     Cow::Owned(buf)
 }
+/// The letters `codepoint_ids()` leaves out and `wanted` asks for. It names a glyph once, so a font
+/// whose small letters are its capitals (Algerian) would lack them; one of capitals alone writes
+/// everything in them.
+fn unnamed_letters(
+    font: &ab_glyph::FontArc,
+    wanted: impl Fn(char) -> bool,
+) -> Vec<(char, ab_glyph::GlyphId)> {
+    (' '..='\u{24ff}')
+        .filter(|&c| wanted(c))
+        .filter_map(|c| {
+            let mut id = font.glyph_id(c);
+            if id.0 == 0 && c.is_ascii_lowercase() {
+                id = font.glyph_id(c.to_ascii_uppercase());
+            }
+            (id.0 != 0).then_some((c, id))
+        })
+        .collect()
+}
 /// `TrueTypeGlyphProviderDefinition.load`: a TrueType file (not CFF) under
 /// `font/`, its Unicode characters but the `skip` ones.
 fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<TrueType> {
@@ -1273,12 +1291,15 @@ fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<True
             overrides.push((c, id));
         }
     }
-    // A font of capitals alone writes everything in them.
-    for c in 'a'..='z' {
-        let capital = font.glyph_id(c.to_ascii_uppercase());
-        if vision && font.glyph_id(c).0 == 0 && capital.0 != 0 {
-            overrides.push((c, capital));
-        }
+    if vision {
+        let more = unnamed_letters(&font, |c| {
+            let id = usize::from(font.glyph_id(c).0);
+            canonical.get(id).copied().flatten() != Some(c)
+                && skip.binary_search(&c).is_err()
+                && crate::vision::may_draw(file, c)
+                && overrides.iter().all(|(ch, _)| *ch != c)
+        });
+        overrides.extend(more);
     }
     let used_len = canonical
         .iter()
