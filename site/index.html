@@ -38,6 +38,8 @@ h1{font-size:clamp(2.5rem,7vw,5rem);letter-spacing:-.025em;max-width:13ch;text-s
 .button{display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 28px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;font-size:1.05rem;text-decoration:none;transition:background .15s}
 .button:hover{background:var(--accent-up)}.button:active{background:#1f3be0}
 .button svg{width:20px;height:20px}
+.button.second{background:var(--part)}.button.second:hover{background:var(--line)}
+.ends{display:flex;flex-wrap:wrap;gap:14px;margin-top:56px}
 .button.soon,.button.soon:hover{background:var(--part);color:#d5daee;cursor:default}
 [hidden]{display:none!important}
 .about{font-size:.92rem;color:#d5daee}.about a{display:block;margin-top:6px;color:#fff}.about a[hidden]{display:none}
@@ -61,7 +63,6 @@ figcaption p{color:var(--quiet)}
 .know h3{font-size:1.1rem}.know p{color:var(--quiet);margin-top:8px}
 .know a:hover,.foot a:hover{color:#fff}
 code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;color:var(--text)}
-.last{margin-top:56px}
 .foot{border-top:1px solid var(--line);padding-block:32px 48px;color:var(--quiet);font-size:.9rem}
 .foot p+p{margin-top:8px}
 @media(max-width:700px){figcaption,.know{grid-template-columns:minmax(0,1fr)}.button{width:100%;justify-content:center}#hint{top:78px}.mods ul{columns:2;column-gap:20px}.mods li{font-size:.88rem}}
@@ -82,11 +83,12 @@ code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;
   <div id="hint"><i></i>Move the sun</div>
   <div class="say"><div class="wrap">
     <h1>See Minecraft in a new light</h1>
-    <p>Vision is a launcher and a game client in one, written in Rust. It comes with 48 mods, and you turn on only the ones you want.</p>
+    <p>Vision is a launcher and a game client in one, written in Rust. It comes with 50 mods, and you turn on only the ones you want.</p>
     <div class="get">
       <a class="button" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M10 3v9M6 9l4 4 4-4M3 17h14"/></svg>
         Download for Windows</a>
+      <a class="button second" href="https://discord.gg/EZ3xMxs5aM">Join our Discord</a>
       <span class="about"><span data-release>Free. Windows 10 or 11, 64-bit.</span><a data-linux hidden href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Linux.tar.gz">Download for Linux</a></span>
     </div>
   </div></div>
@@ -119,7 +121,10 @@ code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;
     <div><h3>Check the file yourself</h3><p data-check>Every release on <a href="https://github.com/STL0o0/vision-launcher/releases">GitHub</a> lists the checksum of its files.</p></div>
     <div><h3>What it runs on</h3><p>The game part is built on the open-source Horizon engine and runs Minecraft 26.4.1. Many mods are ports of Polyfrost's. Schematics is Rustematica by Unknownday, after Litematica by masa. The idea of worlds as planets comes from Dreams Menu by MrDmCreeepeR, ported by kwent. Vision is free software under the GPL-3.0.</p></div>
   </div>
-  <a class="button last" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">Download for Windows</a>
+  <div class="ends">
+    <a class="button" href="https://github.com/STL0o0/vision-launcher/releases/latest/download/Vision-Setup.exe">Download for Windows</a>
+    <a class="button second" href="https://discord.gg/EZ3xMxs5aM">Join our Discord</a>
+  </div>
 </div></section>
 </main>
 
@@ -147,7 +152,7 @@ fetch('https://api.github.com/repositories/1516826832/releases/latest').then(r =
   const file = (release.assets || []).find(a => a.name === 'Vision-Setup.exe');
   if (!file) {
     // Nothing public to download yet
-    for (const button of document.querySelectorAll('.button')) { button.removeAttribute('href'); button.classList.add('soon'); button.textContent = 'Download coming soon'; }
+    for (const button of document.querySelectorAll('.button:not(.second)')) { button.removeAttribute('href'); button.classList.add('soon'); button.textContent = 'Download coming soon'; }
     for (const link of document.querySelectorAll('a[href*="github.com/STL0o0"]')) link.removeAttribute('href');
     document.querySelector('.top a').hidden = true;
     return;
