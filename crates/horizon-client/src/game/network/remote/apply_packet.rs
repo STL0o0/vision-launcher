@@ -986,6 +986,12 @@ impl Game<'_> {
                             && let Some(m) = mob_at.map(|i| &mut self.mobs[i])
                         {
                             m.extra.hidden_model_parts = !(*bits as u8) & 0x7F;
+                            m.extra.plays_vision =
+                                *bits as u8 & horizon_client::vision::SHARED_BIT != 0;
+                            let plays = m.extra.plays_vision;
+                            if let Some(uuid) = self.remote_player_uuid(p.id as u32) {
+                                vision_client::plays_vision(uuid, plays);
+                            }
                         }
                     }
                 }

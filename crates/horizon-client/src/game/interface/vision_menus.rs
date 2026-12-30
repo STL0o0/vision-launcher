@@ -35,6 +35,9 @@ use vision_client::{
 
 /// How many worlds and servers the lobby has at hand.
 const SPOTS: usize = 6;
+/// And how many when all of them show as planets. A server is asked how it is, a world is not.
+const EVERY_WORLD: usize = 400;
+const EVERY_SERVER: usize = 42;
 /// Between two looks at the saves, and at the servers.
 const WORLDS_AGAIN: Duration = Duration::from_secs(20);
 const SERVERS_AGAIN: Duration = Duration::from_secs(60);
@@ -42,6 +45,8 @@ const SERVERS_AGAIN: Duration = Duration::from_secs(60);
 /// What these menus keep. It outlives the loading screen, whose title becomes the game's.
 #[derive(Default)]
 pub(super) struct Front {
+    /// Every world and server is listed, for the planets.
+    every: bool,
     worlds: Vec<Spot>,
     worlds_come: Option<Receiver<Vec<Spot>>>,
     worlds_at: Option<Instant>,
@@ -188,6 +193,16 @@ fn server_state(ping: Ping) -> (State, String) {
 impl Front {
     /// Keeps what the lobby lists up to date.
     fn list(&mut self, saves: &Path, prefs: &Prefs) {
+        let all = with(|v| v.wants_all());
+        if all && !std::mem::replace(&mut self.every, all) {
+            (self.worlds_at, self.saved) = (None, None);
+        }
+        self.every = all;
+        let (most_worlds, most_servers) = if all {
+            (EVERY_WORLD, EVERY_SERVER)
+        } else {
+            (SPOTS, SPOTS)
+        };
         if let Some(come) = &self.worlds_come {
             match come.try_recv() {
                 Ok(worlds) => (self.worlds, self.worlds_come) = (worlds, None),
@@ -199,7 +214,7 @@ impl Front {
             let (saves, last) = (saves.to_owned(), prefs.last_world.clone());
             self.worlds_come = away("Vision worlds", move || {
                 let worlds = title::list_worlds(&saves);
-                let near = |(i, w): &(usize, &WorldEntry)| *i < SPOTS || w.folder == last;
+                let near = |(i, w): &(usize, &WorldEntry)| *i < most_worlds || w.folder == last;
                 let shown = worlds.iter().enumerate().filter(near);
                 shown.map(|(_, w)| world_spot(&saves, w)).collect()
             });
@@ -212,7 +227,7 @@ impl Front {
             .as_ref()
             .is_none_or(|(at, _)| at.elapsed() > SERVERS_AGAIN)
         {
-            self.saved = Some((Instant::now(), Saved::ask(saves, SPOTS)));
+            self.saved = Some((Instant::now(), Saved::ask(saves, most_servers)));
         }
         let Some((_, saved)) = &self.saved else {
             return;
@@ -557,6 +572,11 @@ fn marks(of: Which, (w, h): (f32, f32)) -> Vec<(&'static str, [f32; 4])> {
         .collect()
 }
 
+/// Whether this is the whole code of a friend's world.
+fn is_code(code: &str) -> bool {
+    horizon_client::net::is_invite(code, true)
+}
+
 /// What the lobby asks of the title it stands in for.
 fn ask_title(title: &mut Title, ask: &Ask) -> Action {
     let button = |title: &mut Title, id| title.press_main(id);
@@ -570,6 +590,21 @@ fn ask_title(title: &mut Title, ask: &Ask) -> Action {
                     .map(|s| s.name.clone())
             });
             title.join_saved(address, name.as_deref().unwrap_or(address))
+        }
+        Ask::Invite(false) => {
+            with(Vision::invite_done);
+            Action::None
+        }
+        Ask::Invite(true) => {
+            let Some((address, name)) = with(|v| v.invite()) else {
+                return Action::None;
+            };
+            let action = title.join_saved(&address, name);
+            // Else the player is asked about playing online first.
+            if matches!(action, Action::Connect { .. }) {
+                with(Vision::invite_done);
+            }
+            action
         }
         Ask::Open(open) => match open {
             Open::Worlds => button(title, main::WORLDS),
@@ -950,7 +985,10 @@ impl Game<'_> {
         let Asked {
             requests,
             settings: changed,
-        } = with(|v| v.draw_menus(around, show));
+        } = with(|v| {
+            v.is_code = is_code;
+            v.draw_menus(around, show)
+        });
         if let Some(own) = own_model {
             self.player_model = own;
         }
@@ -1107,7 +1145,10 @@ impl Loading {
             replays: false,
             marks: &marks,
         };
-        let Asked { requests, settings } = with(|v| v.draw_menus(around, show));
+        let Asked { requests, settings } = with(|v| {
+            v.is_code = is_code;
+            v.draw_menus(around, show)
+        });
         if settings {
             self.settings.save(&Game::options_path());
             self.apply_menu_settings();

@@ -699,7 +699,7 @@ impl Settings {
             language: self.language.clone(),
             chat_visibility: self.chat_visibility as i32,
             chat_colors: self.chat_colors,
-            model_customisation: self.file.model_customisation(),
+            model_customisation: self.file.model_customisation() | crate::vision::shares(),
             main_hand: i32::from(!self.main_hand_left),
             allows_listing: self.file.bool("allowServerListing"),
             particle_status: i32::from(self.particles),

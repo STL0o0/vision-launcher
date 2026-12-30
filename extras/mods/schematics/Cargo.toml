@@ -1,0 +1,21 @@
+[package]
+name = "vision-schematics"
+version = "1.4.1"
+edition = "2021"
+license = "LGPL-3.0-only"
+authors = ["Unknownday"]
+description = "Rustematica by Unknownday, a port of Litematica by masa: schematics shown in the world. Built into Vision, with its menu in Vision's look"
+
+[lib]
+name = "rustematica"
+
+[dependencies]
+mod_api = { package = "horizon-mod-api", path = "../../../crates/horizon-mod-api" }
+vision-mods = { path = "../../../crates/vision-mods" }
+horizon-client-render = { path = "../../../crates/horizon-client-render", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+uuid = { version = "1", features = ["v4"] }
+
+# Someone else's code: ours are not its rules.
+[lints]
+rust = { dead_code = "allow" }

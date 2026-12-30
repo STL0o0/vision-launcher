@@ -612,16 +612,21 @@ impl StateModels {
         models: &crate::model_library::ParsedModels,
         names: &[String],
     ) -> Result<()> {
+        // The first slot of each model baked unturned: a mod may name thousands.
+        let mut unturned: std::collections::HashMap<String, u32> = Default::default();
+        if !names.is_empty() {
+            for (i, (v, _)) in self.baked.iter().enumerate() {
+                if v.rotations == [0; 3] && !v.uv_lock {
+                    unturned.entry(v.model.clone()).or_insert(i as u32);
+                }
+            }
+        }
         for name in names {
             if self.standalone.contains_key(name) {
                 continue;
             }
-            if let Some(i) = self
-                .baked
-                .iter()
-                .position(|(v, _)| v.model == *name && v.rotations == [0; 3] && !v.uv_lock)
-            {
-                self.standalone.insert(name.clone(), i as u32);
+            if let Some(i) = unturned.get(name) {
+                self.standalone.insert(name.clone(), *i);
                 continue;
             }
             let model = models

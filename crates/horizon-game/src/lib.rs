@@ -58,6 +58,12 @@ pub fn main() {
     horizon_guest_stack::prepare_main();
     horizon_mod_host::exit_if_compile_child();
     horizon_mod_host::register_platform();
+    register_builtin_mod(BuiltinMod {
+        built: rustematica::BUILT,
+        manifest_toml: rustematica::MANIFEST_TOML,
+        entry: rustematica::entry,
+        legacy_preferences: |_, _, _| {},
+    });
     let startup = horizon_client::entry::prepare();
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);

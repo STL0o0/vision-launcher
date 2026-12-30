@@ -255,6 +255,7 @@ impl Game<'_> {
             let up = (head..head + ABOVE).take_while(free).count() as i32;
             facts.above = (up < ABOVE).then_some(up as u32);
         }
+        facts.map = self.minimap_painted();
         if Stage::wants("entities") {
             facts.entities_drawn = self.rendered_mobs.get() as u32;
             facts.entities = self.debug_entity_count() as u32;

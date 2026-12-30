@@ -2469,7 +2469,7 @@ pub fn frame_inputs(
         fog_gap: [0.0; 2],
         render_distance: frame.distance,
         far: frame.depth_far,
-        night_vision: frame.night_vision,
+        night_vision: super::pack_night_vision(frame),
         blindness: pack.blindness,
         darkness: frame.darkness.1.clamp(0.0, 1.0),
         brightness: pack.brightness,

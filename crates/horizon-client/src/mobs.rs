@@ -1408,6 +1408,8 @@ pub struct Extra {
     /// The skin layers a player hides (`PlayerModelPart` bits, set to
     /// `Avatar.DATA_PLAYER_MODE_CUSTOMISATION` inverted); 0 shows all.
     pub hidden_model_parts: u8,
+    /// Whether the player says that they play Vision (`horizon_client::vision::SHARED_BIT`).
+    pub plays_vision: bool,
     /// `AvatarRenderState.isSpectator`: a player in spectator mode shows only its head.
     pub spectator: bool,
     pub elytra: ElytraAnimation,

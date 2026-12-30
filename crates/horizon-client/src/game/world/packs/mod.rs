@@ -473,6 +473,9 @@ impl Game<'_> {
     pub(in crate::game) fn reload_transition_spec(
         &self,
     ) -> horizon_client::level_loading::TransitionSpec {
+        if super::vision_blink::on() {
+            return horizon_client::level_loading::TransitionSpec::eye();
+        }
         #[cfg(feature = "horizon-extras")]
         let animated = self.settings.extras.reload_animation;
         #[cfg(not(feature = "horizon-extras"))]

@@ -60,6 +60,8 @@ pub static LYRICS: Kind = Kind::new(
 .tags(&["karaoke", "spotify", "music", "song text"]);
 
 const FONT: f32 = 9.0;
+/// In the game's font: its letters are drawn dot for dot, as anywhere else in the game.
+const DOTS: f32 = 8.0;
 const CREDIT: f32 = 4.5;
 const ROW: f32 = 11.0;
 const GAP: f32 = 5.0;
@@ -225,6 +227,10 @@ fn cut(look: &Look, size: f32) -> Type {
     look.cut_by(size / 8.0 / look.text_scale)
 }
 
+fn font(look: &Look) -> f32 {
+    if look.pixel() { DOTS } else { FONT }
+}
+
 struct Inks {
     sung: u32,
     coming: u32,
@@ -320,7 +326,7 @@ impl Lyrics {
         let key = (
             scene.song.clone(),
             scene.width,
-            cut(look, FONT),
+            cut(look, font(look)),
             em,
             set.on("wrap"),
             look.case,
@@ -382,7 +388,7 @@ impl Widget for Lyrics {
         let cover = self.covers.get(art, 0.0).map(|c| (c.vivid, c.mean));
         let k = look.text_scale;
         let ruler = crate::widgets::media::at_size(&pen.ruler, k);
-        let width = |text: &str| ruler.width(&look.cased(text), cut(look, FONT));
+        let width = |text: &str| ruler.width(&look.cased(text), cut(look, font(look)));
         let [left, top, right, bottom] = look.pad;
         let inner = |room: f32| room / k - 2.0 * INSET;
         let wide = if let Some((w, _)) = look.fixed {
@@ -395,7 +401,7 @@ impl Widget for Lyrics {
             let same = self
                 .laid
                 .as_ref()
-                .filter(|l| Arc::ptr_eq(&l.0, &song) && l.2 == cut(look, FONT));
+                .filter(|l| Arc::ptr_eq(&l.0, &song) && l.2 == cut(look, font(look)));
             let most = if set.on("wrap") { MOST } else { 4.0 * MOST };
             same.map_or_else(|| widths.fold(LEAST, f32::max).min(most), |l| l.1)
         };
@@ -481,6 +487,9 @@ impl Lyrics {
         let (before, after) = (set.count("before"), set.count("after"));
         let words = set.on("by_word") && !scene.plain && (scene.song.words || set.on("guess"));
         let (motion, glow) = (words && set.on("motion"), words && set.on("glow"));
+        // Letters made of dots stay as big as they are: at any other size some dots are wider
+        // than others, and they flicker on the way there.
+        let dots = paper.look.pixel();
         let first = current.saturating_sub(before + 1);
         let last = (current + after + 1).min(lines.len() - 1);
         // How far down a line is from the first drawn, and where the one sung is to be.
@@ -540,7 +549,7 @@ impl Lyrics {
             );
             let base = blend(other, fade(inks.coming, seen), lit);
             let sung = blend(other, fade(inks.sung, seen), lit);
-            let scale = if motion { lerp(IDLE, 1.0, lit) } else { 1.0 };
+            let scale = if motion && !dots { lerp(IDLE, 1.0, lit) } else { 1.0 };
             let words = words && !rows.turned;
             for (r, row) in rows.rows.iter().enumerate() {
                 let start = (scene.width - wide(row)) * side;
@@ -560,7 +569,7 @@ impl Lyrics {
                         done
                     };
                     let moves = motion && words;
-                    let grown = if moves {
+                    let grown = if moves && !dots {
                         lerp(
                             1.0,
                             curve(settle, &[(0.0, 0.985), (0.7, 1.02), (1.0, 1.0)]),
@@ -611,7 +620,7 @@ impl Lyrics {
                         let letter = letter.to_string();
                         let wide = paper
                             .canvas
-                            .width(&paper.look.cased(&letter), cut(paper.look, FONT));
+                            .width(&paper.look.cased(&letter), cut(paper.look, font(paper.look)));
                         let near = swell / (1.0 + (n as f32 + 0.5 - active).abs().powf(2.8));
                         let by = scale * grown;
                         let cx = centre + (x + wide / 2.0 - word.wide / 2.0) * by;
@@ -625,7 +634,10 @@ impl Lyrics {
                             &letter,
                             (cx, middle),
                             wide,
-                            (by * (1.0 + 0.08 * near), lift + 0.6 * near),
+                            (
+                                if dots { by } else { by * (1.0 + 0.08 * near) },
+                                lift + 0.6 * near,
+                            ),
                         );
                         x += wide;
                     }
@@ -656,14 +668,16 @@ impl Mark {
         (by, lift): (f32, f32),
     ) {
         let start = paper.canvas.mark();
-        let (left, size) = (x - wide / 2.0, FONT / 8.0 / paper.look.text_scale);
+        let (left, size) = (x - wide / 2.0, font(paper.look) / 8.0 / paper.look.text_scale);
         let top = y - paper.look.middle() * size;
         if self.light > 0.0 {
             // Its own light round it, without its shadow.
             let halo = fade(self.sung, 0.3 * self.light);
+            // A dot of the letters, or less than one where they have none.
+            let away = if paper.look.pixel() { 1.0 } else { 0.7 };
             let text = paper.look.cased(text);
-            let kind = cut(paper.look, FONT);
-            for (dx, dy) in [(-0.7, 0.0), (0.7, 0.0), (0.0, -0.7), (0.0, 0.7)] {
+            let kind = cut(paper.look, font(paper.look));
+            for (dx, dy) in [(-away, 0.0), (away, 0.0), (0.0, -away), (0.0, away)] {
                 paper
                     .canvas
                     .text(&text, (left + dx, y + dy), kind, Align::Left, halo);
@@ -680,6 +694,13 @@ impl Mark {
             let edge = -2.0 + (wide + 4.0) * self.done;
             paper.text_wiped(text, (left, top), size, (self.base, self.sung), edge);
         }
+        // Dots stay on whole pixels of the window too.
+        let lift = if paper.look.pixel() {
+            let pixel = paper.canvas.place.scale * paper.canvas.place.gui;
+            (lift * pixel).round() / pixel
+        } else {
+            lift
+        };
         paper.canvas.grow(start, (x, y), by, (0.0, -lift));
     }
 }

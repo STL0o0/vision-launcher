@@ -143,6 +143,10 @@ impl Game<'_> {
                 return true;
             }
             self.draw_level_loading_background(batch, r.level_load.reason);
+            if super::super::vision_blink::on() {
+                // The lids over it say the rest (`vision_blink`).
+                return true;
+            }
             let atlas = &self.gui.atlas;
             let view = self.integrated.as_ref().map(|i| i.load_view());
             let progress = view

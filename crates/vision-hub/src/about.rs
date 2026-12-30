@@ -6,7 +6,7 @@ use crate::{
     ui::{Ui, id},
 };
 
-const CREDITS: [(&str, &str, &str); 7] = [
+const CREDITS: [(&str, &str, &str); 9] = [
     (
         "Horizon",
         "The engine Vision is a fork of: the game itself, written in Rust.",
@@ -21,6 +21,16 @@ const CREDITS: [(&str, &str, &str); 7] = [
         "Polyfrost's mods and their authors",
         "Many of Vision's mods are Rust versions of theirs. The notices list each one.",
         "GPL-3.0, LGPL-3.0 and AGPL-3.0",
+    ),
+    (
+        "Rustematica, by Unknownday",
+        "Schematics are theirs, built in: a Rust version of Litematica, which is by masa.",
+        "LGPL-3.0",
+    ),
+    (
+        "Dreams Menu, by MrDmCreeepeR, and kwent's port",
+        "The idea of worlds as planets. What you see here is drawn and written by Vision.",
+        "Idea only",
     ),
     ("polyfrost-design-system", "The icons.", "LGPL-3.0"),
     (

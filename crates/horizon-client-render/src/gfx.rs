@@ -15408,22 +15408,37 @@ fn scaled_screenshot_factor(
 }
 /// Bytes per row of a `width`-pixel frame read back at 4 bytes a pixel.
 fn padded_row(width: u32) -> u32 {
-    (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+    pixel_row(width, 4)
+}
+/// The same at `bytes` a pixel.
+fn pixel_row(width: u32, bytes: u32) -> u32 {
+    (width * bytes).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
 }
 /// Encodes the copy of `texture`'s `size` pixels into a mappable buffer.
 pub(crate) fn copy_frame(
     device: &wgpu::Device,
     encoder: &mut wgpu::CommandEncoder,
     texture: &wgpu::Texture,
-    [width, height]: [u32; 2],
+    size: [u32; 2],
 ) -> wgpu::Buffer {
+    copy_pixels(device, encoder, texture, size, 4)
+}
+/// The same for a texture with `bytes` a pixel.
+fn copy_pixels(
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    texture: &wgpu::Texture,
+    [width, height]: [u32; 2],
+    bytes: u32,
+) -> wgpu::Buffer {
+    let row = pixel_row(width, bytes);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Horizon screenshot"),
-        size: u64::from(padded_row(width)) * u64::from(height),
+        size: u64::from(row) * u64::from(height),
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    copy_frame_into(encoder, texture, &buffer, [width, height]);
+    copy_rows_into(encoder, texture, &buffer, [width, height], row);
     buffer
 }
 
@@ -15431,7 +15446,17 @@ fn copy_frame_into(
     encoder: &mut wgpu::CommandEncoder,
     texture: &wgpu::Texture,
     buffer: &wgpu::Buffer,
+    size: [u32; 2],
+) {
+    copy_rows_into(encoder, texture, buffer, size, padded_row(size[0]));
+}
+
+fn copy_rows_into(
+    encoder: &mut wgpu::CommandEncoder,
+    texture: &wgpu::Texture,
+    buffer: &wgpu::Buffer,
     [width, height]: [u32; 2],
+    row: u32,
 ) {
     encoder.copy_texture_to_buffer(
         texture.as_image_copy(),
@@ -15439,7 +15464,7 @@ fn copy_frame_into(
             buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(padded_row(width)),
+                bytes_per_row: Some(row),
                 rows_per_image: None,
             },
         },
@@ -15449,6 +15474,12 @@ fn copy_frame_into(
             depth_or_array_layers: 1,
         },
     );
+}
+/// How much night vision a shader pack is told of: the player's, or what Full Bright asks for,
+/// whose own light table a pack doesn't read.
+fn pack_night_vision(frame: &Frame) -> f32 {
+    let bright = horizon_hooks::look::engine::get().gamma.unwrap_or(0.0) / 15.0;
+    frame.night_vision.max(bright.clamp(0.0, 1.0))
 }
 /// `screenshots/2026-10-28_12.00.00.png` -> `screenshots/2026-10-28_12.00.00-hdr.png`.
 fn hdr_screenshot_path(path: &std::path::Path) -> PathBuf {

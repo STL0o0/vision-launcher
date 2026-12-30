@@ -7,6 +7,7 @@ use vision_client::mods::sounds;
 impl Game<'_> {
     pub(in crate::game) fn vision_sounds_frame(&mut self) {
         self.audio.set_own_volumes(sounds::own());
+        self.audio.set_hush(vision_client::music_level());
         if sounds::asked() {
             let list = self.audio.events_said();
             sounds::tell(list.into_iter().map(|(id, subtitle)| {

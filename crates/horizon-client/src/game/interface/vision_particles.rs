@@ -3,7 +3,10 @@
 use super::Game;
 use horizon_client::particles::{ParticleOptions, ParticleType, TrackingBody, TrackingTarget};
 use horizon_core::random::RandomSource;
-use vision_client::mods::particles::{self, Extra};
+use vision_client::mods::{
+    particles::{self, Extra},
+    trails,
+};
 
 /// A tick, in seconds.
 const TICK: f32 = 0.05;
@@ -36,6 +39,7 @@ impl Game<'_> {
     /// A frame begins: how the particles look, and the one the menu shows.
     pub(in crate::game) fn vision_particles_frame(&mut self) {
         self.particles.dress(particles::looks().as_ref());
+        self.vision_trail();
         let Some((ty, since)) = particles::preview().filter(|_| self.title.is_none()) else {
             self.previewed = None;
             return;
@@ -47,6 +51,48 @@ impl Game<'_> {
             self.preview_tick(ty, tick);
         }
         self.previewed = Some(now);
+    }
+
+    /// The particles the player leaves behind as they walk.
+    fn vision_trail(&mut self) {
+        let set = trails::TRAILS.get();
+        let walks = set.enabled && !self.pause && self.title.is_none() && !self.spectator();
+        let Some((at, ground)) = self
+            .player
+            .as_ref()
+            .filter(|_| walks && !self.own_invisible())
+            .map(|p| ([p.position.x, p.position.y, p.position.z], p.ground.on_ground))
+        else {
+            self.trail.stop();
+            return;
+        };
+        let now = self.started.elapsed().as_secs_f64() / f64::from(TICK);
+        let (places, ticks) = self.trail.step(at, now, set.amount, set.length);
+        if places.is_empty() || !(ground || set.air) {
+            return;
+        }
+        let options = match set.particle {
+            trails::Trail::Dust => {
+                let [_, r, g, b] = set.colour.now().to_be_bytes().map(|c| f32::from(c) / 255.0);
+                ParticleOptions::dust([r, g, b], 1.0)
+            }
+            other => self.example_particle(other.particle()),
+        };
+        let (low, high) = match set.place {
+            trails::Place::Feet => (0.08, 0.2),
+            trails::Place::Body => (0.2, 1.6),
+        };
+        let wide = f64::from(set.spread);
+        for [x, y, z] in places {
+            let r = self.particles.random();
+            let [dx, dy, dz] = std::array::from_fn(|_| r.next_double());
+            let at = [
+                x + (dx - 0.5) * wide,
+                y + low + dy * (high - low),
+                z + (dz - 0.5) * wide,
+            ];
+            self.particles.trail(&options, at, ticks, set.size);
+        }
     }
 
     fn preview_tick(&mut self, ty: ParticleType, tick: u64) {

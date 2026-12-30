@@ -65,6 +65,7 @@ impl Room {
             online: true,
             friends: true,
             replays: true,
+            invite: Some("brave-fox.e4mc.link"),
         };
         let menus = &mut self.menus;
         self.desk
@@ -142,8 +143,41 @@ fn play_starts_the_last_world() {
 fn a_world_that_can_not_be_played_is_not() {
     let mut room = Room::new(Which::Lobby);
     room.worlds = vec![spot("old", State::Blocked("Too new".into()))];
+    PREFS.change(|p| p.planets = false);
     let list = Request::Menu(Ask::Open(Open::Worlds));
     assert_eq!(room.click("play button"), [list]);
+}
+
+#[test]
+fn the_planets_play_and_lead_back() {
+    let mut room = Room::new(Which::Lobby);
+    room.worlds = vec![spot("old", State::Blocked("Too new".into()))];
+    assert_eq!(room.click("play button"), []);
+    assert!(room.menus.wants_all());
+    room.frame(Vec::new());
+    // One that can't be played stays where it is.
+    assert_eq!(room.click("planet"), []);
+    room.worlds = vec![spot("one", State::Ready)];
+    room.frame(Vec::new());
+    let list = Request::Menu(Ask::Open(Open::Worlds));
+    assert_eq!(room.click("space list"), [list]);
+    room.key("escape");
+    assert!(!room.menus.wants_all());
+
+    room.menus.show_planets(0.0);
+    room.frame(Vec::new());
+    let mut asked = room.click("planet");
+    asked.extend(room.frame(Vec::new()));
+    asked.retain(|r| !matches!(r, Request::Sound(_)));
+    assert_eq!(asked, [Request::Menu(Ask::World("one".into()))]);
+    // Back from the world it is the lobby again.
+    room.menus.show(None);
+    room.menus.show(Some(Which::Lobby));
+    assert!(!room.menus.wants_all());
+    room.menus.show_planets(0.0);
+    room.frame(Vec::new());
+    room.click("space back");
+    assert!(!room.menus.wants_all());
 }
 
 #[test]
@@ -286,4 +320,13 @@ fn the_feet_are_on_the_ground_of_the_scene() {
     // All of a player of 1.8 blocks is on the screen, and in its lower part.
     assert!((0.7..1.0).contains(&stand.down), "{stand:?}");
     assert!(stand.down - 1.8 * stand.block > 0.05, "{stand:?}");
+}
+
+#[test]
+fn a_copied_invite_is_joined_or_turned_down() {
+    let mut room = Room::new(Which::Lobby);
+    for _ in 0..40 {
+        room.frame(Vec::new());
+    }
+    assert_eq!(room.click("invite join"), [Request::Menu(Ask::Invite(true))]);
 }

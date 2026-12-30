@@ -13,9 +13,26 @@ use crate::{
     ui, vision,
 };
 
-/// The settings pages' colours (`menu_style`, given at startup).
-fn b() -> &'static SettingsColours {
-    &menu_style::get().settings
+/// The settings pages' colours: the mods menu's theme, or on vanilla's surfaces `menu_style`'s.
+fn b() -> SettingsColours {
+    if vanilla_surfaces() {
+        return menu_style::get().settings;
+    }
+    let l = vision::look();
+    let rgb = |argb: u32| argb & 0x00FF_FFFF;
+    SettingsColours {
+        page: rgb(l.page),
+        ink: rgb(l.text),
+        ink_soft: rgb(l.text),
+        muted: rgb(l.muted),
+        outline: rgb(l.control),
+        accent: rgb(l.accent),
+        face: rgb(l.accent),
+        face_hover: rgb(l.accent),
+        success: rgb(l.success),
+        warn: rgb(l.warning),
+        danger: rgb(l.danger),
+    }
 }
 /// The pages drawn on vanilla's own surfaces (`menu_style::Surfaces::Vanilla`).
 mod vanilla;
@@ -83,9 +100,9 @@ pub fn head_rule() -> u32 {
 pub fn row_rule() -> u32 {
     hex(b().ink, 15)
 }
-/// Fields, boxes and the value stepper: sunk, see-through.
+/// Fields, boxes and the value stepper.
 fn well_fill() -> u32 {
-    hex(b().outline, 102)
+    vision::ink(vision::look().control, 1.0)
 }
 /// A button, a slider's track, the scroller's thumb.
 fn button_fill() -> u32 {
@@ -113,6 +130,10 @@ pub fn warn() -> u32 {
 }
 /// Vanilla's white text, and its grey for what can't be used now.
 pub const WHITE: u32 = u32::MAX;
+/// Text on the accent.
+pub fn on_face() -> u32 {
+    if vanilla_surfaces() { WHITE } else { vision::on_accent() }
+}
 pub fn muted() -> u32 {
     hex(b().muted, 255)
 }
@@ -122,9 +143,9 @@ pub fn soft() -> u32 {
 }
 /// Vanilla's grey for a tooltip's lines under its first (`ChatFormatting.GRAY`).
 pub const GREY: u32 = hex(0xaaaaaa, 255);
-/// A light veil over the backdrop, under the panels.
+/// The dark over the backdrop, under the window: the mods menu's.
 pub fn veil() -> u32 {
-    hex(b().page, 77)
+    hex(0x000000, 0x59)
 }
 
 /// Sizes in GUI pixels.
@@ -157,7 +178,7 @@ pub const SLIDER_END: f32 = 5.0;
 /// Round a segment's label.
 const SEGMENT_PAD: f32 = 6.0;
 /// A switch, in place of vanilla's tick box.
-const SWITCH: [f32; 2] = [22.0, 12.0];
+const SWITCH: [f32; 2] = [21.0, 10.5];
 /// A slider's knob.
 const KNOB: f32 = 9.0;
 
@@ -190,6 +211,12 @@ pub fn panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
 pub fn card(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
     if !vanilla_surfaces() {
         vision::setting(batch, atlas, [x, y + 1.0, w, h - 2.0], false);
+    }
+}
+/// The card of a group's rows. Vanilla's lists have none.
+pub fn group(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    if !vanilla_surfaces() {
+        vision::group(batch, atlas, rect);
     }
 }
 /// Ends the settings' text without shadows, for whatever is drawn after them.
@@ -226,7 +253,7 @@ pub fn lit(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
         return vanilla::outline(batch, atlas, rect);
     }
     let [x, y, w, h] = rect;
-    vision::setting(batch, atlas, [x - 2.0, y, w + 4.0, h], true);
+    vision::wash(batch, atlas, [x + 2.0, y + 1.0, w - 4.0, h - 2.0]);
 }
 /// The open page in the page list: a plate with the accent's bar beside it, or vanilla's
 /// selection-list entry (a grey outline round black; the focus ring makes it white).
@@ -324,11 +351,20 @@ pub fn button_with_room(
         (true, false, false) => button_fill(),
         (true, false, true) => button_hover(),
     };
-    plate(batch, atlas, rect, face);
-    if hover && live && !primary {
-        ring(batch, atlas, rect, accent());
+    if !primary {
+        plate(batch, atlas, rect, well_fill());
     }
-    let color = if live { WHITE } else { muted() };
+    plate(batch, atlas, rect, face);
+    if primary && hover && live {
+        plate(batch, atlas, rect, vision::ink(vision::look().on_accent, 0.12));
+    } else if !primary {
+        ring(batch, atlas, rect, vision::ink(vision::look().border, 1.0));
+    }
+    let color = match (live, primary) {
+        (false, _) => muted(),
+        (true, true) => on_face(),
+        (true, false) => WHITE,
+    };
     let ty = y + ((h - 8.0) / 2.0).floor();
     let left = x + 2.0 + room;
     scrolling_label(
@@ -428,10 +464,11 @@ pub fn segment(
     if hover && live && !picked {
         plate(batch, atlas, rect, button_hover());
     }
-    let color = match (live, picked || hover) {
-        (false, _) => muted(),
-        (true, true) => WHITE,
-        (true, false) => soft(),
+    let color = match (live, picked, hover) {
+        (false, ..) => muted(),
+        (true, true, _) => on_face(),
+        (true, false, true) => WHITE,
+        (true, false, false) => soft(),
     };
     let ty = y + ((h - 8.0) / 2.0).floor();
     let label = Text::literal(label.to_owned());

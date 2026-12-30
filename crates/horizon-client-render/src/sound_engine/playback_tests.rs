@@ -233,6 +233,50 @@ fn a_source_scale_reaches_playing_channels_and_keeps_apart_from_the_gain() {
 }
 
 #[test]
+fn music_waits_while_other_programs_play() {
+    let (mut engine, mut backend) = setup();
+    let sound = |source| {
+        SoundInstance::at("test:beep", source, 0.8, 1.0, LegacyRandom::new(2), [0.0; 3])
+    };
+    let (music, _) = engine.play_new(sound(MUSIC), true, &mut backend);
+    let (block, _) = engine.play_new(sound(4), true, &mut backend);
+    let [music, block] = [music, block].map(|id| engine.channel(id).unwrap());
+    let full = backend.volume[&music];
+    let beside = backend.volume[&block];
+    let held = |backend: &test_backend::Null, channel| backend.paused.get(&channel).copied().unwrap_or(false);
+
+    engine.set_hush(0.5, &mut backend);
+    assert!((backend.volume[&music] - full * 0.5).abs() < 1e-6);
+    assert!(!held(&backend, music));
+    engine.set_hush(0.0, &mut backend);
+    assert!(held(&backend, music));
+    assert_eq!(backend.volume[&block], beside);
+    assert!(!held(&backend, block));
+
+    // The game's pause and a mod's come and go; the music still waits.
+    engine.pause_all_except(&[MUSIC, UI], &mut backend);
+    engine.resume(&mut backend);
+    engine.pause_source(MUSIC, true, &mut backend);
+    engine.pause_source(MUSIC, false, &mut backend);
+    assert!(held(&backend, music));
+    // One that starts meanwhile waits from its beginning.
+    let (late, _) = engine.play_new(sound(MUSIC), true, &mut backend);
+    let late = engine.channel(late).unwrap();
+    assert!(held(&backend, late));
+
+    engine.set_hush(0.1, &mut backend);
+    assert!(!held(&backend, music) && !held(&backend, late));
+    // A mod's own pause outlasts it.
+    engine.pause_source(MUSIC, true, &mut backend);
+    engine.set_hush(0.0, &mut backend);
+    engine.set_hush(1.0, &mut backend);
+    assert!(held(&backend, music));
+    engine.pause_source(MUSIC, false, &mut backend);
+    assert!(!held(&backend, music));
+    assert!((backend.volume[&music] - full).abs() < 1e-6);
+}
+
+#[test]
 fn all_paused_composes_with_game_pause_and_source_pause() {
     let (mut engine, mut backend) = setup();
     let world_sound = instance(); // source 4 (BLOCKS)

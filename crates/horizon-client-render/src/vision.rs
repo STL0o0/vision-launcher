@@ -5,6 +5,7 @@
 use crate::hud::{HudAtlas, HudBatch, rgba};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+pub mod blink;
 pub mod emoji;
 pub mod heads;
 pub mod icons;
@@ -27,6 +28,89 @@ pub const ACCENT: u32 = 0x2B4BFF;
 pub const ACCENT_HOVER: u32 = 0x4A66FF;
 /// The ice blue the opening animation glows in, and the main menu after it.
 pub const GLOW: u32 = 0x5AB4FF;
+
+/// The colours of the settings pages, as the mods menu has them: ARGB, from the theme the player
+/// picked there ([`set_look`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub page: u32,
+    pub sidebar: u32,
+    pub card: u32,
+    pub control: u32,
+    pub popup: u32,
+    pub border: u32,
+    pub text: u32,
+    pub muted: u32,
+    pub on_accent: u32,
+    pub accent: u32,
+    pub thumb: u32,
+    /// The rail of a switch or slider.
+    pub track: u32,
+    pub success: u32,
+    pub warning: u32,
+    pub danger: u32,
+    pub light: bool,
+    /// Soft lights in the accent behind the page.
+    pub glows: bool,
+    /// What corners are rounded by, times this.
+    pub round: f32,
+}
+const DARK: Look = Look {
+    page: 0xC411_171C,
+    sidebar: 0xB315_1C22,
+    card: 0x5923_2D32,
+    control: 0xFF1A_2229,
+    popup: 0xFF1A_2229,
+    border: 0x1AFF_FFFF,
+    text: 0xFFD5_DBFF,
+    muted: 0xFF8A_90A6,
+    on_accent: 0xFFFF_FFFF,
+    accent: 0xFF40_5DFF,
+    thumb: 0xFFFF_FFFF,
+    track: 0xFF4A_5264,
+    success: 0xFF19_B66F,
+    warning: 0xFFDC_9100,
+    danger: 0xFFFB_7971,
+    light: false,
+    glows: true,
+    round: 1.0,
+};
+static LOOK: std::sync::RwLock<Look> = std::sync::RwLock::new(DARK);
+
+/// Gives the settings pages, and the accent of every other menu, the theme of the mods menu.
+pub fn set_look(look: Look) {
+    if self::look() != look {
+        *LOOK.write().unwrap_or_else(|e| e.into_inner()) = look;
+    }
+}
+pub fn look() -> Look {
+    *LOOK.read().unwrap_or_else(|e| e.into_inner())
+}
+/// An ARGB colour as the batch packs it, `alpha` times as strong.
+pub fn ink(argb: u32, alpha: f32) -> u32 {
+    let strong = (argb >> 24) as f32 * alpha.clamp(0.0, 1.0);
+    hex(argb & 0x00FF_FFFF, strong.round() as u32)
+}
+/// Text on the accent. White is one step off, for [`HudBatch::flat_text`] turns plain white
+/// into the theme's text.
+pub fn on_accent() -> u32 {
+    match ink(look().on_accent, 1.0) {
+        u32::MAX => hex(0xFFFFFE, 255),
+        other => other,
+    }
+}
+/// `[accent, accent under the pointer]` as `0xRRGGBB`.
+fn accents() -> [u32; 2] {
+    let accent = look().accent & 0x00FF_FFFF;
+    let lighter = |shift: u32| {
+        let part = accent >> shift & 0xFF;
+        (part + (255 - part) / 7) << shift
+    };
+    [accent, lighter(0) | lighter(8) | lighter(16)]
+}
+fn round(radius: f32) -> f32 {
+    radius * look().round
+}
 
 /// Labels on inventory panels, which vanilla writes in dark grey on light grey.
 pub const PANEL_LABEL: u32 = hex(0xB9C0D6, 255);
@@ -110,7 +194,7 @@ pub fn selection(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], focused
     let edge = if horizon_hooks::look::old::get().grey_choice {
         hex(0x808080, 255)
     } else if focused {
-        hex(ACCENT_HOVER, 255)
+        hex(accents()[1], 255)
     } else {
         hex(0xFFFFFF, 60)
     };
@@ -119,7 +203,7 @@ pub fn selection(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], focused
 
 /// The main action of a screen, drawn over its button: the accent colour.
 pub fn primary(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], hover: bool) {
-    let face = if hover { ACCENT_HOVER } else { ACCENT };
+    let face = if hover { accents()[1] } else { accents()[0] };
     rounded(batch, atlas, rect, RADIUS, hex(face, 255));
     border(batch, atlas, rect, RADIUS, hex(0xFFFFFF, 40));
 }
@@ -190,7 +274,7 @@ pub fn menu_icon(
 /// A slider's track left of its handle.
 pub fn slider_fill(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], active: bool) {
     let alpha = if active { 64 } else { 24 };
-    rounded(batch, atlas, [x, y, w, h], RADIUS, hex(ACCENT, alpha));
+    rounded(batch, atlas, [x, y, w, h], RADIUS, hex(accents()[0], alpha));
 }
 
 /// Behind a whole menu: over the blurred world, or over the title's panorama.
@@ -261,20 +345,17 @@ pub fn switch(
     on: bool,
     (lit, live): (bool, bool),
 ) {
-    let track = match (on, live) {
-        (true, true) => hex(if lit { ACCENT_HOVER } else { ACCENT }, 255),
-        (true, false) => hex(ACCENT, 90),
-        (false, _) => hex(if lit && live { 0x445262 } else { 0x35414E }, 255),
-    };
-    rounded(batch, atlas, [x, y, w, h], h / 2.0, track);
-    let knob = h - 4.0;
-    let at = if on { x + w - knob - 2.0 } else { x + 2.0 };
-    let color = match (on, live) {
-        (_, false) => hex(MUTED, 160),
-        (true, true) => hex(0xFFFFFF, 255),
-        (false, true) => hex(0xB9C0D6, 255),
-    };
-    rounded(batch, atlas, [at, y + 2.0, knob, knob], knob / 2.0, color);
+    let l = look();
+    let seen = if live { 1.0 } else { 0.4 };
+    let rail = if on { l.accent } else { l.track };
+    rounded(batch, atlas, [x, y, w, h], h / 2.0, ink(rail, seen));
+    if lit && live {
+        rounded(batch, atlas, [x, y, w, h], h / 2.0, ink(l.on_accent, 0.1));
+    }
+    let knob = h - 3.0;
+    let at = if on { x + w - knob - 1.5 } else { x + 1.5 };
+    let color = ink(if on { l.on_accent } else { l.thumb }, seen);
+    rounded(batch, atlas, [at, y + 1.5, knob, knob], knob / 2.0, color);
 }
 
 /// A slider's line from `x` to `x + w` with its middle at `y`, and its knob at `at`.
@@ -286,70 +367,172 @@ pub fn track(
     knob: f32,
     (lit, live): (bool, bool),
 ) {
-    rounded(batch, atlas, [x, y - 1.0, w, 2.0], 1.0, hex(0x3A4754, 255));
-    let fill = if live {
-        hex(ACCENT_HOVER, 255)
-    } else {
-        hex(MUTED, 120)
+    let l = look();
+    let seen = if live { 1.0 } else { 0.4 };
+    rounded(batch, atlas, [x, y - 1.0, w, 2.0], 1.0, ink(l.track, 1.0));
+    rounded(batch, atlas, [x, y - 1.0, at - x, 2.0], 1.0, ink(l.accent, seen));
+    let mut circle = |r: f32, color| {
+        rounded(batch, atlas, [at - r, y - r, r * 2.0, r * 2.0], r, color);
     };
-    rounded(batch, atlas, [x, y - 1.0, at - x, 2.0], 1.0, fill);
     if lit && live {
-        let r = knob / 2.0 + 2.0;
-        rounded(
-            batch,
-            atlas,
-            [at - r, y - r, r * 2.0, r * 2.0],
-            r,
-            hex(ACCENT_HOVER, 80),
-        );
+        circle(knob / 2.0 + 2.0, ink(l.accent, 0.25));
     }
-    let r = knob / 2.0;
-    let face = if live { 0xFFFFFF } else { 0x6B7482 };
-    rounded(batch, atlas, [at - r, y - r, knob, knob], r, hex(face, 255));
+    circle(knob / 2.0, ink(l.thumb, if live { 1.0 } else { 0.5 }));
+    // A small knob has no room for its middle.
+    if knob >= 8.0 {
+        circle(knob / 2.0 - 2.5, ink(l.accent, seen));
+    }
 }
 
 /// A setting's card, and one that is pointed at or focused.
 pub fn setting(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], lit: bool) {
-    let face = if lit { COMPONENT_HOVER } else { COMPONENT };
-    rounded(
-        batch,
-        atlas,
-        rect,
-        5.0,
-        hex(face, if lit { 255 } else { 190 }),
-    );
-    border(
-        batch,
-        atlas,
-        rect,
-        5.0,
-        hex(0xFFFFFF, if lit { 34 } else { 12 }),
-    );
+    let l = look();
+    let radius = round(6.0);
+    rounded(batch, atlas, rect, radius, ink(l.card, 1.0));
+    if lit {
+        rounded(batch, atlas, rect, radius, ink(l.text, 0.07));
+    }
+    border(batch, atlas, rect, radius, ink(l.border, 1.0));
 }
 
-/// The settings' window: the page, the side with the list of pages `side` wide, and from `foot`
-/// down the strip that describes what is pointed at (none where it is the window's end).
+/// The card that the rows of one group share, and the wash over the row that is pointed at.
+pub fn group(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    let l = look();
+    rounded(batch, atlas, rect, round(8.0), ink(l.card, 1.0));
+    border(batch, atlas, rect, round(8.0), ink(l.border, 1.0));
+}
+pub fn wash(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    rounded(batch, atlas, rect, round(5.0), ink(look().text, 0.06));
+}
+
+/// A light with no edge round `(x, y)`.
+fn glow(batch: &mut HudBatch, atlas: &HudAtlas, (x, y): (f32, f32), radius: f32, argb: u32) {
+    // The strength along the radius, as the mods menu's lights fall.
+    const FALL: [(f32, f32); 6] =
+        [(0.0, 0.95), (0.2, 0.77), (0.4, 0.42), (0.6, 0.13), (0.8, 0.018), (1.0, 0.0)];
+    const SIDES: usize = 32;
+    let point = |r: f32, i: usize| {
+        let (sin, cos) = (i as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+        [x + cos * r * radius, y + sin * r * radius]
+    };
+    for ring in FALL.windows(2) {
+        let ((r0, a0), (r1, a1)) = (ring[0], ring[1]);
+        let colors = [ink(argb, a0), ink(argb, a0), ink(argb, a1), ink(argb, a1)];
+        for i in 0..SIDES {
+            let corners = [point(r0, i), point(r0, i + 1), point(r1, i + 1), point(r1, i)];
+            batch.fill_quad_shaded(atlas, corners, colors);
+        }
+    }
+}
+
+/// The settings' window: the page with its lights, the side with the list of pages `side` wide,
+/// and from `foot` down the strip that describes what is pointed at (none where it is the
+/// window's end).
 pub fn window(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], side: f32, foot: f32) {
     let [x, y, w, h] = rect;
-    for (grow, alpha) in [(6.0, 18), (4.0, 26), (2.0, 36)] {
-        let shade = [x - grow, y - grow + 2.0, w + 2.0 * grow, h + 2.0 * grow];
-        rounded(batch, atlas, shade, 10.0 + grow, hex(0x000000, alpha));
-    }
+    let l = look();
+    let radius = round(10.0);
     let px = 1.0 / batch.scale.max(1.0);
-    rounded(batch, atlas, rect, 10.0, hex(PAGE, 255));
-    rounded(batch, atlas, [x, y, side, h], 10.0, hex(ELEVATED, 255));
-    batch.fill(atlas, x + side - 10.0, y, 10.0, h, hex(ELEVATED, 255));
-    batch.fill(atlas, x + side, y, px, h, hex(0xFFFFFF, 18));
-    if foot < y + h {
-        batch.fill(atlas, x + side, foot, w - side, px, hex(0xFFFFFF, 18));
+    rounded(batch, atlas, rect, radius, ink(l.page, 1.0));
+    if l.glows {
+        let accent = ink_of(l.accent, if l.light { 0.16 } else { 0.2 });
+        let mut lights = |clip: [f32; 4]| {
+            let start = batch.vertices.len();
+            for (u, v) in [(0.106, -0.284), (0.642, 1.051), (0.956, 0.157)] {
+                glow(batch, atlas, (x + u * w, y + v * h), 0.4 * w, accent);
+            }
+            batch.clip_since(start, clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
+        };
+        // The window's corners are round: strip by strip there.
+        lights([x, y + radius, w, h - 2.0 * radius]);
+        for strip in 0..radius.ceil() as usize {
+            let down = strip as f32;
+            let high = (radius - down).min(1.0);
+            let up = radius - down - 0.25;
+            let inset = radius - (radius * radius - up * up).max(0.0).sqrt();
+            for top in [y + down, y + h - down - high] {
+                lights([x + inset, top, w - 2.0 * inset, high]);
+            }
+        }
     }
-    border(batch, atlas, rect, 10.0, hex(0xFFFFFF, 30));
+    if side > 0.0 {
+        rounded(batch, atlas, [x, y, side, h], radius, ink(l.sidebar, 1.0));
+        batch.fill(atlas, x + side, y + px, px, h - 2.0 * px, ink(l.border, 1.0));
+    }
+    if foot < y + h {
+        batch.fill(atlas, x + side, foot, w - side, px, ink(l.border, 1.0));
+    }
+    border(batch, atlas, rect, radius, ink(l.border, 1.0));
+}
+/// `argb` at `alpha` times its strength, still as ARGB.
+fn ink_of(argb: u32, alpha: f32) -> u32 {
+    let strong = ((argb >> 24) as f32 * alpha.clamp(0.0, 1.0)).round() as u32;
+    argb & 0x00FF_FFFF | strong << 24
 }
 
 /// The open page in the settings' list of pages.
 pub fn open_page(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
-    rounded(batch, atlas, rect, 5.0, hex(ACCENT, 90));
-    border(batch, atlas, rect, 5.0, hex(ACCENT_HOVER, 150));
+    rounded(batch, atlas, rect, round(4.0), ink(look().accent, 1.0));
+}
+
+/// A page's name, its middle at `y`.
+pub fn title(batch: &mut HudBatch, atlas: &HudAtlas, name: &str, (x, y): (f32, f32)) {
+    let scale = batch.scale.max(1.0);
+    let em = (11.0 * scale).round();
+    let font = sized_font(Weight::Medium, em as u32);
+    let text = crate::text::Text::literal(name.to_owned())
+        .map_styles(|style| style.font = Some(font.as_str().into()));
+    let baseline = ((y + 0.35 * em / scale) * scale).round() / scale;
+    batch.text_styled(atlas, &text, x, baseline - 7.0, ink(look().text, 1.0), false);
+}
+
+/// An icon of [`icons`] with its middle at `(x, y)`, `size` GUI pixels high.
+pub fn icon_at(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    name: &str,
+    (x, y): (f32, f32),
+    size: f32,
+    color: u32,
+) {
+    let Some(glyph) = icon(name) else {
+        return;
+    };
+    let scale = batch.scale.max(1.0);
+    let px = (size * scale).round().max(4.0);
+    let font = sized_font(Weight::Icons, px as u32);
+    let text = crate::text::Text::literal(glyph.to_string())
+        .map_styles(|style| style.font = Some(font.as_str().into()));
+    let em = px / scale;
+    let snap = |v: f32| (v * scale).round() / scale;
+    let (x, y) = (snap(x - em / 2.0), snap(y + em / 2.0) - 7.0);
+    batch.text_styled(atlas, &text, x, y, color, false);
+}
+
+/// Whether the player tells others that they play Vision ([`shares`]).
+static SHARED: AtomicBool = AtomicBool::new(false);
+/// The bit of the skin layers a player shows that Minecraft leaves free: servers pass it on to
+/// everyone near, so it says who plays Vision without a server of ours.
+pub const SHARED_BIT: u8 = 0x80;
+
+pub fn share(on: bool) {
+    SHARED.store(on, Ordering::Relaxed);
+}
+pub(crate) fn shares() -> u8 {
+    if SHARED.load(Ordering::Relaxed) {
+        SHARED_BIT
+    } else {
+        0
+    }
+}
+
+/// `name` with Vision's logo before it, white and as high as the letters.
+pub fn marked(name: crate::text::Text) -> crate::text::Text {
+    let font = sized_font(Weight::Icons, (9.0 * font_scale()).round() as u32);
+    let glyph = icon("logo-name").map(String::from).unwrap_or_default();
+    let logo = crate::text::Text::colored(glyph, 0xFFFFFF)
+        .map_styles(|style| style.font = Some(font.as_str().into()));
+    logo.append(crate::text::Text::literal(" ")).append(name)
 }
 
 /// The tick of a checkbox filling `rect`.
@@ -379,6 +562,31 @@ fn plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32) {
     border(batch, atlas, rect, 5.0, tinted(hex(0xFFFFFF, 34), tint));
 }
 
+/// The widgets of the settings pages, in the player's theme.
+fn themed(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    name: &str,
+    rect: [f32; 4],
+    tint: u32,
+) -> bool {
+    let l = look();
+    let lit = name.ends_with("_highlighted");
+    let (fill, seen) = match name {
+        "widget/button" | "widget/button_highlighted" => (l.control, 1.0),
+        "widget/button_disabled" => (l.control, 0.5),
+        "widget/slider" | "widget/slider_highlighted" => (l.control, 1.0),
+        "widget/text_field" | "widget/text_field_highlighted" => (l.control, 1.0),
+        "widget/checkbox" | "widget/checkbox_highlighted" => (l.control, 1.0),
+        _ => return false,
+    };
+    let radius = round(4.0);
+    rounded(batch, atlas, rect, radius, tinted(ink(fill, seen), tint));
+    let edge = if lit { l.accent } else { l.border };
+    border(batch, atlas, rect, radius, tinted(ink(edge, 1.0), tint));
+    true
+}
+
 /// Draws `sprite`'s widget over `[x, y, w, h]` in Vision's look; false when it isn't a widget of
 /// Vision's, and its texture should be drawn.
 pub fn widget(
@@ -388,10 +596,26 @@ pub fn widget(
     rect: [f32; 4],
     tint: u32,
 ) -> bool {
+    let [x, y, w, h] = rect;
+    // The shapes a built-in mod's menu is drawn with.
+    if let Some(shape) = sprite.strip_prefix("vision/") {
+        let (kind, what) = shape.split_once('/').unwrap_or((shape, ""));
+        let radius = || round(what.parse().unwrap_or(0.0));
+        match kind {
+            "window" => window(batch, atlas, rect, 0.0, y + h),
+            "fill" => rounded(batch, atlas, rect, radius(), tint),
+            "edge" => border(batch, atlas, rect, radius(), tint),
+            "icon" => icon_at(batch, atlas, what, (x + w / 2.0, y + h / 2.0), h, tint),
+            _ => return false,
+        }
+        return true;
+    }
     let Some(name) = sprite.strip_prefix("gui/sprites/") else {
         return false;
     };
-    let [x, y, w, h] = rect;
+    if batch.flat_text && themed(batch, atlas, name, rect, tint) {
+        return true;
+    }
     let white = |alpha| hex(0xFFFFFF, alpha);
     match name {
         "widget/button" => face(batch, atlas, rect, tint, hex(COMPONENT, 240), white(26)),
@@ -402,7 +626,7 @@ pub fn widget(
                 rect,
                 tint,
                 hex(COMPONENT_HOVER, 250),
-                hex(ACCENT_HOVER, 255),
+                hex(accents()[1], 255),
             );
         }
         "widget/button_disabled" => face(batch, atlas, rect, tint, hex(ELEVATED, 150), white(13)),
@@ -414,7 +638,7 @@ pub fn widget(
                 rect,
                 tint,
                 hex(COMPONENT, 240),
-                hex(ACCENT_HOVER, 255),
+                hex(accents()[1], 255),
             );
         }
         "widget/slider_handle" | "widget/slider_handle_highlighted" => {
@@ -434,7 +658,7 @@ pub fn widget(
                 rect,
                 tint,
                 hex(PAGE, 245),
-                hex(ACCENT_HOVER, 255),
+                hex(accents()[1], 255),
             );
         }
         "widget/checkbox" => face(batch, atlas, rect, tint, hex(PAGE, 235), white(50)),
@@ -445,12 +669,12 @@ pub fn widget(
                 rect,
                 tint,
                 hex(COMPONENT, 245),
-                hex(ACCENT_HOVER, 255),
+                hex(accents()[1], 255),
             );
         }
         "widget/checkbox_selected" | "widget/checkbox_selected_highlighted" => {
             let hover = name.ends_with("highlighted");
-            let fill = hex(if hover { ACCENT_HOVER } else { ACCENT }, 255);
+            let fill = hex(if hover { accents()[1] } else { accents()[0] }, 255);
             face(
                 batch,
                 atlas,
@@ -479,7 +703,7 @@ pub fn widget(
                 atlas,
                 mark,
                 1.0,
-                tinted(hex(ACCENT_HOVER, 255), tint),
+                tinted(hex(accents()[1], 255), tint),
             );
         }
         "widget/scroller_background" => {
@@ -499,7 +723,7 @@ pub fn widget(
         "toast/system" => {
             card(batch, atlas, [x + 2.0, y + 2.0, w - 4.0, h - 3.0], tint);
             let bar = [x + 9.0, y + 9.0, 2.0, h - 17.0];
-            rounded(batch, atlas, bar, 1.0, tinted(hex(ACCENT_HOVER, 255), tint));
+            rounded(batch, atlas, bar, 1.0, tinted(hex(accents()[1], 255), tint));
         }
         "toast/recipe" | "toast/advancement" | "toast/tutorial" | "toast/now_playing" => {
             card(batch, atlas, [x + 2.0, y + 2.0, w - 4.0, h - 3.0], tint);
@@ -513,7 +737,7 @@ pub fn widget(
                 atlas,
                 slot,
                 5.0,
-                tinted(hex(ACCENT_HOVER, 255), tint),
+                tinted(hex(accents()[1], 255), tint),
             );
         }
         // The slot is the outer 22 pixels of the 29.
@@ -872,10 +1096,10 @@ pub fn logo_width(batch: &HudBatch, atlas: &HudAtlas, size: f32) -> f32 {
     (1.0 - 2.0 * MARK_EDGE) * mark + MARK_GAP * em / scale + letters
 }
 
-/// Vision's logo with its top left at `x, y`, and the line under it.
+/// Vision's logo over the settings' list of pages, with its top left at `x, y`.
 pub fn logo(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32) {
-    logo_at(batch, atlas, (x, y + 10.0), 18.0, u32::MAX);
-    batch.text(atlas, "see the future", x, y + 26.0, muted(), false);
+    let color = ink(look().text, 1.0);
+    logo_at(batch, atlas, (x, y + 7.0), 12.0, color);
 }
 
 /// The buttons in the accent colour: the main action of the title and of the pause menu.

@@ -1656,6 +1656,19 @@ impl ParticleEngine {
         q.set = self.set_of(ParticleType::Vibration);
         self.pending.push(PendingParticle::Ordinary(q));
     }
+    /// One of a trail at `at`: it hardly moves, stays for `ticks` and is `size` times as large.
+    pub fn trail(&mut self, options: &ParticleOptions, at: [f64; 3], ticks: i32, size: f32) {
+        let before = self.pending.len();
+        self.create(options, at, [0.0; 3]);
+        for made in self.pending.iter_mut().skip(before) {
+            if let PendingParticle::Ordinary(q) = made {
+                q.lifetime = ticks;
+                q.gravity *= 0.05;
+                q.velocity = q.velocity.map(|v| v * 0.15);
+                q.size *= size;
+            }
+        }
+    }
     /// `ParticleEngine.add` (via `particlesToAdd`, applied on the next tick).
     pub fn push(&mut self, particle: Particle) {
         self.pending.push(PendingParticle::Ordinary(particle));

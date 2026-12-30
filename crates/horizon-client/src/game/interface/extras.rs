@@ -24,9 +24,13 @@ pub(super) struct ExtrasState {
     minimap: Minimap,
     /// The dimension the minimap's tiles belong to.
     minimap_dim: Option<Dim>,
+    /// When it was last painted.
+    minimap_at: Option<std::time::Instant>,
     /// Captured before pre listeners; shared by the draw and post listeners.
     pub(super) frame_partial_ticks: Option<(f32, f32)>,
 }
+/// How long a picture of the minimap stays.
+const MINIMAP_PAUSE: Duration = Duration::from_millis(16);
 /// CPU time the minimap's tiles may take per frame.
 const MINIMAP_BUDGET: Duration = Duration::from_micros(300);
 
@@ -124,6 +128,31 @@ impl Game<'_> {
         };
         Some((m.corner, m.size, view))
     }
+    /// Whether there is a picture of the map.
+    pub(super) fn minimap_painted(&self) -> bool {
+        self.extras.minimap.composed_view().is_some()
+    }
+    /// What the tiles are painted for, and whether caves are: a mod's minimap, or the one of
+    /// Vision's HUD, which draws the picture itself.
+    fn minimap_painted_for(&self) -> Option<(View, bool)> {
+        if let Some((_, _, view)) = self.minimap_shown() {
+            return Some((view, true));
+        }
+        let p = self.player.as_ref()?;
+        if self.title.is_some() || self.ui.hide_gui {
+            return None;
+        }
+        let look = vision_client::vision_hud::widgets::minimap::look()?;
+        let view = View {
+            x: p.position.x,
+            z: p.position.z,
+            yaw: self.yaw,
+            rotate: look.turns,
+            blocks_per_pixel: look.blocks_per_pixel,
+            round: look.round,
+        };
+        Some((view, look.caves))
+    }
     /// The minimap shown: a native mod's (`native_minimap`).
     fn minimap_wanted(&self) -> Option<mod_api::Minimap> {
         self.native_minimap_now()
@@ -131,13 +160,22 @@ impl Game<'_> {
     /// Refresh the minimap's tiles within the frame budget, recompose its
     /// image when the view or a tile changed, and queue the upload.
     fn update_minimap(&mut self) {
-        let Some((_, _, view)) = self.minimap_shown() else {
-            if self.minimap_wanted().is_none() || self.player.is_none() {
+        let Some((view, caves)) = self.minimap_painted_for() else {
+            // Kept while it is only hidden for a moment.
+            if !self.ui.hide_gui || self.player.is_none() {
                 self.extras.minimap.clear();
                 self.extras.minimap_dim = None;
             }
             return;
         };
+        // Sixty times a second is as smooth as anyone sees it, at any frame rate.
+        let now = std::time::Instant::now();
+        if self.extras.minimap_dim == Some(self.dim)
+            && self.extras.minimap_at.is_some_and(|at| now - at < MINIMAP_PAUSE)
+        {
+            return;
+        }
+        self.extras.minimap_at = Some(now);
         if self.extras.minimap_dim != Some(self.dim) {
             self.extras.minimap.clear();
             self.extras.minimap_dim = Some(self.dim);
@@ -148,7 +186,7 @@ impl Game<'_> {
         let head = (p.position.y + f64::from(p.dimensions.eye_height)).floor() as i32;
         let (bx, bz) = (view.x.floor() as i32, view.z.floor() as i32);
         // Underground, under a roof or in the Nether: the floor around the player.
-        let covered = self.world.light(bx, head, bz) >> 4 == 0;
+        let covered = caves && self.world.light(bx, head, bz) >> 4 == 0;
         let layer = if self.world.shape.has_ceiling || covered {
             Layer::Below(head)
         } else {

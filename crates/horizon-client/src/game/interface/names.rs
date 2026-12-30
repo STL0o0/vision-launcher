@@ -518,6 +518,11 @@ impl Game<'_> {
                     Some(look) => self.vision_name(look, shown, player.then_some(m.id)),
                     None => (shown, None),
                 };
+                let shown = if player && self.vision_marks(m, is_own) {
+                    horizon_client::vision::marked(shown)
+                } else {
+                    shown
+                };
                 let mut lines = Vec::new();
                 // EntityRenderer.extractNameTags: the score shows within the
                 // per-entity below-name distance (10 by default), under the name.

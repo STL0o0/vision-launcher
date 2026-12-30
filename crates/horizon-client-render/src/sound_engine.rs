@@ -1193,7 +1193,12 @@ pub struct SoundEngine {
     game_pause: Option<u16>,
     /// Whether a client mod paused every sound (`set_all_paused`), music and UI included.
     all_paused: bool,
+    /// How much of the music is heard while other programs play (`set_hush`): 1 is all of it,
+    /// at 0 it waits where it is.
+    hush: f32,
 }
+/// What `set_hush` makes quiet: the music, and jukeboxes with it.
+const HUSHED: [usize; 2] = [MUSIC, RECORDS];
 fn handle_channel(h: &Handle) -> Option<ChannelId> {
     h.channel
 }
@@ -1237,6 +1242,7 @@ impl SoundEngine {
             paused_sources: 0,
             game_pause: None,
             all_paused: false,
+            hush: 1.0,
         }
     }
     /// Sound events exempt from muffling, including channels already playing.
@@ -1351,6 +1357,7 @@ impl SoundEngine {
             * self.final_source_volume(source).clamp(0.0, 1.0)
             * self.gain_by_source[source]
             * self.source_scale(source)
+            * if HUSHED.contains(&source) { self.hush } else { 1.0 }
     }
     /// `calculatePitch`.
     pub fn calculate_pitch(pitch: f32) -> f32 {
@@ -1643,7 +1650,8 @@ impl SoundEngine {
         let source = instance.source;
         let volume = self.calculate_volume(instance_volume, source);
         let mut silently = false;
-        if volume == 0.0 {
+        // One that waits for other programs to be quiet is held below, not refused.
+        if volume == 0.0 && !self.hushed(source) {
             if !instance.can_start_silent && source != MUSIC {
                 return PlayResult::NotStarted;
             }
@@ -1656,7 +1664,7 @@ impl SoundEngine {
         // block (on records) too: held, its channel would stay taken until the resume, and rain
         // every few ticks would take them all.
         let lasting = sound.stream || instance.looping || source == MUSIC;
-        if !lasting && (self.source_paused(source) || self.all_paused) {
+        if !lasting && self.kept_waiting(source) {
             return PlayResult::NotStarted;
         }
         let position = instance.position;
@@ -1725,7 +1733,7 @@ impl SoundEngine {
         // Its source is paused (`pause_source`): it starts paused, keeping its channel, and
         // silently, as at no volume: the music manager shows no Now Playing toast for a track
         // nobody hears.
-        let held = self.source_paused(source) || self.all_paused;
+        let held = self.kept_waiting(source);
         if held {
             backend.hold(channel);
         }
@@ -1998,7 +2006,7 @@ impl SoundEngine {
             .filter(|(id, _)| {
                 self.instances
                     .get(id)
-                    .is_some_and(|i| self.source_paused(i.source))
+                    .is_some_and(|i| self.kept_waiting(i.source))
             })
             .map(|&(_, handle)| handle)
             .collect();
@@ -2024,12 +2032,49 @@ impl SoundEngine {
     pub fn source_paused(&self, source: usize) -> bool {
         self.paused_sources & source_bit(source) != 0
     }
+    /// Whether `source` waits for other programs to be quiet (`set_hush`).
+    fn hushed(&self, source: usize) -> bool {
+        self.hush == 0.0 && HUSHED.contains(&source)
+    }
+    /// Whether `source` is held by anything but the game's own pause.
+    fn kept_waiting(&self, source: usize) -> bool {
+        self.all_paused || self.source_paused(source) || self.hushed(source)
+    }
+    /// Vision's quiet while other programs play: scales the music and jukeboxes, and at 0 holds
+    /// them where they are until it rises again. Apart from what mods pause and scale, so
+    /// neither undoes the other.
+    pub fn set_hush(&mut self, hush: f32, backend: &mut impl Backend) {
+        let hush = hush.clamp(0.0, 1.0);
+        if hush == self.hush {
+            return;
+        }
+        let was = std::mem::replace(&mut self.hush, hush) == 0.0;
+        let now = hush == 0.0;
+        for source in HUSHED {
+            self.refresh_category_volume(source, backend);
+        }
+        if was == now || !self.loaded {
+            return;
+        }
+        for (id, handle) in &self.instance_to_channel {
+            let source = self.instances.get(id).map_or(MASTER, |i| i.source);
+            if !HUSHED.contains(&source) {
+                continue;
+            }
+            if let Some(c) = self.handles.get(handle).and_then(handle_channel) {
+                if now {
+                    backend.hold(c);
+                } else if !self.source_held(source) {
+                    backend.unpause(c);
+                }
+            }
+        }
+    }
     /// Whether `source` is held paused by any pause layer (mod pause-all, per-source pause,
     /// or game pause).
     fn source_held(&self, source: usize) -> bool {
         let bit = source_bit(source);
-        self.all_paused
-            || (self.paused_sources & bit != 0)
+        self.kept_waiting(source)
             || self.game_pause.is_some_and(|spared| spared & bit == 0)
     }
     /// A client mod's `set_sounds_paused`: pauses every channel (`paused`), music and UI
@@ -2090,8 +2135,9 @@ impl SoundEngine {
         } else {
             self.paused_sources &= !bit;
         }
-        let held_elsewhere =
-            self.all_paused || self.game_pause.is_some_and(|spared| spared & bit == 0);
+        let held_elsewhere = self.all_paused
+            || self.hushed(source)
+            || self.game_pause.is_some_and(|spared| spared & bit == 0);
         if !self.loaded || (!paused && held_elsewhere) {
             return;
         }

@@ -46,6 +46,58 @@ pub(super) enum FrameDraw {
     Draws(Vec<Draw>, Option<usize>),
     Complete,
 }
+/// Puts a page of vanilla's lists into the settings' window, in the player's theme.
+fn in_a_window(draws: &mut Vec<Draw>, batch: &mut HudBatch, atlas: &HudAtlas) {
+    use crate::vision;
+    if crate::graphics_style::vanilla_surfaces() {
+        return;
+    }
+    let mut lists: Vec<[f32; 4]> = Vec::new();
+    draws.retain(|d| match d {
+        Draw::Blit { texture, x, y, w, h, .. } if texture.ends_with("menu_list_background.png") => {
+            lists.push([*x as f32, *y as f32, *w as f32, *h as f32]);
+            false
+        }
+        Draw::Blit { texture, .. } => !texture.ends_with("er_separator.png"),
+        _ => true,
+    });
+    let (Some(first), Some(last)) = (lists.first(), lists.last()) else {
+        return;
+    };
+    let left = (first[0] - 12.0).max(2.0);
+    let right = (last[0] + last[2] + 12.0).min(batch.width - 2.0);
+    let rect = [left, 1.0, right - left, batch.height - 2.0];
+    vision::window(batch, atlas, rect, 0.0, rect[1] + rect[3]);
+    for list in &lists {
+        vision::group(batch, atlas, *list);
+    }
+    batch.flat_text = true;
+    // The box round the chosen row, and round the one under the pointer. Vanilla's grey words
+    // are for a dark page.
+    let l = vision::look();
+    let quiet = l.muted & 0x00FF_FFFF;
+    for d in draws {
+        match d {
+            Draw::Fill { color, .. } => {
+                *color = match *color {
+                    -1 => l.accent as i32,
+                    -8_355_712 => l.border as i32,
+                    -16_777_216 => l.control as i32,
+                    other => other,
+                };
+            }
+            Draw::Text { text, .. } => {
+                *text = text.map_styles(|style| {
+                    if style.color == Some(crate::screen_draw::GRAY) {
+                        style.color = Some(quiet);
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
 impl OptionsUi {
     /// Discard a cancelled frame, including the hosted shell's prepared view.
     pub fn discard_draw(&mut self) {
@@ -135,11 +187,14 @@ impl OptionsUi {
             let layout = self.built_layout(s, w, h);
             let (_, top, bottom, _) = layout.parts();
             self.size = (w, h);
-            ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
             if let Some(cols) = framed::columns(w, h) {
+                shell::backdrop(batch, atlas, in_world);
                 shell::window(batch, atlas, &cols);
-            } else if bottom > top {
-                ui::list_background(batch, atlas, top, bottom, in_world);
+            } else {
+                ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
+                if bottom > top {
+                    ui::list_background(batch, atlas, top, bottom, in_world);
+                }
             }
             FrameDraw::Standard(layout)
         };
@@ -211,6 +266,8 @@ impl OptionsUi {
                     screen.bind_icons(&mut draws, atlas, &mut batch.patches);
                     draws
                 };
+                let mut draws = draws;
+                in_a_window(&mut draws, batch, atlas);
                 let tooltip = crate::screen_draw::paint(batch, atlas, &draws);
                 FrameDraw::Draws(draws, tooltip)
             }

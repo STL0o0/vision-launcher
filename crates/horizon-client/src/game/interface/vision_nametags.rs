@@ -17,6 +17,10 @@ pub(super) fn own_name_hidden(team: Option<&sb::Team>, ridden: bool) -> bool {
 }
 
 impl Game<'_> {
+    /// Whether Vision's logo goes before the name of the player `m`, who plays it too.
+    pub(super) fn vision_marks(&self, m: &Mob, own: bool) -> bool {
+        (own || m.extra.plays_vision) && vision_client::marks_names()
+    }
     /// The name a server gave the player, which only its player list has.
     pub(super) fn vision_nickname(&self) -> Option<String> {
         let remote = self.remote.as_ref()?;

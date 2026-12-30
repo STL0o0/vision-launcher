@@ -56,6 +56,7 @@ impl Vision {
         }
         self.menu_events.clear();
         self.menus.show(which);
+        self.invites.look = which == Some(Which::Lobby);
         if let Some(Which::Game(of)) = which {
             self.menus.first_tour(of, steps.to_vec());
         }
@@ -81,6 +82,9 @@ impl Vision {
     }
 
     pub fn draw_menus(&mut self, around: Around, show: Show) -> Asked {
+        if self.invites.look {
+            self.look_for_invite();
+        }
         let now = self.now();
         let batch = around.batch;
         let (screen, gui) = ((batch.width, batch.height), batch.scale);
@@ -133,6 +137,7 @@ impl Vision {
             online: show.online,
             friends: show.friends,
             replays: show.replays,
+            invite: self.invites.open.as_deref().map(crate::invites::shown),
         };
         self.menus.draw(frame, &facts, show.marks);
         let mut requests = self.menus.take_requests();

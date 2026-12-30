@@ -1237,7 +1237,8 @@ impl Game<'_> {
             style: list.style.as_ref(),
         };
         let heard = mod_api::__private::listened(mod_api::HookId::DrawnText);
-        let texts = (heard || self.hypixel.tidies()).then(|| {
+        let marks = vision_client::marks_listed(self.tab_list.displayed_ids(&players, board), own);
+        let texts = (heard || self.hypixel.tidies() || marks.contains(&true)).then(|| {
             let mut texts = self.tab_list.texts(&inputs);
             if self.hypixel.tidies() {
                 let ids = self.tab_list.displayed_ids(&players, board);
@@ -1256,6 +1257,9 @@ impl Game<'_> {
                 if let Some(number) = number {
                     self.drawn_text(Kind::TabListScore, number);
                 }
+            }
+            for ((name, _), _) in texts.rows.iter_mut().zip(&marks).filter(|(_, mark)| **mark) {
+                *name = horizon_client::vision::marked(std::mem::take(name));
             }
             if let Some(header) = &mut texts.header {
                 self.drawn_text(Kind::TabListHeader, header);

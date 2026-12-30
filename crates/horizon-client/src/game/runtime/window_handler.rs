@@ -664,6 +664,10 @@ impl Game<'_> {
         horizon_client::spans::time("control", || self.poll_control(event_loop));
         if self.pending_save.is_some() {
             self.pending_dropped_files.clear();
+            // Asked to stop before the first frame, nothing else has said when to wake.
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                Instant::now() + Duration::from_millis(4),
+            ));
             return;
         }
         self.flush_dropped_files();

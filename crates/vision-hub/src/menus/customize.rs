@@ -160,6 +160,9 @@ impl Menus {
         if toggle(ui, "Darken the edges", prefs.lobby_vignette) {
             PREFS.change(|p| p.lobby_vignette = !p.lobby_vignette);
         }
+        if toggle(ui, "Worlds as planets", prefs.planets) {
+            PREFS.change(|p| p.planets = !p.planets);
+        }
         if toggle(ui, "Ask before quitting", prefs.quit_asks) {
             PREFS.change(|p| p.quit_asks = !p.quit_asks);
         }

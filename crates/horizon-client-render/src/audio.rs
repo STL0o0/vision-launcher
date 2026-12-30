@@ -3630,6 +3630,10 @@ impl Audio {
     pub fn source_scale(&self, source: usize) -> f32 {
         self.engine.source_scale(source)
     }
+    /// `SoundEngine::set_hush`: the music while other programs play.
+    pub fn set_hush(&mut self, hush: f32) {
+        self.engine.set_hush(hush, &mut self.backend);
+    }
     /// A client mod's `set_sounds_paused` (`SoundEngine::set_all_paused`): pauses or resumes
     /// every channel, music and UI included, composing with game pause and per-source pauses.
     pub fn set_all_paused(&mut self, paused: bool) {

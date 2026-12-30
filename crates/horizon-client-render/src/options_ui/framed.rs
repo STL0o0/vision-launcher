@@ -18,20 +18,20 @@ const HEAD_GAP: f32 = 6.0;
 const HEAD_Y: f32 = 7.0;
 
 /// The pages down the side: their names' keys, and the page (`None`: the first).
-const PAGES: [(&str, Page); 13] = [
-    ("General", Page::Main),
-    ("options.video", Page::Graphics),
-    ("options.sounds", Page::Sound),
-    ("options.controls", Page::Controls),
-    ("options.accessibility", Page::Accessibility),
-    ("options.language", Page::Language),
-    ("options.chat", Page::Chat),
-    ("options.skinCustomisation", Page::Skin),
-    ("options.online", Page::Online),
-    ("options.resourcepack", Page::Packs),
-    ("horizon.pages.open.horizon_settings", Page::Horizon),
-    ("horizon.pages.open.mods", Page::Mods),
-    ("options.credits_and_attribution", Page::Credits),
+const PAGES: [(&str, Page, &str); 13] = [
+    ("General", Page::Main, "home"),
+    ("options.video", Page::Graphics, "maximise"),
+    ("options.sounds", Page::Sound, "volume"),
+    ("options.controls", Page::Controls, "keyboard"),
+    ("options.accessibility", Page::Accessibility, "eye"),
+    ("options.language", Page::Language, "globe"),
+    ("options.chat", Page::Chat, "chat"),
+    ("options.skinCustomisation", Page::Skin, "person"),
+    ("options.online", Page::Online, "group"),
+    ("options.resourcepack", Page::Packs, "layers"),
+    ("horizon.pages.open.horizon_settings", Page::Horizon, "settings"),
+    ("horizon.pages.open.mods", Page::Mods, "cube"),
+    ("options.credits_and_attribution", Page::Credits, "info"),
 ];
 
 impl OptionsUi {
@@ -85,7 +85,7 @@ impl OptionsUi {
         if self.stack.first() != Some(&Page::Main) {
             return;
         }
-        let shown = PAGES.iter().filter(|(_, page)| match page {
+        let shown = PAGES.iter().filter(|(_, page, _)| match page {
             Page::Language | Page::Packs => !self.split_guest,
             Page::Horizon | Page::Mods => horizon_extras(),
             _ => true,
@@ -93,12 +93,16 @@ impl OptionsUi {
         // They start where the graphics page has its search.
         let up = cols.page(0)[1] - cols.search()[1];
         let open = self.stack.get(1).copied().unwrap_or(Page::Main);
-        for (i, (name, page)) in shown.enumerate() {
-            let [x, y, w, h] = cols.page(i);
+        let shown: Vec<_> = shown.collect();
+        let [x, first, w, h] = cols.page(0);
+        let room = cols.button(0)[1] - 4.0 - (first - up);
+        let step = (room / shown.len() as f32).floor().min(20.0);
+        for (i, (name, page, _)) in shown.into_iter().enumerate() {
+            let y = first + i as f32 * step;
             let label = tr(name).plain();
             let label = Text::literal(label.trim_end_matches(['.', '\u{2026}']).to_owned());
             let mut tab = super::widgets::button(x, y - up, w, label, Act::Nav(*page));
-            tab.h = h;
+            tab.h = h.min(step);
             // Which one is open, for the drawing: a page's own entry takes no press.
             tab.row = usize::from(*page == open);
             out.push(tab);
@@ -111,7 +115,7 @@ fn value_at(batch: &mut HudBatch, atlas: &HudAtlas, wd: &Widget, value: &str, li
     let room = wd.w * 0.55;
     let shown = style::fit(atlas, value, room);
     let x = wd.x + wd.w - 8.0 - atlas.font.width(&shown);
-    let color = if lit { style::WHITE } else { style::soft() };
+    let color = if lit { style::WHITE } else { style::muted() };
     let y = wd.y + ((wd.h - 8.0) / 2.0).floor();
     batch.text_styled(atlas, &Text::literal(shown), x, y, color, false);
     x
@@ -130,14 +134,24 @@ pub(super) fn button(
     let [x, y, w, h] = rect;
     let ty = y + ((h - 8.0) / 2.0).floor();
     match act {
-        Act::Nav(_) => {
+        Act::Nav(page) => {
             let open = wd.row == 1;
             if open {
                 vision::open_page(batch, atlas, rect);
             }
-            let color = if open || lit { style::WHITE } else { style::soft() };
-            let name = Text::literal(style::fit(atlas, &label.plain(), w - 14.0));
-            batch.text_styled(atlas, &name, x + 8.0, ty, color, false);
+            let color = match (open, lit) {
+                (true, _) => style::on_face(),
+                (false, true) => style::WHITE,
+                (false, false) => style::muted(),
+            };
+            if lit && !open {
+                vision::wash(batch, atlas, rect);
+            }
+            if let Some((.., icon)) = PAGES.iter().find(|(_, p, _)| p == page) {
+                vision::icon_at(batch, atlas, icon, (x + 10.5, y + h / 2.0), 9.0, color);
+            }
+            let name = Text::literal(style::fit(atlas, &label.plain(), w - 26.0));
+            batch.text_styled(atlas, &name, x + 22.0, ty, color, false);
             return;
         }
         Act::Done => {
@@ -163,7 +177,7 @@ pub(super) fn button(
     };
     let end = match &value {
         Some(v) if is(v, "options.on") || is(v, "options.off") => {
-            let switch = [x + w - 30.0, y + ((h - 12.0) / 2.0).floor(), 22.0, 12.0];
+            let switch = [x + w - 29.0, y + (h - 10.5) / 2.0, 21.0, 10.5];
             vision::switch(batch, atlas, switch, is(v, "options.on"), (lit, active));
             switch[0]
         }

@@ -44,6 +44,8 @@ impl Game<'_> {
         let inventory = matches!(self.screen, Screen::Inventory | Screen::Creative);
         self.settings.menu_scale = if inventory { screens::scale() } else { None };
         horizon_client::vision::panels(screens::opacity());
+        horizon_client::vision::set_look(vision_client::settings_look());
+        horizon_client::vision::share(vision_client::shares_mark());
         self.vision_slow_frame();
         self.vision_extras_frame();
         let limits = horizon_client::vision::block_entity_limits();

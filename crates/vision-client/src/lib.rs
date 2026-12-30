@@ -5,6 +5,7 @@
 mod heard;
 mod host;
 mod hud;
+mod invites;
 mod menus;
 pub mod parts;
 mod replay;
@@ -47,6 +48,64 @@ pub use slow::SlowSays;
 pub use vision_config;
 pub use vision_hub::{PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
 pub use vision_hud;
+
+/// How much of Minecraft's music is heard while other programs play, from 0 to 1.
+pub fn music_level() -> f32 {
+    vision_hush::level(PREFS.get().make_room)
+}
+/// The players who said that they play Vision, since the game started.
+static VISION_USERS: std::sync::Mutex<std::collections::BTreeSet<u128>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+pub fn plays_vision(uuid: u128, plays: bool) {
+    let mut users = VISION_USERS.lock().unwrap_or_else(|e| e.into_inner());
+    if plays {
+        users.insert(uuid);
+    } else {
+        users.remove(&uuid);
+    }
+}
+/// Whether names get Vision's logo, and whether others are told to give the player's one.
+pub fn marks_names() -> bool {
+    PREFS.get().name_marks
+}
+pub fn shares_mark() -> bool {
+    PREFS.get().share_mark
+}
+/// Which of the players in a tab list get the logo.
+pub fn marks_listed(ids: &[u128], own: u128) -> Vec<bool> {
+    if !marks_names() {
+        return Vec::new();
+    }
+    let users = VISION_USERS.lock().unwrap_or_else(|e| e.into_inner());
+    ids.iter().map(|id| *id == own || users.contains(id)).collect()
+}
+
+/// The mods menu's theme for the game's own settings pages.
+pub fn settings_look() -> horizon_client_render::vision::Look {
+    let prefs = PREFS.get();
+    let t = prefs.theme();
+    horizon_client_render::vision::Look {
+        page: t.page,
+        sidebar: t.sidebar,
+        card: t.card,
+        control: t.control,
+        popup: t.popup,
+        border: t.border,
+        text: t.text,
+        muted: t.muted,
+        on_accent: t.on_accent,
+        accent: t.accent,
+        thumb: t.thumb,
+        track: t.track,
+        success: t.success,
+        warning: t.warning,
+        danger: t.danger,
+        light: t.light,
+        glows: prefs.glows,
+        round: t.round,
+    }
+}
 pub use vision_media::Now;
 pub use vision_mods::{self as mods, crosshair};
 pub use vision_mods_agpl::{self as agpl, sprint};
@@ -153,6 +212,9 @@ pub struct Vision {
     modifiers: u8,
     started: Instant,
     clipboard: SystemClipboard,
+    invites: invites::Invites,
+    /// Knows the codes of Play with Friends.
+    pub is_code: fn(&str) -> bool,
     exports: PathBuf,
     root: PathBuf,
     replay: replay::Replay,
@@ -273,6 +335,8 @@ impl Vision {
             modifiers: 0,
             started: Instant::now(),
             clipboard: SystemClipboard::default(),
+            invites: invites::Invites::default(),
+            is_code: |_| false,
             held: HashSet::new(),
             font: PREFS.get().font,
         }
@@ -305,6 +369,11 @@ impl Vision {
             self.events.clear();
             self.hub.open();
         }
+    }
+
+    /// Whether the menus show every world and server.
+    pub fn wants_all(&self) -> bool {
+        self.menus.wants_all()
     }
 
     /// Whether the menu shows the player in their clothes.
@@ -399,6 +468,10 @@ impl Vision {
                 let at = (position.x as f32, position.y as f32);
                 self.pointer = Some(at);
                 self.heard().moved(at);
+                Took::No
+            }
+            WindowEvent::Focused(true) => {
+                self.look_for_invite();
                 Took::No
             }
             WindowEvent::Focused(false) => {
@@ -650,7 +723,15 @@ impl Vision {
         }
         let mut shown = None;
         requests.retain(|r| match r {
+            Request::Action {
+                module: "schematics",
+                key: "open",
+            } if around.world.is_none() => {
+                self.tell("Schematics", "Join a world to see your schematics.");
+                false
+            }
             Request::Action { module, key } => {
+                self.closes |= *module == "schematics";
                 let (ours, file) = self.slow_button(module, key);
                 shown = file.or(shown.take());
                 !ours && !vision_mods::press(module, key)

@@ -637,7 +637,7 @@ pub fn world_look(frame: &Frame, pack: Option<(f32, f32)>) -> crate::render_slot
         star_brightness: sky.star_brightness,
         underwater: frame.underwater,
         water_fog_color: frame.water_fog,
-        night_vision: frame.night_vision,
+        night_vision: super::pack_night_vision(frame),
         shader_pack: pack.is_some(),
     }
 }
@@ -1122,7 +1122,7 @@ impl FrameUniforms {
                 "entityColor" => Value::f(&[0.0; 4]),
                 "isEyeInWater" => Value::i(&[inputs.eye_in]),
                 "blindness" => Value::f(&[inputs.blindness]),
-                "nightVision" => Value::f(&[frame.night_vision]),
+                "nightVision" => Value::f(&[super::pack_night_vision(frame)]),
                 "darknessFactor" => Value::f(&[frame.darkness.0]),
                 "darknessLightFactor" => Value::f(&[frame.darkness.1]),
                 "screenBrightness" => Value::f(&[inputs.brightness]),

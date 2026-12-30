@@ -431,6 +431,15 @@ enum Provider {
     Unihex(Filter, Option<Box<UnihexKey>>, Option<Arc<HexTable>>),
     TrueType(Filter, Box<TrueType>),
 }
+impl Provider {
+    fn is_visions(&self) -> bool {
+        let (Self::Space(filter, _)
+        | Self::Bitmap(filter, _)
+        | Self::Unihex(filter, ..)
+        | Self::TrueType(filter, _)) = self;
+        filter.vision
+    }
+}
 /// One font (`FontSet`): its providers and the glyphs resolved so far.
 struct FontSet {
     providers: Vec<Provider>,
@@ -1778,7 +1787,9 @@ impl Font {
         }
         if let Some(px) = crate::vision::text_size(id, self.minecraft) {
             let game = self.load_providers(DEFAULT, &HashMap::new(), &[]);
-            return game.into_iter().map(|p| at_size(p, px)).collect();
+            // Vision's stand in front of the game's own there.
+            let own = game.into_iter().filter(|p| !p.is_visions());
+            return own.map(|p| at_size(p, px)).collect();
         }
         let mut all = providers(&self.source, id);
         all.splice(0..0, crate::vision::font_providers(id));

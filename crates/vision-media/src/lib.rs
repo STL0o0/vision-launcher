@@ -1,11 +1,18 @@
 //! What the computer is playing: the song, where it is, its cover, and the player's buttons.
 //! It is asked of the system's own media controls, so that Spotify, a browser and every other
-//! player work without signing in anywhere. Only Windows has a source so far; elsewhere nothing
+//! player work without signing in anywhere. Windows and Linux have a source; elsewhere nothing
 //! ever plays.
 #![forbid(unsafe_code)]
+#[cfg(target_os = "linux")]
+mod linux;
 mod position;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(target_os = "linux")]
+use linux::Players;
+#[cfg(windows)]
+use windows::Players;
 
 use position::Position;
 use std::{
@@ -190,10 +197,10 @@ pub fn send(command: Command) {
     DESK.1.notify_all();
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn start() {
     let run = || {
-        let mut players = windows::Players::default();
+        let mut players = Players::default();
         let mut desk = desk();
         loop {
             let now = Instant::now();
@@ -202,7 +209,7 @@ fn start() {
             if !wanted && commands.is_empty() {
                 // What was playing is old by the time somebody asks again.
                 desk.playing = None;
-                players = windows::Players::default();
+                players = Players::default();
                 desk = DESK.1.wait(desk).unwrap_or_else(|e| e.into_inner());
                 continue;
             }
@@ -224,7 +231,7 @@ fn start() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn start() {
     let _ = (EVERY, SOON);
 }

@@ -204,6 +204,8 @@ pub struct Facts {
     pub moves: Moves,
     /// Free blocks over the player's head, up to thirty; none when nothing is above.
     pub above: Option<u32>,
+    /// The game has painted the map of [`crate::widgets::minimap`].
+    pub map: bool,
 
     pub fps: u32,
     pub frames: FrameData,
@@ -283,6 +285,7 @@ impl Default for Facts {
             saturation: 5.0,
             moves: Moves::default(),
             above: None,
+            map: false,
             fps: 0,
             frames: FrameData::default(),
             entities_drawn: 0,

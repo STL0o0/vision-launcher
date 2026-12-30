@@ -1541,6 +1541,8 @@ struct Game<'a> {
     vision_shapes: horizon_client::gfx::vision_shapes::Shapes,
     /// The last tick of the particle Vision's menu shows in the world.
     previewed: Option<u64>,
+    /// Where the player last left a particle of their trail.
+    trail: vision_client::mods::trails::Walked,
     /// The sound Vision's menu plays to hear it.
     sound_preview: Option<horizon_client::sound_engine::InstanceId>,
     /// The names Vision's Nick Hider looks for.
@@ -1549,6 +1551,7 @@ struct Game<'a> {
     vision_chat: vision_chat::VisionChat,
     vision_chat_tweaks: vision_chat_tweaks::VisionChatTweaks,
     vision_extras: vision_extras::VisionExtras,
+    vision_eye: vision_blink::Eye,
     hypixel: vision_hypixel::VisionHypixel,
     /// The last frame's gizmo lists, empty, kept for their room.
     gizmo_scratch: horizon_client::gizmos::Gizmos,
@@ -9071,9 +9074,14 @@ impl Game<'_> {
         if self.loading_overlay_preview_active() {
             self.prepare_loading_overlay_preview_input();
         }
+        self.vision_blink_frame();
+        // While Vision's eye closes, the menu the player came from is still seen.
+        let leaving = self.title.is_some() && self.vision_eye.closing();
         // Minecraft.doWorldLoad: the LevelLoadingScreen while single player's
         // server starts, with the server's chunk map and progress.
-        if let Some(starting) = &self.integrated_starting {
+        if let Some(starting) = &self.integrated_starting
+            && (!leaving || starting.handle.upgrade().is_file_fixing())
+        {
             // WorldOpenFlows.upgradeAndOpenWorld: the server's file fixers run on
             // FileFixerProgressScreen, before the LevelLoadingScreen has progress.
             let upgrade = starting.handle.upgrade();
@@ -9131,22 +9139,26 @@ impl Game<'_> {
                     h,
                     false,
                 );
-                // The chunk map and progress are the server thread's.
-                let status = |x: i32, z: i32| view.status(x, z);
-                horizon_client::level_loading::draw(
-                    &mut hud,
-                    &self.gui.atlas,
-                    Some(&status),
-                    drawn_progress,
-                    &style,
-                );
+                if vision_blink::on() {
+                    self.vision_eye.draw(&mut hud, &self.gui.atlas);
+                } else {
+                    // The chunk map and progress are the server thread's.
+                    let status = |x: i32, z: i32| view.status(x, z);
+                    horizon_client::level_loading::draw(
+                        &mut hud,
+                        &self.gui.atlas,
+                        Some(&status),
+                        drawn_progress,
+                        &style,
+                    );
+                }
                 pr.lap("pr_loading");
                 drop(prepare);
                 return renderer.render(&loading_frame(&hud));
             }
             return Ok(false);
         }
-        if self.pending_entry.is_some() && !self.graphics_api_shown() {
+        if self.pending_entry.is_some() && !self.graphics_api_shown() && !leaving {
             if let (Some(renderer), Some(loader)) = (&mut self.renderer, &self.rest_loader) {
                 horizon_client::widgets::begin_screen(|| {
                     screen_info::level_loading(Some(loader.progress.fraction()), &screen_info::tr)
@@ -9155,12 +9167,16 @@ impl Game<'_> {
                     [renderer.config.width, renderer.config.height],
                     self.settings.gui_scale_inputs(),
                 );
-                horizon_client::level_loading::draw_progress(
-                    &mut hud,
-                    &self.gui.atlas,
-                    loader.progress.line(),
-                    loader.progress.fraction(),
-                );
+                if vision_blink::on() {
+                    self.vision_eye.draw(&mut hud, &self.gui.atlas);
+                } else {
+                    horizon_client::level_loading::draw_progress(
+                        &mut hud,
+                        &self.gui.atlas,
+                        loader.progress.line(),
+                        loader.progress.fraction(),
+                    );
+                }
                 pr.lap("pr_loading");
                 drop(prepare);
                 return renderer.render(&loading_frame(&hud));
@@ -10379,7 +10395,8 @@ impl Game<'_> {
     ) -> HudBatch {
         let mut hud = std::mem::replace(&mut self.hud_batch, HudBatch::scratch([1, 1]));
         // A reload overlay draws this frame only, so neither reuse nor cache its batch.
-        let transient_overlay = reload.is_some() || self.reload_overlay_draw.is_some();
+        let lids = self.vision_eye.covers();
+        let transient_overlay = reload.is_some() || self.reload_overlay_draw.is_some() || lids;
         // Past a few hundred fps the HUD is the same batch frame after frame.
         if !transient_overlay && self.reuse_hud(&mut hud, size) {
             return hud;
@@ -10398,6 +10415,7 @@ impl Game<'_> {
             hud.append(&mut draw);
         }
         self.resolve_inline_profiles(&hud.inline_profiles);
+        self.vision_eye.draw(&mut hud, &self.gui.atlas);
         if let Some((frame, style, logo)) = reload {
             frame.draw(&mut hud, &self.gui.atlas, &style, &logo);
         }
@@ -12613,11 +12631,13 @@ impl<'a> Game<'a> {
             gizmo_scratch: Default::default(),
             vision_shapes: Default::default(),
             previewed: None,
+            trail: Default::default(),
             sound_preview: None,
             vision_names: Default::default(),
             vision_chat: Default::default(),
             vision_chat_tweaks: Default::default(),
             vision_extras: Default::default(),
+            vision_eye: Default::default(),
             hypixel: Default::default(),
             hud_layer_next: None,
             hud_pass: Default::default(),

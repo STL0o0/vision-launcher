@@ -258,6 +258,8 @@ struct Preview {
     menus: Option<Menus>,
     scenes: Vec<scenes::Scene>,
     nothing: bool,
+    /// So many worlds more.
+    many: usize,
 }
 
 /// Items and the player are the game's to draw: a square here.
@@ -327,11 +329,21 @@ impl Preview {
             modules: &self.modules,
         };
         if let Some(menus) = &mut self.menus {
-            let (worlds, servers) = if self.nothing {
+            let (mut worlds, servers) = if self.nothing {
                 Default::default()
             } else {
                 spots()
             };
+            for i in 0..self.many {
+                let modes = ["Survival", "Creative", "Hardcore"];
+                worlds.push(Spot {
+                    id: format!("more {i}"),
+                    name: ["Skyblock", "Base with friends", "Redstone tests", "Old survival"][i % 4].into(),
+                    detail: format!("{}  ·  {} days ago", modes[i % 7 % 3], i + 3),
+                    picture: None,
+                    state: State::Ready,
+                });
+            }
             let rows = rows();
             let place = Where {
                 kind: "Singleplayer".into(),
@@ -353,6 +365,7 @@ impl Preview {
                 online: true,
                 friends: true,
                 replays: true,
+                invite: (!self.nothing).then_some("brave-fox.eu.e4mc.link"),
             };
             menus.draw(frame, &facts, &[]);
             for request in menus.take_requests() {
@@ -546,10 +559,16 @@ fn main() {
         menus: None,
         scenes: Vec::new(),
         nothing: false,
+        many: 0,
     };
     PREFS.change(|p| p.first_tours = false);
     if std::env::var_os("ONLY_REPLAY").is_some() {
         studio(&mut p);
+        return;
+    }
+    if std::env::var_os("ONLY_MUSIC").is_some() {
+        p.hub.open_editor();
+        music(&mut p);
         return;
     }
     if std::env::var_os("ONLY_CROSSHAIR").is_some() {
@@ -855,6 +874,22 @@ fn screens(p: &mut Preview) {
     p.shot("lobby_customize");
     p.menus.as_mut().unwrap().open_side(false);
     p.shot("lobby_servers");
+    let now = p.now;
+    p.menus.as_mut().unwrap().show_planets(now);
+    p.shot("space_servers");
+    PREFS.change(|p| p.play_from = vision_hub::prefs::Source::Worlds);
+    p.many = 19;
+    p.rest();
+    p.rest();
+    p.shot("space_worlds");
+    p.many = 0;
+    p.rest();
+    let stop = p.menus.as_ref().unwrap().stops((p.size[0] as f32 / 2.0, p.size[1] as f32 / 2.0), 2.0)[0];
+    p.mouse = (2.0 * stop[0] + stop[2], 2.0 * stop[1] + stop[3]);
+    p.shot("space_few");
+    PREFS.change(|p| p.play_from = vision_hub::prefs::Source::Servers);
+    p.menus = Some(Menus::default());
+    show(p, Which::Lobby);
     p.nothing = true;
     p.shot("lobby_nothing");
     p.nothing = false;
@@ -982,6 +1017,11 @@ fn music(p: &mut Preview) {
             assert!(piece.set(key, value.clone()), "{key}");
         }
         piece.change(|s| s.place = vision_hud::Place::at((w * x, h * y), (40.0, 20.0), (w, h)));
+    }
+    for (x, shape) in [(0.03, "round"), (0.14, "square")] {
+        let piece = LAYER.add(widgets::find("minimap").expect("a widget"));
+        assert!(piece.set("shape", pick(shape)));
+        piece.change(|s| s.place = vision_hud::Place::at((w * x, h * 0.75), (96.0, 96.0), (w, h)));
     }
     p.media = Some(song(
         "A Song With Quite a Long Name for a Card (Official Video)",

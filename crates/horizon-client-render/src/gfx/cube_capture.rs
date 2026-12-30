@@ -10,7 +10,7 @@
 //! thread never waits for the GPU; [`equirect`] and the PNG writing belong on a worker.
 
 use super::world_views::Target;
-use super::{Renderer, copy_frame, native_render, padded_row};
+use super::{Renderer, copy_pixels, native_render, pixel_row};
 use glam::{DVec3, Vec3};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -353,7 +353,7 @@ pub fn check_size(size: u32, device_side: u32) -> Result<(), String> {
 struct Mapping {
     face: usize,
     buffer: wgpu::Buffer,
-    bgra: bool,
+    pixels: Pixels,
     done: Receiver<Result<(), wgpu::BufferAsyncError>>,
 }
 
@@ -373,7 +373,7 @@ struct Active {
     /// The next face to draw.
     next: usize,
     /// The face this frame drew, whose copy is read back once the frame is submitted.
-    drawn: Option<(usize, wgpu::Buffer, bool)>,
+    drawn: Option<(usize, wgpu::Buffer, Pixels)>,
     mappings: Vec<Mapping>,
     faces: [Option<Vec<u8>>; 6],
     /// Frames since the last face was drawn.
@@ -487,9 +487,11 @@ impl Renderer {
         let Some(active) = self.cube.active.as_mut() else {
             return;
         };
-        let bgra = match target.format().remove_srgb_suffix() {
-            wgpu::TextureFormat::Bgra8Unorm => true,
-            wgpu::TextureFormat::Rgba8Unorm => false,
+        let pixels = match target.format().remove_srgb_suffix() {
+            wgpu::TextureFormat::Bgra8Unorm => Pixels::Bgra,
+            wgpu::TextureFormat::Rgba8Unorm => Pixels::Rgba,
+            // The frame while a shader pack draws it.
+            wgpu::TextureFormat::Rgba16Float => Pixels::Half,
             other => {
                 let error = format!(
                     "the panorama needs an 8-bit frame, and this one is {other:?} (HDR on?)"
@@ -498,8 +500,9 @@ impl Renderer {
                 return;
             }
         };
-        let buffer = copy_frame(&self.device, encoder, target.color(), [active.size; 2]);
-        active.drawn = Some((active.next, buffer, bgra));
+        let size = [active.size; 2];
+        let buffer = copy_pixels(&self.device, encoder, target.color(), size, pixels.bytes());
+        active.drawn = Some((active.next, buffer, pixels));
     }
 
     /// After a frame's submission: starts the face it drew reading back, and collects those
@@ -509,7 +512,7 @@ impl Renderer {
             return;
         };
         match active.drawn.take() {
-            Some((face, buffer, bgra)) => {
+            Some((face, buffer, pixels)) => {
                 let (sender, done) = mpsc::channel();
                 buffer.map_async(wgpu::MapMode::Read, .., move |r| {
                     let _ = sender.send(r);
@@ -517,7 +520,7 @@ impl Renderer {
                 active.mappings.push(Mapping {
                     face,
                     buffer,
-                    bgra,
+                    pixels,
                     done,
                 });
                 active.next += 1;
@@ -542,7 +545,7 @@ impl Renderer {
         active.mappings.retain_mut(|m| match m.done.try_recv() {
             Err(TryRecvError::Empty) => true,
             Ok(Ok(())) => {
-                match read_face(&m.buffer, size, m.bgra) {
+                match read_face(&m.buffer, size, m.pixels) {
                     Ok(face) => active.faces[m.face] = Some(face),
                     Err(e) => failed = Some(e),
                 }
@@ -576,16 +579,41 @@ impl Renderer {
     }
 }
 
+/// How a drawn face has its pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pixels {
+    Rgba,
+    Bgra,
+    Half,
+}
+impl Pixels {
+    fn bytes(self) -> u32 {
+        if self == Self::Half { 8 } else { 4 }
+    }
+    /// One pixel as opaque RGBA8.
+    fn rgba(self, px: &[u8]) -> [u8; 4] {
+        let half = |i: usize| {
+            let value = half::f16::from_le_bytes([px[i * 2], px[i * 2 + 1]]).to_f32();
+            (value.clamp(0.0, 1.0) * 255.0).round() as u8
+        };
+        match self {
+            Self::Rgba => [px[0], px[1], px[2], 255],
+            Self::Bgra => [px[2], px[1], px[0], 255],
+            Self::Half => [half(0), half(1), half(2), 255],
+        }
+    }
+}
+
 /// A mapped face's RGBA8 pixels without the row padding.
-fn read_face(buffer: &wgpu::Buffer, size: u32, bgra: bool) -> Result<Vec<u8>, String> {
-    let (side, row) = (size as usize, padded_row(size) as usize);
+fn read_face(buffer: &wgpu::Buffer, size: u32, pixels: Pixels) -> Result<Vec<u8>, String> {
+    let bytes = pixels.bytes() as usize;
+    let (side, row) = (size as usize, pixel_row(size, pixels.bytes()) as usize);
     let mut out = Vec::with_capacity(side * side * 4);
     {
         let data = buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
         for y in 0..side {
-            for px in data[y * row..y * row + side * 4].as_chunks::<4>().0 {
-                let (r, b) = if bgra { (px[2], px[0]) } else { (px[0], px[2]) };
-                out.extend_from_slice(&[r, px[1], b, 255]);
+            for px in data[y * row..y * row + side * bytes].chunks_exact(bytes) {
+                out.extend_from_slice(&pixels.rgba(px));
             }
         }
     }
@@ -604,6 +632,16 @@ mod tests {
             eye: [0.0; 3],
             faces: std::array::from_fn(|_| vec![0; 16 * 16 * 4]),
         }
+    }
+
+    #[test]
+    fn a_shaders_frame_reads_as_plain_pixels() {
+        let mut px = [0; 8];
+        for (i, v) in [1.5, 0.5, -1.0, 1.0].into_iter().enumerate() {
+            px[i * 2..i * 2 + 2].copy_from_slice(&half::f16::from_f32(v).to_le_bytes());
+        }
+        assert_eq!(Pixels::Half.rgba(&px), [255, 128, 0, 255]);
+        assert_eq!(Pixels::Bgra.rgba(&[1, 2, 3, 4]), [3, 2, 1, 255]);
     }
 
     /// A mod's faces are written inside its folder only: a face whose derived name is a symbolic

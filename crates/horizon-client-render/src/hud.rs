@@ -3893,6 +3893,12 @@ impl HudBatch {
         scratch: &mut HudGlyphScratch,
     ) -> f32 {
         let shadow = shadow && !self.flat_text;
+        // Plain white on the settings pages is their theme's text.
+        let color = if self.flat_text && color == u32::MAX {
+            crate::vision::ink(crate::vision::look().text, 1.0)
+        } else {
+            color
+        };
         let named = crate::font::with_names(text);
         let text = named.as_ref().unwrap_or(text);
         scratch.0.clear();

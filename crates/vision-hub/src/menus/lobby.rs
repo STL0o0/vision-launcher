@@ -35,16 +35,30 @@ pub(crate) struct Lobby {
     /// When this scene came, and which it was.
     since: Option<f64>,
     scene: Option<String>,
+    /// The worlds and servers as planets.
+    pub space: super::space::Space,
 }
 
 impl Lobby {
     pub fn arrive(&mut self) {
         (self.since, self.hidden, self.quitting, self.more) = (None, false, false, false);
+        self.space.arrive();
     }
 }
 
 impl Menus {
     pub(super) fn draw_lobby(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs) {
+        if self.lobby.blinking(ui.now, ui.motion) {
+            super::space::swallow(ui);
+        }
+        if !self.draw_space(ui, facts, prefs) {
+            self.draw_room(ui, facts, prefs);
+        }
+        self.draw_lids(ui);
+    }
+
+    /// The lobby itself, with the player in their scene.
+    fn draw_room(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs) {
         let [_, _, w, h] = ui.bounds;
         self.reveal(ui, facts, prefs);
         self.lobby_keys(ui);
@@ -83,6 +97,7 @@ impl Menus {
                 ui.faded(1.0 - away, |ui| self.unit(ui, facts, prefs, away));
             }
             self.corner(ui, facts, prefs);
+            self.invite(ui, facts);
             self.customize(ui, facts, prefs);
         });
     }
@@ -144,7 +159,7 @@ impl Menus {
         ui.text(&name, mid, LABEL, Align::Centre, 0xFFFF_FFFF);
     }
 
-    fn ask(ui: &mut Ui, open: Open) {
+    pub(super) fn ask(ui: &mut Ui, open: Open) {
         ui.mem.requests.push(Request::Menu(Ask::Open(open)));
     }
 
@@ -164,8 +179,8 @@ impl Menus {
         ];
         let tabs = &tabs[..tabs.len() - usize::from(!facts.replays)];
         match ui.nav(tabs, 0) {
-            Some(1) => Self::ask(ui, Open::Worlds),
-            Some(2) => Self::ask(ui, Open::Servers),
+            Some(1) => self.browse(ui, Source::Worlds),
+            Some(2) => self.browse(ui, Source::Servers),
             Some(3) => Self::ask(ui, Open::Realms),
             Some(4) => ui.mem.requests.push(Request::OpenMenu),
             Some(5) => ui.mem.requests.push(Request::EditHud),
@@ -196,6 +211,37 @@ impl Menus {
         if self.lobby.more {
             self.more_card(ui, facts, more);
         }
+    }
+
+    /// The friend's world whose address the player copied.
+    fn invite(&mut self, ui: &mut Ui, facts: &Facts) {
+        let come = ui.ease(id("invite"), f32::from(facts.invite.is_some()), SLOW);
+        let Some(address) = facts.invite.filter(|_| facts.online) else {
+            return;
+        };
+        let (wide, high) = (440.0, 64.0);
+        let [_, _, w, _] = ui.bounds;
+        let card = [(w - wide) / 2.0, NAV + 14.0 - 12.0 * (1.0 - come), wide, high];
+        ui.faded(come, |ui| {
+            ui.glass(card, PANEL);
+            ui.mark("invite", card);
+            let [x, y, _, _] = card;
+            ui.c.icon("person", (x + 30.0, y + high / 2.0), 20.0, ui.t.accent);
+            let (left, room) = (x + 56.0, wide - 56.0 - 150.0);
+            let ink = ui.t.text;
+            ui.text("Join a friend's world?", (left, y + 23.0), LABEL, Align::Left, ink);
+            let shown = ui.c.fit(address, room, SMALL);
+            ui.text(&shown, (left, y + 43.0), SMALL, Align::Left, fade(ink, 0.7));
+            let no = [x + wide - 48.0, y + 16.0, 32.0, 32.0];
+            if ui.icon_button(id("invite no"), no, "close", 17.0, "Not now", true) {
+                ui.mem.requests.push(Request::Menu(Ask::Invite(false)));
+            }
+            let join = [x + wide - 138.0, y + 16.0, 82.0, 32.0];
+            ui.mark("invite join", join);
+            if ui.button(id("invite join"), join, "Join", None, Look::Primary, true) {
+                ui.mem.requests.push(Request::Menu(Ask::Invite(true)));
+            }
+        });
     }
 
     /// What Mojang asks everyone who shows their game to say. It leads to the credits.
@@ -318,7 +364,7 @@ impl Menus {
         ui.icon_box(hero, picked.and_then(|s| s.picture.as_ref()), icon);
         if let Some(spot) = picked {
             ui.hero_name(&spot.name, (tx, y + 92.0), troom);
-            self.spot_state(ui, spot, (tx, y + 116.0), troom);
+            ui.state(spot, (tx, y + 116.0), troom);
         } else {
             let (title, text, button, open) = if single {
                 (
@@ -361,7 +407,7 @@ impl Menus {
         if ui.play(id("play"), button, label, sign) {
             match picked.filter(|s| playable(s)) {
                 Some(spot) => Self::go(ui, spot, single),
-                None => Self::ask(ui, if single { Open::Worlds } else { Open::Servers }),
+                None => self.browse(ui, prefs.play_from),
             }
         }
 
@@ -401,11 +447,17 @@ impl Menus {
         }
         let all = [x + uw - 14.0 - 48.0, row + 16.0, 48.0, 32.0];
         if ui.button(id("all"), all, "All", None, Look::Ghost, true) {
-            Self::ask(ui, if single { Open::Worlds } else { Open::Servers });
+            self.browse(ui, prefs.play_from);
         }
     }
 
     fn go(ui: &mut Ui, spot: &Spot, single: bool) {
+        let ask = Self::remember(spot, single);
+        ui.mem.requests.push(Request::Menu(ask));
+    }
+
+    /// What plays `spot`, which is the last one played from now on.
+    pub(super) fn remember(spot: &Spot, single: bool) -> Ask {
         let id = spot.id.clone();
         PREFS.change(|p| {
             *(if single {
@@ -414,36 +466,10 @@ impl Menus {
                 &mut p.last_server
             }) = id.clone();
         });
-        let ask = if single {
+        if single {
             Ask::World(id)
         } else {
             Ask::Server(id)
-        };
-        ui.mem.requests.push(Request::Menu(ask));
-    }
-
-    fn spot_state(&mut self, ui: &mut Ui, spot: &Spot, at: (f32, f32), room: f32) {
-        let detail = |ui: &mut Ui, y: f32| {
-            for (i, line) in
-                ui.c.wrap(&spot.detail, room, SMALL)
-                    .iter()
-                    .take(2)
-                    .enumerate()
-            {
-                let at = (at.0, y + i as f32 * 17.0);
-                ui.text(line, at, SMALL, Align::Left, 0xFFC6_CCDA);
-            }
-        };
-        match &spot.state {
-            State::Ready => detail(ui, at.1),
-            State::Asking => ui.status(at, room, ui.t.muted, "Asking the server…", ""),
-            State::Online { players, ms } => {
-                let words = players.map_or("Online".into(), |n| format!("{} online", grouped(n)));
-                ui.status(at, room, ui.t.success, &words, &format!("{ms} ms"));
-                detail(ui, at.1 + 18.0);
-            }
-            State::Offline => ui.status(at, room, ui.t.danger, "Offline", ""),
-            State::Blocked(why) => ui.status(at, room, ui.t.warning, why, ""),
         }
     }
 
@@ -519,6 +545,34 @@ impl Menus {
     /// Whether there is room for the hint about scenes between the corner and the play panel.
     fn mem_hint(&self, ui: &Ui) -> bool {
         ui.bounds[2] > 1300.0
+    }
+}
+
+impl Ui<'_> {
+    /// How a world or a server is, in up to three lines.
+    pub(super) fn state(&mut self, spot: &Spot, at: (f32, f32), room: f32) {
+        let detail = |ui: &mut Self, y: f32| {
+            for (i, line) in
+                ui.c.wrap(&spot.detail, room, SMALL)
+                    .iter()
+                    .take(2)
+                    .enumerate()
+            {
+                let at = (at.0, y + i as f32 * 17.0);
+                ui.text(line, at, SMALL, Align::Left, 0xFFC6_CCDA);
+            }
+        };
+        match &spot.state {
+            State::Ready => detail(self, at.1),
+            State::Asking => self.status(at, room, self.t.muted, "Asking the server…", ""),
+            State::Online { players, ms } => {
+                let words = players.map_or("Online".into(), |n| format!("{} online", grouped(n)));
+                self.status(at, room, self.t.success, &words, &format!("{ms} ms"));
+                detail(self, at.1 + 18.0);
+            }
+            State::Offline => self.status(at, room, self.t.danger, "Offline", ""),
+            State::Blocked(why) => self.status(at, room, self.t.warning, why, ""),
+        }
     }
 }
 

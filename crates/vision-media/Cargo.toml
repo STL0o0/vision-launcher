@@ -12,5 +12,9 @@ log = "0.4"
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control", "Storage_Streams"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+vision-net = { path = "../vision-net" }
+zbus = "5"
+
 [lints]
 workspace = true

@@ -236,6 +236,15 @@ impl Ui<'_> {
             let (edge, ink) = shade(1.4 - 0.08 * i as f32, 0.045);
             self.c.shape(feet, &edge, ink);
         }
+        self.figure(feet, block, turn, lift)
+    }
+
+    /// The player with nothing to stand on.
+    pub fn floats(&mut self, feet: (f32, f32), block: f32, turn: &Turn) -> bool {
+        self.figure(feet, block, turn, 0.0)
+    }
+
+    fn figure(&mut self, feet: (f32, f32), block: f32, turn: &Turn, lift: f32) -> bool {
         let scale = self.c.place.scale;
         let at = self.c.place.to_gui((feet.0, feet.1 - lift * block));
         // The head follows the mouse.

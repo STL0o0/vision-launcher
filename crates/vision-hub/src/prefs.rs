@@ -120,6 +120,8 @@ settings! {
             Opt::radio("Font", Font::CHOICES).about("For every menu, the HUD, chat and signs.").at("General", "Look"),
         motion: bool = true =>
             Opt::switch("Animations").about("Off, everything jumps to its place.").at("General", "Look"),
+        blink: bool = true =>
+            Opt::switch("Loading blinks").about("While the game loads a world or a texture pack the screen closes like an eye, and opens when it is done. Off has the game's own loading screens.").at("General", "Look"),
         glows: bool = true =>
             Opt::switch("Background lights").about("Soft lights in the accent colour behind the menu.").at("General", "Look"),
         blur: f32 = 10.0 =>
@@ -128,11 +130,19 @@ settings! {
             Opt::switch("Menu sounds").at("General", "Sounds"),
         volume: f32 = 0.5 =>
             Opt::slider("Volume", 0.0, 1.0).step(0.05).format(percent).needs("sounds").at("General", "Sounds"),
+        make_room: bool = true =>
+            Opt::switch("Stop the music for other apps").about("Minecraft's music and jukeboxes wait while a video, a song or a call plays outside the game.").at("General", "Sounds"),
         first_tours: bool = true =>
             Opt::switch("Tours").about("Shows you round a menu the first time you open it.").at("General", "Tours"),
         again: () = () =>
             Opt::button("Every tour again", "Show again").about("Each menu shows its tour once more.").at("General", "Tours"),
 
+        invites: bool = true =>
+            Opt::switch("Offer invites I copied").about("Copy the address of a friend's world, from e4mc for example, and the main menu offers to join it. Only looked at on this computer.").at("General", "Game"),
+        name_marks: bool = true =>
+            Opt::switch("Vision logo by names").about("Puts the Vision logo before the names of players who use Vision too, over their heads and in the player list.").at("General", "Game"),
+        share_mark: bool = true =>
+            Opt::switch("Let others see that I use Vision").about("Tells the server you play on, which passes it on to players near you. Off, nobody sees the logo by your name.").at("General", "Game"),
         load_time: bool = false =>
             Opt::switch("Say how long the game took to load").at("General", "Game"),
         old_sensitivity: f32 = 100.0 =>
@@ -144,6 +154,8 @@ settings! {
             Opt::radio("Main menu", Main::CHOICES).about("The lobby has you standing in a place from your worlds. Classic is a list of buttons over the panorama.").at("Main menu", "Menu"),
         lobby_music: bool = true =>
             Opt::switch("Music").about("Minecraft's music on the main menu.").at("Main menu", "Menu"),
+        planets: bool = true =>
+            Opt::switch("Worlds as planets").about("Singleplayer and Multiplayer show your worlds and servers going round the Vision eye. Off opens the game's own lists.").at("Main menu", "Menu"),
         quit_asks: bool = true =>
             Opt::switch("Ask before quitting").at("Main menu", "Menu"),
         rejoin: bool = false =>

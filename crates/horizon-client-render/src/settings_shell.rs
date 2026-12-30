@@ -64,7 +64,7 @@ const COST_LINE_SLACK: f32 = 32.0;
 /// A taller strip leaves the list at least this high.
 const MIN_LIST_H: f32 = 60.0;
 /// From one place in the page list to the next.
-const PAGE_STEP: f32 = 18.0;
+const PAGE_STEP: f32 = 20.0;
 /// Between the foot's buttons, over and beside one another, and over them.
 const FOOT_GAP: f32 = 4.0;
 /// The page list and the settings of a screen this large, as x, y, width and height, for the
@@ -82,14 +82,15 @@ impl Columns {
         // One window for the pages, the open one and the strip, centred.
         let wide = w >= 540.0;
         let (margin, pad) = if wide { (14.0, 10.0) } else { (4.0, 6.0) };
-        let ww = (w - 2.0 * margin).min(700.0).floor();
-        let wh = (h - 2.0 * margin).min(440.0).floor();
+        // As large as the mods menu.
+        let ww = (w - 2.0 * margin).min(696.0).floor();
+        let wh = (h - 2.0 * margin).min(350.0).floor();
         let [wx, wy] = [((w - ww) / 2.0).floor(), ((h - wh) / 2.0).floor()];
         let side_w = if wide { 126.0 } else { 104.0 };
         let band = side_w + 2.0 * pad;
         let (px, pw) = (wx + band, ww - band);
         let dock = [px, wy + wh - style::DOCK_H, pw, style::DOCK_H];
-        let logo = if wide && wh >= 280.0 { 18.0 } else { 0.0 };
+        let logo = if wide && wh >= 280.0 { 1.0 } else { 0.0 };
         Self {
             side_x: wx + pad,
             side_y: wy + pad,
@@ -97,7 +98,7 @@ impl Columns {
             dock,
             list_x: px + pad,
             list_w: pw - 2.0 * pad - style::SCROLLER_W - 2.0,
-            top: wy + 34.0,
+            top: wy + 36.0,
             bottom: dock[1] - 4.0,
             note_lines: NOTE_LINES,
             window: Some(([wx, wy, ww, wh], band)),
@@ -173,7 +174,7 @@ impl Columns {
     pub(crate) fn page(&self, i: usize) -> [f32; 4] {
         [
             self.side_x,
-            self.side_y + if self.window.is_some() { 50.0 } else { 56.0 } + self.logo + i as f32 * PAGE_STEP,
+            self.side_y + if self.window.is_some() { 49.0 } else { 56.0 } + self.logo + i as f32 * PAGE_STEP,
             self.side_w,
             16.0,
         ]
@@ -325,7 +326,10 @@ impl<P: Copy, S: Copy> Lines<P, S> {
 /// The world or the menu's background, veiled.
 pub(crate) fn backdrop(batch: &mut HudBatch, atlas: &HudAtlas, in_world: bool) {
     let (w, h) = (batch.width, batch.height);
-    ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
+    // The mods menu has only its veil over a world; over the title the page's dark stays.
+    if style::vanilla_surfaces() || !in_world {
+        ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
+    }
     style::veil_over(batch, atlas, [0.0, 0.0, w, h], in_world);
 }
 
@@ -346,7 +350,7 @@ pub(crate) fn mark(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, title
         let [px, py, pw, _] = cols.plate;
         let shown = style::fit(atlas, title, pw / 2.0);
         let at = px + pw - 12.0 - atlas.font.width(&shown);
-        batch.text_styled(atlas, &Text::literal(shown), at, py + 13.0, style::muted(), true);
+        batch.text_styled(atlas, &Text::literal(shown), at, py + 14.0, style::muted(), true);
         return;
     }
     style::fill(batch, atlas, [x, y + 2.0, 6.0, 6.0], style::accent());
@@ -393,10 +397,10 @@ pub(crate) fn page_tab(
     if open && draw_open_bg {
         style::open_page(batch, atlas, rect);
     }
-    let color = match (open || hover, has) {
-        (true, _) => style::WHITE,
-        (false, true) => style::soft(),
-        (false, false) => style::muted(),
+    let color = match (open && draw_open_bg, open || hover, has) {
+        (true, ..) => style::on_face(),
+        (_, true, _) => style::WHITE,
+        _ => style::muted(),
     };
     let ty = py + ((ph - 8.0) / 2.0).floor();
     let name = Text::literal(style::fit(atlas, name, pw - 12.0));
@@ -464,10 +468,12 @@ pub(crate) fn search_field(
 /// The open page's name (or the search's) and rule, over its already-painted plate.
 pub(crate) fn plate(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, heading: &str) {
     let [px, py, pw, _] = cols.plate;
-    let heading = Text::literal(style::fit(atlas, heading, pw - 24.0));
-    let y = if cols.window.is_some() { 13.0 } else { 10.0 };
-    batch.text_styled(atlas, &heading, px + 12.0, py + y, style::WHITE, true);
-    if cols.window.is_none() {
+    let heading = style::fit(atlas, heading, pw - 24.0);
+    if cols.window.is_some() {
+        crate::vision::title(batch, atlas, &heading, (px + 12.0, py + 18.0));
+    } else {
+        let heading = Text::literal(heading);
+        batch.text_styled(atlas, &heading, px + 12.0, py + 10.0, style::WHITE, true);
         style::heading_rule(batch, atlas, [px + 8.0, py + 24.0, pw - 16.0, 1.0]);
     }
 }
@@ -487,6 +493,17 @@ pub(crate) fn list<P: Copy, S: Copy>(
     let mark = crate::widgets::targets_mark();
     let row_y = |line: &Line<P, S>| cols.top + line.y - scroll;
     let shows = |y: f32, h: f32| y + h > cols.top && y < cols.bottom;
+    let mut grouped = false;
+    for line in lines {
+        let Some((_, high)) = line.group else {
+            continue;
+        };
+        grouped = true;
+        let y = row_y(line) + style::GROUP_ROW;
+        if shows(y, high) {
+            style::group(batch, atlas, [cols.list_x, y, cols.list_w, high]);
+        }
+    }
     for line in lines {
         let y = row_y(line);
         if !shows(y, line.h()) {
@@ -494,14 +511,14 @@ pub(crate) fn list<P: Copy, S: Copy>(
         }
         let Some(setting) = line.setting else {
             let (name, color, dy) = match line.group {
-                Some((name, _)) => (lang::get(name), style::muted(), 3.0),
+                Some((name, _)) => (lang::get(name), style::WHITE, 2.0),
                 None => (page_name(line.page), style::accent(), 4.0),
             };
             let name = Text::literal(name);
             batch.text_styled(atlas, &name, cols.list_x + 2.0, y + dy, color, true);
             continue;
         };
-        if !line.beside {
+        if !line.beside && !grouped {
             style::card(batch, atlas, cols.row(y));
         }
         row(batch, setting, y);

@@ -7,6 +7,7 @@ pub(crate) mod kit;
 mod lobby;
 mod pause;
 pub mod scenes;
+mod space;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -46,6 +47,8 @@ pub enum Ask {
     World(String),
     /// Joins the server at this address.
     Server(String),
+    /// Joins the friend's world that is offered, or doesn't.
+    Invite(bool),
     Open(Open),
     /// Presses the pause menu's button with this id.
     Row(u8),
@@ -184,6 +187,8 @@ pub struct Facts<'a> {
     pub friends: bool,
     /// Replay is on: there is an editor to open.
     pub replays: bool,
+    /// A friend's world the player may join, by what may be shown of its address.
+    pub invite: Option<&'a str>,
 }
 
 /// What the menus of the whole screen keep.
@@ -262,6 +267,16 @@ impl Menus {
     /// Whether a tour covers the menu.
     pub fn is_touring(&self) -> bool {
         self.guide.is_on()
+    }
+
+    /// Whether every world and server is to be known, not only the last few.
+    pub fn wants_all(&self) -> bool {
+        self.lobby.space.is_open()
+    }
+
+    /// Shows the worlds or the servers as planets.
+    pub fn show_planets(&mut self, now: f64) {
+        self.lobby.space.go(true, now);
     }
 
     /// Whether typed keys belong to a field.

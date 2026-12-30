@@ -69,6 +69,18 @@ license.
   description of the behaviour, the Java SE API documentation and the textbook red-black tree, and checked against a
   JVM ([#6741](https://github.com/horizon-rust/horizon/issues/6741)).
 
+## Rustematica
+
+`extras/mods/schematics` is [Rustematica](https://github.com/Unknownday/rustematica) 1.4.1 by Unknownday, a Rust port of
+[Litematica](https://modrinth.com/mod/litematica) by masa. Both are under the GNU Lesser General Public License version 3
+(`extras/mods/schematics/LICENSE`). Vision's changes to it are listed in `extras/mods/schematics/VISION.md`.
+
+## Dreams Menu
+
+That worlds and servers can be planets round the player (`crates/vision-hub/src/menus/space.rs`) is an idea from Dreams
+Menu by MrDmCreeepeR, which [kwent](https://github.com/kwent-theking/dreams-menu-horizon) brought to Horizon. Nothing of
+either is included: Vision's planets, motion and code are its own.
+
 ## Polyfrost's mods
 
 Vision's own crates (`crates/vision-config`, `vision-hub`, `vision-hud`, `vision-media`, `vision-mods` and

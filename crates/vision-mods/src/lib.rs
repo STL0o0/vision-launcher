@@ -34,6 +34,8 @@ pub mod snow;
 pub mod sounds;
 pub mod team_colors;
 pub mod time_changer;
+pub mod schematics;
+pub mod trails;
 pub mod tweaks;
 pub mod views;
 pub mod watermark;
@@ -62,6 +64,8 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &damage_tint::DAMAGE_TINT,
         &glint::GLINT,
         &particles::PARTICLES,
+        &trails::TRAILS,
+        &schematics::SCHEMATICS,
         &color_saturation::COLOR_SATURATION,
         &motion_blur::MOTION_BLUR,
         &time_changer::TIME_CHANGER,
@@ -131,6 +135,7 @@ pub fn press(module: &str, key: &str) -> bool {
         ("glint", _) => glint::press(key),
         ("time_changer", _) => time_changer::press(key),
         ("particles", _) => particles::press(key),
+        ("schematics", _) => schematics::press(key),
         ("zoom", _) => zoom::press(key),
         ("nick_hider", _) => nick_hider::press(key),
         ("old_animations", _) => old::press(key),

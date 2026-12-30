@@ -11,6 +11,7 @@ horizon-client-render = { path = "../horizon-client-render" }
 vision-config = { path = "../vision-config" }
 vision-hub = { path = "../vision-hub" }
 vision-hud = { path = "../vision-hud" }
+vision-hush = { path = "../vision-hush" }
 vision-media = { path = "../vision-media" }
 vision-net = { path = "../vision-net" }
 vision-mods = { path = "../vision-mods" }

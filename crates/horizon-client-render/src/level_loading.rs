@@ -629,6 +629,8 @@ pub enum BackdropSpec {
         zoom_start: f32,
         exit_ease: Easing,
     },
+    /// Vision's: two lids close over the screen and open again, without a mark or a bar.
+    Eyelids,
 }
 
 /// How the overlay mark (logo / horizon pillars) enters and exits.
@@ -749,6 +751,21 @@ impl TransitionSpec {
         }
     }
 
+    /// Vision's eye: it closes over what is on the screen and opens on what was loaded.
+    pub const fn eye() -> Self {
+        let mut spec = Self::static_vanilla();
+        spec.timing = TimingSpec {
+            enter_ms: (crate::vision::blink::CLOSE * 1000.0) as u32,
+            min_total_ms: 450,
+            wait_for_full_bar: false,
+            full_hold_ms: 0,
+            bar_clear_ms: 150,
+            exit_ms: (crate::vision::blink::OPEN * 1000.0) as u32,
+        };
+        spec.backdrop = BackdropSpec::Eyelids;
+        spec
+    }
+
     /// Horizon's built-in default animated transition when `reloadAnimation` is enabled.
     pub const fn default_animated() -> Self {
         Self::portal_passthrough()
@@ -783,6 +800,7 @@ impl TransitionSpec {
                 *horizon_dissolve_end = horizon_dissolve_end.clamp(0.01, 1.0);
                 *zoom_start = zoom_start.clamp(0.0, 0.90);
             }
+            BackdropSpec::Eyelids => {}
         }
         if let MarkSpec::VanishingZoom {
             approach_from,
@@ -830,6 +848,8 @@ pub struct ReloadFrame {
     pub bar_alpha: Option<u8>,
     pub phase: OverlayPhase,
     spec: TransitionSpec,
+    /// Seconds since it was first drawn.
+    age: f32,
 }
 
 impl ReloadOverlay {
@@ -951,6 +971,7 @@ impl ReloadOverlay {
             bar_alpha,
             phase,
             spec,
+            age: elapsed(start) / 1000.0,
         }
     }
 }
@@ -990,6 +1011,8 @@ fn eval_backdrop_alpha(backdrop: &BackdropSpec, phase: OverlayPhase) -> u8 {
             }
         }
         (BackdropSpec::ApertureZoom { .. }, OverlayPhase::Exit { .. }) => 0,
+        // Never the whole screen before the lids have met.
+        (BackdropSpec::Eyelids, OverlayPhase::Enter { .. } | OverlayPhase::Exit { .. }) => 0,
         (_, OverlayPhase::Hold | OverlayPhase::BarClear { .. }) => 255,
     }
 }
@@ -1056,6 +1079,16 @@ impl ReloadFrame {
         style: &LoadingOverlayStyle,
         logo: &[LogoFill],
     ) {
+        if self.spec.backdrop == BackdropSpec::Eyelids {
+            use crate::vision::blink::{self, CLOSE, Lids};
+            let shut = (self.age - CLOSE).max(0.0);
+            let closed = match self.phase {
+                OverlayPhase::Enter { elapsed_ms } => blink::closing(elapsed_ms / 1000.0 / CLOSE),
+                OverlayPhase::Hold | OverlayPhase::BarClear { .. } => 1.0,
+                OverlayPhase::Exit { t } => blink::opening(t),
+            };
+            return blink::draw(batch, atlas, Lids { closed, shut }, Some(self.progress));
+        }
         let (w, h) = (batch.width, batch.height);
         let (_, _, half_width, logo_height) = logo_layout(w, h);
         let cx = ((w as i32) / 2) as f32;

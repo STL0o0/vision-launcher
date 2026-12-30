@@ -8,6 +8,7 @@ mod info;
 mod items;
 mod lyrics;
 mod media;
+pub mod minimap;
 mod online;
 mod picture;
 mod position;
@@ -26,6 +27,7 @@ pub static ALL: &[&Kind] = &[
     &strokes::MOUSE,
     &info::PING,
     &position::POSITION,
+    &minimap::MINIMAP,
     &compass::COMPASS,
     &compass::FACING,
     &info::BIOME,

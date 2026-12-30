@@ -36,10 +36,11 @@ pub struct GuiSize {
     pub size: [u32; 2],
 }
 
-/// Set in a requested GUI scale by a screen with a lot to show (the settings): the scale leaves
-/// at least [`ROOMY`] GUI pixels where the window has them, however large the player's own is.
+/// Set in a requested GUI scale by the settings: they are as large as the mods menu beside them,
+/// whatever the player's own scale is: about [`ROOMY`] GUI pixels, and never under scale 2 where
+/// that fits.
 pub const ROOMY_SCALE: u32 = 1 << 31;
-const ROOMY: [i32; 2] = [560, 330];
+const ROOMY: [f32; 2] = [960.0, 540.0];
 
 impl GuiSize {
     pub fn new(framebuffer: [u32; 2], max_scale: u32, enforce_unicode: bool) -> Self {
@@ -47,8 +48,9 @@ impl GuiSize {
         let wanted = (max_scale & !ROOMY_SCALE) as i32;
         let mut scale = calculate_scale(framebuffer, wanted, enforce_unicode);
         if max_scale & ROOMY_SCALE != 0 {
-            let room = (framebuffer[0] / ROOMY[0]).min(framebuffer[1] / ROOMY[1]);
-            scale = scale.min(room.max(1));
+            let room = (framebuffer[0] as f32 / ROOMY[0]).min(framebuffer[1] as f32 / ROOMY[1]);
+            let most = calculate_scale(framebuffer, 0, enforce_unicode);
+            scale = (room.round() as i32).max(2).min(most);
         }
         Self {
             scale: scale as u32,

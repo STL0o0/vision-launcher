@@ -1,0 +1,12 @@
+id = "rustematica"
+name = "Schematics"
+version = "1.4.1"
+description = "Shows .litematic and .schem builds in the world as ghost blocks, checks them, lists their materials and helps you place them. Press O. Rustematica by Unknownday, a port of Litematica by masa."
+authors = ["Unknownday", "masa"]
+license = "LGPL-3.0-only"
+credits = "Rustematica by Unknownday, a native port of Litematica by masa. Built in and restyled by Vision."
+api = "0.2"
+side = "client"
+builtin = true
+default_enabled = true
+capabilities = ["registries"]
