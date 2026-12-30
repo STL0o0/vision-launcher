@@ -338,7 +338,8 @@ fn clock(ui: &mut Ui, [x, y, w, h]: Rect) {
     ui.clip([x + 1.0, y + 1.0, w - 2.0, h - 2.0], |ui| {
         let strength = if night { 0.42 } else { 0.75 };
         // Round corners would cut the sweep off, so a rounded end stands in for its last bit.
-        let end = if ui.t.round > 0.0 { 6.0 } else { 1.0 };
+        // Square ones leave that to the clip.
+        let end = if ui.t.round > 0.0 { 6.0 } else { 0.0 };
         ui.c.sweep(
             [x + w * 0.35, y + 1.0, w * 0.65 - end, h - 2.0],
             fade(head, 0.0),
