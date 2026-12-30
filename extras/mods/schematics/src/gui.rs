@@ -724,22 +724,22 @@ fn build_schemas_tab(lb: &mut LayoutBuilder, state: &ModState, cx: f32, cy: f32,
             pick(lang, "No schematics loaded.", "Схемы не загружены."),
             COL_DIM,
         );
-        let dir = state.storage.schemas_dir().display().to_string();
-        let line2 = either(
+        // Short enough for the list's width: the folder itself is behind Open folder
+        let line2 = pick(
             lang,
-            format!("Use Import... or put .litematic/.schem files into: {}", dir),
-            format!("Нажмите Импорт или положите файлы .litematic/.schem в: {}", dir),
+            "Import a .litematic or .schem file,",
+            "Импортируйте .litematic или .schem",
         );
         lb.text(
             cx + 10.0,
             list_y + 22.0,
-            fit(&line2, max_chars(list_w - 20.0)),
+            fit(line2, max_chars(list_w - 20.0)),
             COL_MUTED,
         );
         let line3 = pick(
             lang,
-            "Files are picked up automatically (~2s); Reload forces refresh.",
-            "Файлы подхватываются автоматически (~2 с); Обновить перечитывает папку.",
+            "or put it into the folder yourself.",
+            "или положите файл в папку.",
         );
         lb.text(
             cx + 10.0,

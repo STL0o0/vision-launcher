@@ -1020,8 +1020,6 @@ pub const MARK_EDGE: f32 = 0.05;
 pub const MARK_GAP: f32 = 0.24;
 /// The letters after the mark.
 pub const NAME: &str = "VISION";
-/// The logo's size in GUI pixels, with the line under it.
-pub const LOGO: [f32; 2] = [98.0, 34.0];
 
 /// The character of an icon of [`icons`].
 pub fn icon(name: &str) -> Option<char> {

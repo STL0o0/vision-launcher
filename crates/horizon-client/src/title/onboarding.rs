@@ -295,7 +295,7 @@ impl Title {
         };
         let alpha = screen.alpha.get();
         super::fade_vertices_since(batch, from, alpha);
-        let x = ((w - crate::vision::LOGO[0]) / 2.0).floor();
+        let x = (w - crate::vision::logo_width(batch, atlas, 12.0)) / 2.0;
         crate::vision::logo(batch, atlas, x, 36.0);
     }
 }
