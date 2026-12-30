@@ -248,6 +248,12 @@ impl Canvas<'_> {
         self.round = round;
     }
 
+    /// A mark that is round like the corners are: a square with a Minecraft theme.
+    pub fn dot(&mut self, (x, y): (f32, f32), radius: f32, argb: u32) {
+        let side = 2.0 * radius;
+        self.rect([x - radius, y - radius, side, side], radius, argb);
+    }
+
     /// Square-cornered, from the `top` colour to the `bottom` one.
     pub fn fall(&mut self, rect: Rect, top: u32, bottom: u32) {
         let [x, y, w, h] = self.at(rect);

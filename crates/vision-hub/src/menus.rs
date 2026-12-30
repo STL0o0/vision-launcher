@@ -17,7 +17,6 @@ use crate::{
     canvas::{Canvas, Place, Rect, Slant, inside},
     prefs::PauseStyle,
     shell::Frame,
-    theme::{Palette, Theme},
     tour::{Guide, Step},
     ui::{Event, Memory, Mouse, Request, SLOW, Ui, id},
 };
@@ -248,21 +247,6 @@ pub fn logo_place(screen: (f32, f32), gui: f32) -> [f32; 3] {
     [x, y, kit::LOGO * place.scale]
 }
 
-/// The menus' colours: these lie over a world, so a light theme lends only its accent.
-fn colours() -> Theme {
-    let theme = PREFS.get().theme();
-    if theme.light {
-        Theme {
-            accent: theme.accent,
-            on_accent: theme.on_accent,
-            round: theme.round,
-            ..Palette::Dark.theme()
-        }
-    } else {
-        theme
-    }
-}
-
 impl Menus {
     /// Whether a tour covers the menu.
     pub fn is_touring(&self) -> bool {
@@ -345,7 +329,7 @@ impl Menus {
         let mut events = frame.events;
         let mouse = self.steer(&mut events, place.to_design(frame.mouse));
         self.guide.keys(&mut events, frame.now);
-        let theme = colours();
+        let theme = PREFS.get().theme();
         let canvas = Canvas {
             batch: frame.batch,
             atlas: frame.atlas,

@@ -13,11 +13,11 @@ settings! {
     pub struct Sprint in SPRINT = ("toggle_sprint", "Toggle Sprint",
         "Sprint and sneak with a single press, faster creative flight, and a HUD that says what is on.",
         Category::Combat, "on", icon = "lightning-01") {
-        on: bool = true => Opt::switch("Enabled"),
+        on: bool = false => Opt::switch("Enabled"),
         no_double_tap: bool = false => Opt::switch("Disable W-Tap Sprint")
             .about("Pressing forward twice doesn't start a sprint."),
-        sprint: bool = false => Opt::switch("Enable Toggle Sprint")
-            .about("The same as Minecraft's own Sprint option in its controls.")
+        sprint: bool = false => Opt::switch("Toggle Sprint")
+            .about("Press sprint once to keep sprinting. The same as Minecraft's own Sprint option in its controls.")
             .at("General", "Toggle Sprint"),
         always: bool = false => Opt::switch("Always Sprint")
             .at("General", "Toggle Sprint").needs("sprint"),
@@ -102,8 +102,10 @@ struct Toggler {
     flew: bool,
     held: [bool; 2],
     now: Moment,
-    /// The options of the game as they were last seen.
+    /// The options of the game as they were last seen; none while the mod is off.
     options: Option<[bool; 2]>,
+    /// Whether the mod was on when it was last looked at.
+    was_on: Option<bool>,
 }
 
 static TOGGLER: Mutex<Toggler> = Mutex::new(Toggler {
@@ -118,6 +120,7 @@ static TOGGLER: Mutex<Toggler> = Mutex::new(Toggler {
         no_boost: false,
     },
     options: None,
+    was_on: None,
 });
 
 impl Toggler {
@@ -167,24 +170,38 @@ fn toggler<T>(what: impl FnOnce(&mut Toggler) -> T) -> T {
     what(&mut TOGGLER.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// Keeps Minecraft's own toggle options (sneak, sprint) and the mod's the same: whichever changed
-/// last counts. Returns what the game's options have to be, when they are not.
+/// Keeps Minecraft's own toggle options (sneak, sprint) and the mod's the same while it is on:
+/// whichever changed last counts. Returns what the game's options have to be, when they are not.
+///
+/// Turning the mod on is enough to toggle sprint: it needs no second switch. Turning it off takes
+/// the game's options back too, or the keys would go on toggling.
 pub fn options(game: [bool; 2]) -> Option<[bool; 2]> {
     let s = SPRINT.get();
-    let own = [s.sneak, s.sprint];
     toggler(|t| {
-        // At the start the game's options count: other launchers and mods know those.
-        if t.options.is_none_or(|last| last != game) {
-            t.options = Some(game);
-            if own != game {
-                SPRINT.change(|s| [s.sneak, s.sprint] = game);
-            }
-            return None;
+        let was_on = t.was_on.replace(s.on);
+        if !s.on {
+            t.options = None;
+            return (was_on == Some(true) && game != [false; 2]).then_some([false; 2]);
         }
-        (own != game).then(|| {
-            t.options = Some(own);
-            own
-        })
+        let mut own = [s.sneak, s.sprint];
+        if was_on == Some(false) {
+            own = [own[0] || game[0], own[1] || game[1]];
+            if own == [false; 2] {
+                own[SPRINT_KEY] = true;
+            }
+        } else if t.options.is_none_or(|last| last != game) {
+            // At the start the game's options count: other launchers and mods know those.
+            own = game;
+        }
+        // Left on from another day with nothing to do, it is there to toggle sprint.
+        if was_on.is_none() && own == [false; 2] && !s.fly_boost && !s.no_double_tap {
+            own[SPRINT_KEY] = true;
+        }
+        if own != [s.sneak, s.sprint] {
+            SPRINT.change(|s| [s.sneak, s.sprint] = own);
+        }
+        t.options = Some(own);
+        (own != game).then_some(own)
     })
 }
 
@@ -449,6 +466,12 @@ mod tests {
             ..Moment::default()
         }
     }
+    fn on() -> Sprint {
+        Sprint {
+            on: true,
+            ..Sprint::default()
+        }
+    }
     const NONE: [bool; 2] = [false; 2];
     const CTRL: [bool; 2] = [false, true];
     const SHIFT: [bool; 2] = [true, false];
@@ -459,7 +482,7 @@ mod tests {
             Toggler::default(),
             Sprint {
                 sprint: true,
-                ..Sprint::default()
+                ..on()
             },
         );
         assert_eq!(t.wants(&Sprint::default(), SPRINT_KEY), None);
@@ -496,7 +519,7 @@ mod tests {
             Sprint {
                 sneak: true,
                 sneak_key: true,
-                ..Sprint::default()
+                ..on()
             },
         );
         t.input(&mut s, playing(SHIFT));
@@ -520,7 +543,7 @@ mod tests {
             Sprint {
                 sprint: true,
                 always: true,
-                ..Sprint::default()
+                ..on()
             },
         );
         t.input(&mut s, playing(CTRL));
@@ -537,7 +560,7 @@ mod tests {
                 sneak_on: true,
                 sprint: true,
                 fly_boost: true,
-                ..Sprint::default()
+                ..on()
             },
         );
         let fly = |down| Moment {
@@ -569,7 +592,7 @@ mod tests {
     fn the_hud_says_how() {
         let mut s = Sprint {
             sprint: true,
-            ..Sprint::default()
+            ..on()
         };
         let mut t = Toggler {
             now: playing(NONE),
@@ -622,13 +645,35 @@ mod tests {
 
     #[test]
     fn the_games_options_and_the_mods_are_one() {
+        // Off: the game's options are the game's.
         assert_eq!(options([false, true]), None);
+        assert!(!SPRINT.get().sprint);
+        assert_eq!(options([false, false]), None);
+        // The mod's own switch is all it takes.
+        SPRINT.change(|s| s.on = true);
+        assert_eq!(options([false, false]), Some([false, true]));
         assert!(SPRINT.get().sprint);
         assert_eq!(options([false, true]), None);
         SPRINT.change(|s| s.sneak = true);
         assert_eq!(options([false, true]), Some([true, true]));
         assert_eq!(options([true, true]), None);
+        // Changed among the game's controls.
+        assert_eq!(options([true, false]), None);
+        assert!(SPRINT.get().sneak && !SPRINT.get().sprint);
+        // Off again gives the keys back, and on again brings back what was chosen.
+        SPRINT.change(|s| s.on = false);
+        assert_eq!(options([true, false]), Some([false, false]));
         assert_eq!(options([false, false]), None);
-        assert!(!SPRINT.get().sneak && !SPRINT.get().sprint);
+        SPRINT.change(|s| s.on = true);
+        assert_eq!(options([false, false]), Some([true, false]));
+        // Left on from another day with nothing to do, it toggles sprint, until that is taken off.
+        SPRINT.change(|s| *s = on());
+        toggler(|t| *t = Toggler::default());
+        assert_eq!(options([false, false]), Some([false, true]));
+        assert_eq!(options([false, true]), None);
+        SPRINT.change(|s| s.sprint = false);
+        assert_eq!(options([false, true]), Some([false, false]));
+        assert_eq!(options([false, false]), None);
+        SPRINT.change(|s| *s = Sprint::default());
     }
 }

@@ -406,7 +406,7 @@ enum BitmapGlyph {
 }
 /// `TrueTypeGlyphProvider`.
 struct TrueType {
-    font: ab_glyph::FontVec,
+    font: ab_glyph::FontArc,
     /// Canonical codepoint per glyph ID from `ab_glyph::Font::codepoint_ids()`,
     /// preserving the exact first-codepoint-per-glyph set without a per-char `HashMap`.
     canonical: Box<[Option<char>]>,
@@ -420,8 +420,12 @@ struct TrueType {
     shift: (f32, f32),
     /// Vision's own font, whose oversampling follows the GUI scale.
     vision: bool,
+    /// The one of every text, which the player chooses (`vision::fonts`).
+    main: bool,
     /// Its size is in window pixels, so only its oversampling follows the GUI scale.
     window_size: bool,
+    /// The side of the squares its glyphs are drawn in, and the glyphs that stay smooth.
+    pixels: Option<(u32, Vec<ab_glyph::GlyphId>)>,
 }
 enum Provider {
     Space(Filter, HashMap<char, f32>),
@@ -504,6 +508,8 @@ pub struct Font {
     pub japanese: bool,
     /// The game's font in place of Vision's ([`Font::set_minecraft`]).
     minecraft: bool,
+    /// `vision::fonts::serial` as the fonts here were read.
+    chosen: u32,
 }
 #[inline]
 fn parse_hex_digit(b: u8) -> Option<u32> {
@@ -1206,22 +1212,25 @@ fn strip_pixels(
 /// `font/`, its Unicode characters but the `skip` ones.
 fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<TrueType> {
     let file = p["file"].as_str()?;
-    let data = if let Some(own) = crate::vision::font_file(file) {
-        own.to_vec()
+    let own = crate::vision::letters(file);
+    let vision = own.is_some();
+    let (font, fit) = if let Some(own) = own {
+        (own.font, own.fit)
     } else {
-        source
+        let data = source
             .read(&resource_path(file, "font", ""))
             .map_err(|e| log::warn!("font file {file}: {e}"))
-            .ok()?
+            .ok()?;
+        // FT_Get_Font_Format must say TrueType: CFF outlines ("OTTO") are refused.
+        if data.starts_with(b"OTTO") {
+            log::warn!("font file {file} is not in TTF format");
+            return None;
+        }
+        let font = ab_glyph::FontArc::try_from_vec(data)
+            .map_err(|e| log::warn!("font file {file}: {e}"))
+            .ok()?;
+        (font, 1.0)
     };
-    // FT_Get_Font_Format must say TrueType: CFF outlines ("OTTO") are refused.
-    if data.starts_with(b"OTTO") {
-        log::warn!("font file {file} is not in TTF format");
-        return None;
-    }
-    let font = ab_glyph::FontVec::try_from_vec(data)
-        .map_err(|e| log::warn!("font file {file}: {e}"))
-        .ok()?;
     let size = p["size"].as_f64().unwrap_or(11.0) as f32;
     let oversample = p["oversample"].as_f64().unwrap_or(1.0) as f32;
     let shift = p["shift"].as_array().map_or((0.0, 0.0), |s| {
@@ -1264,16 +1273,30 @@ fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<True
             overrides.push((c, id));
         }
     }
+    // A font of capitals alone writes everything in them.
+    for c in 'a'..='z' {
+        let capital = font.glyph_id(c.to_ascii_uppercase());
+        if vision && font.glyph_id(c).0 == 0 && capital.0 != 0 {
+            overrides.push((c, capital));
+        }
+    }
     let used_len = canonical
         .iter()
         .rposition(Option::is_some)
         .map_or(0, |i| i + 1);
     canonical.truncate(used_len);
     overrides.sort_unstable_by_key(|(c, _)| *c);
-    let pixels_per_em = (size * oversample).round();
+    let pixels_per_em = (size * oversample).round() * fit;
     // ab_glyph scales by the font's height; FreeType by its em.
     let units = font.units_per_em().unwrap_or(1000.0);
     let scale = ab_glyph::PxScale::from(pixels_per_em * font.height_unscaled() / units);
+    // A twentieth of the em is about as wide as the icons' lines. The logo stays as it is.
+    let pixels = (file == crate::vision::PIXEL_ICONS).then(|| {
+        let logo = ["logo", "logo-low", "logo-name"];
+        let ids = logo.iter().filter_map(|name| crate::vision::icon(name));
+        let side = (pixels_per_em / 20.0).round().max(1.0) as u32;
+        (side, ids.map(|c| font.glyph_id(c)).collect())
+    });
     Some(TrueType {
         font,
         canonical: canonical.into_boxed_slice(),
@@ -1281,8 +1304,10 @@ fn load_true_type(source: &ResourceSource, p: &serde_json::Value) -> Option<True
         scale,
         oversample,
         shift: (shift.0 * oversample, shift.1 * oversample),
-        vision: crate::vision::font_file(file).is_some(),
+        vision,
+        main: file == crate::vision::FONT_FILE,
         window_size: p["window_size"] == true,
+        pixels,
     })
 }
 /// Result of checking a TrueType glyph's scaled outline against the atlas bounds.
@@ -1355,12 +1380,12 @@ impl TrueType {
             advance,
             offset,
         };
-        let (outline, w, h) = match self.outline_for_atlas(id, max) {
+        let (outline, mut w, mut h) = match self.outline_for_atlas(id, max) {
             TrueTypeOutline::Empty => return Some((empty, None)),
             TrueTypeOutline::Oversized => return None,
             TrueTypeOutline::Drawable(outline, w, h) => (outline, w, h),
         };
-        let bounds = outline.px_bounds();
+        let mut from = outline.px_bounds().min;
         let components = if grayscale { 1 } else { 4 };
         let mut rgba = vec![0u8; w as usize * h as usize * components];
         outline.draw(|x, y, coverage| {
@@ -1372,10 +1397,21 @@ impl TrueType {
             let i = (y * w + x) as usize * components;
             rgba[i..i + components].fill(v);
         });
+        if let Some((side, smooth)) = &self.pixels
+            && !smooth.contains(&id)
+            && w.next_multiple_of(*side) <= max.0
+            && h.next_multiple_of(*side) <= max.1
+        {
+            let (square, moved);
+            (square, rgba, moved) = in_squares((w, h), &rgba, components, *side);
+            (w, h) = square;
+            from.x -= moved.0 as f32;
+            from.y -= moved.1 as f32;
+        }
         let os = self.oversample;
         // GlyphBitmap: bitmap_left / bitmap_top over the oversampling, and
         // top = 7 - bearingTop.
-        let (left, top) = (bounds.min.x / os, 7.0 + bounds.min.y / os);
+        let (left, top) = (from.x / os, 7.0 + from.y / os);
         Some((
             Glyph {
                 rect: None,
@@ -1389,6 +1425,37 @@ impl TrueType {
             Some((w, h, rgba)),
         ))
     }
+}
+/// A glyph as squares `side` pixels wide, each full or empty: its new size, its texels, and how
+/// far it grew to the left and the top.
+fn in_squares(
+    (w, h): (u32, u32),
+    from: &[u8],
+    components: usize,
+    side: u32,
+) -> ((u32, u32), Vec<u8>, (u32, u32)) {
+    let (wide, high) = (w.next_multiple_of(side), h.next_multiple_of(side));
+    let (left, top) = ((wide - w) / 2, (high - h) / 2);
+    let at = |x: u32, y: u32| {
+        let inside = (left..left + w).contains(&x) && (top..top + h).contains(&y);
+        let i = || ((y - top) * w + x - left) as usize * components;
+        if inside { u32::from(from[i()]) } else { 0 }
+    };
+    let mut out = vec![0; wide as usize * high as usize * components];
+    for row in (0..high).step_by(side as usize) {
+        for col in (0..wide).step_by(side as usize) {
+            let cells = || (row..row + side).flat_map(|y| (col..col + side).map(move |x| (x, y)));
+            let sum: u32 = cells().map(|(x, y)| at(x, y)).sum();
+            // Two fifths covered is enough, or thin lines would break.
+            if sum * 5 >= 255 * 2 * side * side {
+                for (x, y) in cells() {
+                    let i = (y * wide + x) as usize * components;
+                    out[i..i + components].fill(255);
+                }
+            }
+        }
+    }
+    ((wide, high), out, (left, top))
 }
 /// Load a Unihex archive and apply `size_overrides`.
 ///
@@ -1705,6 +1772,7 @@ impl Font {
             uniform: false,
             japanese: false,
             minecraft: false,
+            chosen: crate::vision::fonts::serial(),
         };
         // A server's region games each have a metrics font, and most never measure
         // any text: theirs is read on first use.
@@ -1755,6 +1823,31 @@ impl Font {
             self.reset_cache();
         }
         changes
+    }
+    /// Takes over the font the player chose (`vision::fonts`), once it was read, for every text.
+    /// Whether it is another than before.
+    pub fn follow_choice(&mut self) -> bool {
+        let now = crate::vision::fonts::serial();
+        if self.chosen == now {
+            return false;
+        }
+        self.chosen = now;
+        self.forget_sized();
+        let main = crate::vision::font_providers(DEFAULT).into_iter().next();
+        if let Some(main) = main {
+            for (_, set) in &mut self.cache.borrow_mut().sets {
+                for provider in &mut set.providers {
+                    if let Provider::TrueType(_, font) = provider
+                        && font.main
+                        && let Some(new) = load_true_type(&self.source, &main)
+                    {
+                        **font = new;
+                    }
+                }
+            }
+        }
+        self.reset_cache();
+        true
     }
     /// Drops the fonts read at a size in window pixels: they are read again on first use.
     fn forget_sized(&self) {
@@ -1865,6 +1958,18 @@ impl Font {
     /// waits for the frame boundary because quads already queued hold the old
     /// rects.
     pub fn begin_frame(&self, gui_scale: f32) {
+        // Whole font files, which the list of fonts reads as it is scrolled.
+        const MOST: usize = 40;
+        let listed = |id: &str| {
+            let name = id.strip_prefix(crate::vision::SIZED);
+            name.is_some_and(|name| name.starts_with(crate::vision::FACE))
+        };
+        let many = |ids: &mut dyn Iterator<Item = &String>| ids.filter(|id| listed(id)).count();
+        let pages = self.pages.borrow().as_ref().map_or(0, |p| many(&mut p.sets.keys()));
+        let read = many(&mut self.cache.borrow().sets.iter().map(|(id, _)| id));
+        if pages.max(read) > MOST {
+            self.forget(listed);
+        }
         if crate::vision::set_font_scale(gui_scale) {
             let os = crate::vision::font_scale();
             for (_, set) in &mut self.cache.borrow_mut().sets {

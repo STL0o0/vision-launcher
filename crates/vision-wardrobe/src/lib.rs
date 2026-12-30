@@ -4,13 +4,11 @@
 #![forbid(unsafe_code)]
 pub mod cape;
 pub mod laby;
-mod shelf;
 pub mod skin;
 
 use cape::Cape;
 use laby::{Found, Search};
 use serde_json::{Value, json};
-use shelf::Shelf;
 use skin::Drawing;
 use std::{
     cell::RefCell,
@@ -25,6 +23,7 @@ use std::{
 };
 use vision_config::{Category, Opt, settings};
 use vision_hud::photo::{Photo, Ready};
+use vision_net::shelf::Shelf;
 
 settings! {
     pub struct Settings in WARDROBE = ("wardrobe", "Wardrobe",

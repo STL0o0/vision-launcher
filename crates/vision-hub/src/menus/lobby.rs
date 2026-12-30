@@ -156,7 +156,7 @@ impl Menus {
         }
         ui.glass(rect, 8.0);
         let mid = (feet.0, rect[1] + 14.0);
-        ui.text(&name, mid, LABEL, Align::Centre, 0xFFFF_FFFF);
+        ui.text(&name, mid, LABEL, Align::Centre, ui.t.bright());
     }
 
     pub(super) fn ask(ui: &mut Ui, open: Open) {
@@ -166,7 +166,7 @@ impl Menus {
     fn lobby_nav(&mut self, ui: &mut Ui, facts: &Facts, _prefs: &Prefs) {
         let w = ui.bounds[2];
         if facts.opened >= 1.0 {
-            ui.c.logo((MARGIN, NAV / 2.0), LOGO, 0xFFFF_FFFF);
+            ui.c.logo((MARGIN, NAV / 2.0), LOGO, ui.t.bright());
         }
         let tabs = [
             ("Play", ""),
@@ -252,7 +252,7 @@ impl Menus {
         let rect = [w / 2.0 - half - 8.0, h - 26.0, 2.0 * half + 16.0, 22.0];
         let touch = ui.touch(id("notice"), rect);
         let lit = ui.flag(id("notice lit"), touch.over);
-        let ink = fade(0xFFFF_FFFF, 0.55 + 0.45 * lit);
+        let ink = fade(ui.t.bright(), 0.55 + 0.45 * lit);
         ui.text(text, (w / 2.0, h - 15.0), SMALL, Align::Centre, ink);
         if touch.clicked {
             Self::ask(ui, Open::Credits);
@@ -413,7 +413,7 @@ impl Menus {
 
         // The others, a click away, and the way to all of them.
         let row = y + uh - 66.0;
-        ui.c.rect([x + 1.0, row - 12.0, uw - 2.0, 1.0], 0.0, 0x14FF_FFFF);
+        ui.c.rect([x + 1.0, row - 12.0, uw - 2.0, 1.0], 0.0, fade(ui.t.bright(), 0.08));
         if !spots.is_empty() {
             ui.eyebrow("Recent", (left, row));
         }
@@ -425,7 +425,7 @@ impl Menus {
             let lit = ui.flag(id(("quick lit", i)), touch.over || on);
             ui.icon_box(tile, spot.picture.as_ref(), icon);
             let ring = crate::canvas::inset(tile, -2.0);
-            let ink = if on { ui.t.accent } else { 0xFFFF_FFFF };
+            let ink = if on { ui.t.accent } else { ui.t.bright() };
             ui.c.outline(ring, 7.0, 1.5, fade(ink, lit));
             ui.tip(tile, &spot.name);
             if touch.clicked {
@@ -490,7 +490,7 @@ impl Menus {
         ui.face_at([bar[0] + 11.0, mid - 15.0, 30.0, 30.0]);
         let name = ui.host.player();
         let room = bar[2] - 62.0;
-        ui.text_in(&name, (bar[0] + 52.0, mid - 8.0), room, LABEL, 0xFFFF_FFFF);
+        ui.text_in(&name, (bar[0] + 52.0, mid - 8.0), room, LABEL, ui.t.bright());
         let version = ui.host.version();
         ui.text_in(
             &version,
@@ -559,7 +559,7 @@ impl Ui<'_> {
                     .enumerate()
             {
                 let at = (at.0, y + i as f32 * 17.0);
-                ui.text(line, at, SMALL, Align::Left, 0xFFC6_CCDA);
+                ui.text(line, at, SMALL, Align::Left, ui.t.soft());
             }
         };
         match &spot.state {

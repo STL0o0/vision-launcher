@@ -53,6 +53,14 @@ impl Game<'_> {
         }
     }
 
+    /// A key of the automation socket, which sends no window event.
+    pub(in crate::game) fn vision_agent_key(&mut self, key: KeyCode, down: bool) {
+        if let Some(name) = horizon_client::keybinds::key_name(key) {
+            with(|v| v.hold(name, down));
+            self.vision_toggles();
+        }
+    }
+
     fn vision_moment(&self) -> sprint::Moment {
         sprint::Moment {
             down: TOGGLED.map(|(control, _)| self.vision_key_down(control)),

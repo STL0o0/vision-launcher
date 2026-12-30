@@ -243,9 +243,16 @@ impl Look {
             Heft::Medium => 1,
             Heft::Bold => 2,
         };
+        let weight = match (self.font, weight) {
+            // The menu's font is the chosen one.
+            (Font::Menu, 0) => Weight::Regular,
+            (Font::Menu, 1) => Weight::Medium,
+            (Font::Menu, _) => Weight::SemiBold,
+            _ => Weight::Own(weight),
+        };
         Type {
             size: 8.0 * k,
-            weight: Weight::Own(weight),
+            weight,
         }
     }
     pub fn cut(&self) -> Type {

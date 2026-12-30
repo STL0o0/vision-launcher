@@ -66,7 +66,7 @@ impl<V: Send + 'static> Shelf<V> {
                 _ = give.send((of, made));
             };
             let started = std::thread::Builder::new()
-                .name("vision-wardrobe".into())
+                .name("vision-pictures".into())
                 .spawn(run);
             if started.is_ok() {
                 self.busy.insert(name);

@@ -65,7 +65,7 @@ impl Menus {
         let mut open = !ui.take_key("key.keyboard.escape", 0);
         let all @ [_, _, w, h] = ui.bounds;
         ui.c.blur(all, 0.0, 14.0 * shown);
-        ui.c.rect(all, 0.0, fade(0xFF0B_0F13, 0.55 * shown));
+        ui.c.rect(all, 0.0, fade(ui.t.night(), 0.55 * shown));
         let wide = WIDE.min(w - 2.0 * MARGIN);
         let high = HIGH.min(h - 2.0 * MARGIN);
         let card = [

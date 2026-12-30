@@ -45,6 +45,7 @@ impl Game<'_> {
         self.settings.menu_scale = if inventory { screens::scale() } else { None };
         horizon_client::vision::panels(screens::opacity());
         horizon_client::vision::set_look(vision_client::settings_look());
+        self.map_patches.extend(self.gui.atlas.themed());
         horizon_client::vision::share(vision_client::shares_mark());
         self.vision_slow_frame();
         self.vision_extras_frame();

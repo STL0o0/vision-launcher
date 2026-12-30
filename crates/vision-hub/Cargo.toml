@@ -13,6 +13,7 @@ horizon-client-render = { path = "../horizon-client-render" }
 vision-config = { path = "../vision-config" }
 vision-hud = { path = "../vision-hud" }
 vision-media = { path = "../vision-media" }
+vision-packs = { path = "../vision-packs" }
 vision-mods = { path = "../vision-mods" }
 vision-search = { path = "../vision-search" }
 vision-wardrobe = { path = "../vision-wardrobe" }

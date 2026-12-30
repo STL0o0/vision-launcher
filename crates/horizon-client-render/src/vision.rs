@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 pub mod blink;
 pub mod emoji;
+pub mod fonts;
 pub mod heads;
 pub mod icons;
 
@@ -54,6 +55,8 @@ pub struct Look {
     pub glows: bool,
     /// What corners are rounded by, times this.
     pub round: f32,
+    /// A Minecraft theme: square corners everywhere and icons of pixels.
+    pub pixel: bool,
 }
 const DARK: Look = Look {
     page: 0xC411_171C,
@@ -74,12 +77,18 @@ const DARK: Look = Look {
     light: false,
     glows: true,
     round: 1.0,
+    pixel: false,
 };
 static LOOK: std::sync::RwLock<Look> = std::sync::RwLock::new(DARK);
+static TONES: std::sync::RwLock<Tones> = std::sync::RwLock::new(VISION);
+/// [`Look::pixel`], which every icon asks for.
+static PIXELS: AtomicBool = AtomicBool::new(false);
 
 /// Gives the settings pages, and the accent of every other menu, the theme of the mods menu.
 pub fn set_look(look: Look) {
     if self::look() != look {
+        PIXELS.store(look.pixel, Ordering::Relaxed);
+        *TONES.write().unwrap_or_else(|e| e.into_inner()) = Tones::of(&look);
         *LOOK.write().unwrap_or_else(|e| e.into_inner()) = look;
     }
 }
@@ -112,12 +121,151 @@ fn round(radius: f32) -> f32 {
     radius * look().round
 }
 
+/// The theme's colours for the game's own menus, as `0xRRGGBB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tones {
+    pub page: u32,
+    pub elevated: u32,
+    pub component: u32,
+    pub hover: u32,
+    pub text: u32,
+    /// Between the text and the muted one.
+    pub soft: u32,
+    pub muted: u32,
+    /// Labels on inventory panels.
+    label: u32,
+    /// What thin lines and washes are of, nearly see-through.
+    line: u32,
+    /// An inventory's slots, the edges of its panels and the outline round them.
+    slot: u32,
+    edge: u32,
+    deep: u32,
+    /// Rows pointed at, and ones that can't be used.
+    row_lit: u32,
+    row_dim: u32,
+    ready: u32,
+    ready_lit: u32,
+    ready_dim: u32,
+    pub accent: u32,
+    pub light: bool,
+}
+/// Vision's own dark, which the player starts with.
+const VISION: Tones = Tones {
+    page: PAGE,
+    elevated: ELEVATED,
+    component: COMPONENT,
+    hover: COMPONENT_HOVER,
+    text: TEXT,
+    soft: 0xC9D0F5,
+    muted: MUTED,
+    label: 0xB9C0D6,
+    line: 0xFFFFFF,
+    slot: 0x0E1317,
+    edge: 0x2C3843,
+    deep: 0x0A0E12,
+    row_lit: 0x3A4957,
+    row_dim: 0x131A20,
+    ready: 0x2B44B8,
+    ready_lit: ACCENT_HOVER,
+    ready_dim: 0x1C2F80,
+    accent: 0x405DFF,
+    light: false,
+};
+/// From one `0xRRGGBB` to another.
+fn between(from: u32, to: u32, t: f32) -> u32 {
+    let part = |shift: u32| {
+        let (a, b) = ((from >> shift & 0xFF) as f32, (to >> shift & 0xFF) as f32);
+        ((a + (b - a) * t).round() as u32) << shift
+    };
+    part(16) | part(8) | part(0)
+}
+impl Tones {
+    fn of(l: &Look) -> Self {
+        let rgb = |argb: u32| argb & 0x00FF_FFFF;
+        let accent = rgb(l.accent);
+        let black = |c, t| between(c, 0, t);
+        let base = [l.page, l.control, l.popup, l.text].map(rgb)
+            == [DARK.page, DARK.control, DARK.popup, DARK.text].map(rgb);
+        if base {
+            if accent == VISION.accent {
+                return VISION;
+            }
+            return Self {
+                ready: black(accent, 0.3),
+                ready_lit: accent,
+                ready_dim: black(accent, 0.55),
+                accent,
+                ..VISION
+            };
+        }
+        let (page, popup, control) = (rgb(l.page), rgb(l.popup), rgb(l.control));
+        let (text, muted) = (rgb(l.text), rgb(l.muted));
+        let pick = |light, dark| if l.light { light } else { dark };
+        Self {
+            page,
+            elevated: popup,
+            component: between(control, text, 0.04),
+            hover: between(control, text, 0.12),
+            text,
+            soft: between(muted, text, 0.7),
+            muted,
+            label: between(muted, text, 0.6),
+            line: pick(text, 0xFFFFFF),
+            slot: pick(between(popup, text, 0.14), black(page, 0.25)),
+            edge: between(control, text, pick(22, 10) as f32 / 100.0),
+            deep: pick(between(popup, text, 0.45), black(page, 0.45)),
+            row_lit: between(control, text, 0.24),
+            row_dim: pick(between(popup, text, 0.07), black(page, 0.12)),
+            ready: pick(between(accent, 0xFFFFFF, 0.35), black(accent, 0.3)),
+            ready_lit: accent,
+            ready_dim: pick(between(accent, 0xFFFFFF, 0.6), black(accent, 0.55)),
+            accent,
+            light: l.light,
+        }
+    }
+}
+pub fn tones() -> Tones {
+    *TONES.read().unwrap_or_else(|e| e.into_inner())
+}
+/// Text the game writes in light colours, on a light theme's panels: greys between the theme's
+/// two inks, and colours as dark as can be read there.
+pub fn on_light(color: u32) -> u32 {
+    let [r, g, b, a] = color.to_le_bytes();
+    let [r, g, b] = [r, g, b].map(f32::from);
+    let bright = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+    // One step off white is text on the accent.
+    if bright < 0.42 || color & 0x00FF_FFFF == hex(0xFFFFFE, 0) {
+        return color;
+    }
+    let tones = tones();
+    if r.max(g).max(b) - r.min(g).min(b) < 40.0 {
+        let ink = between(tones.muted, tones.text, ((bright - 0.6) / 0.4).clamp(0.0, 1.0));
+        return hex(ink, u32::from(a));
+    }
+    let dim = |c: f32| (c * 0.36 / bright).round() as u8;
+    rgba(dim(r), dim(g), dim(b), a)
+}
+/// A light theme's panel was drawn: text over it has to be dark.
+pub fn over_panel(batch: &mut HudBatch, texture: &str) {
+    batch.light |= tones().light && is_panel(texture);
+}
+
 /// Labels on inventory panels, which vanilla writes in dark grey on light grey.
-pub const PANEL_LABEL: u32 = hex(0xB9C0D6, 255);
+pub fn panel_label() -> u32 {
+    hex(tones().label, 255)
+}
 
 /// Corner radii in GUI pixels.
 pub const RADIUS: f32 = 4.0;
 pub const RADIUS_CARD: f32 = 7.0;
+/// A corner of the game's own menus: square with a Minecraft theme.
+pub fn corner(radius: f32) -> f32 {
+    if PIXELS.load(Ordering::Relaxed) {
+        0.0
+    } else {
+        radius
+    }
+}
 
 /// `color` seen through `tint`: a caller's fade or grey still applies to a drawn widget.
 fn tinted(color: u32, tint: u32) -> u32 {
@@ -172,40 +320,41 @@ pub fn shaded(batch: &mut HudBatch, atlas: &HudAtlas, corners: [[f32; 2]; 4], co
 
 /// A raised card: dialogs, tooltips, toasts and the panel behind a menu's buttons.
 pub fn card(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32) {
+    batch.light |= tones().light;
     rounded(
         batch,
         atlas,
         rect,
-        RADIUS_CARD,
-        tinted(hex(ELEVATED, 240), tint),
+        corner(RADIUS_CARD),
+        tinted(hex(tones().elevated, 240), tint),
     );
     border(
         batch,
         atlas,
         rect,
-        RADIUS_CARD,
-        tinted(hex(0xFFFFFF, 28), tint),
+        corner(RADIUS_CARD),
+        tinted(hex(tones().line, 28), tint),
     );
 }
 
 /// The chosen row of a list.
 pub fn selection(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], focused: bool) {
-    rounded(batch, atlas, rect, RADIUS, hex(COMPONENT, 235));
+    rounded(batch, atlas, rect, corner(RADIUS), hex(tones().component, 235));
     let edge = if horizon_hooks::look::old::get().grey_choice {
         hex(0x808080, 255)
     } else if focused {
         hex(accents()[1], 255)
     } else {
-        hex(0xFFFFFF, 60)
+        hex(tones().line, 60)
     };
-    border(batch, atlas, rect, RADIUS, edge);
+    border(batch, atlas, rect, corner(RADIUS), edge);
 }
 
 /// The main action of a screen, drawn over its button: the accent colour.
 pub fn primary(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], hover: bool) {
     let face = if hover { accents()[1] } else { accents()[0] };
-    rounded(batch, atlas, rect, RADIUS, hex(face, 255));
-    border(batch, atlas, rect, RADIUS, hex(0xFFFFFF, 40));
+    rounded(batch, atlas, rect, corner(RADIUS), hex(face, 255));
+    border(batch, atlas, rect, corner(RADIUS), hex(0xFFFFFF, 40));
 }
 
 /// Light around `rect`, `strength` from 0 to 1.
@@ -213,7 +362,7 @@ pub fn halo(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], stre
     for (grow, alpha) in [(4.0, 16.0), (2.5, 26.0), (1.0, 48.0)] {
         let around = [x - grow, y - grow, w + 2.0 * grow, h + 2.0 * grow];
         let alpha = (alpha * strength.clamp(0.0, 1.0)) as u32;
-        rounded(batch, atlas, around, RADIUS + grow, hex(GLOW, alpha));
+        rounded(batch, atlas, around, corner(RADIUS + grow), hex(GLOW, alpha));
     }
 }
 
@@ -233,8 +382,8 @@ pub fn menu_button(
         (false, false, _) => (hex(0x000000, 150), hex(GLOW, 70), hex(0xE9F4FF, 255)),
         (false, true, _) => (hex(0x0B2A44, 235), hex(GLOW, 255), hex(0xFFFFFF, 255)),
     };
-    rounded(batch, atlas, rect, RADIUS, fill);
-    border(batch, atlas, rect, RADIUS, edge);
+    rounded(batch, atlas, rect, corner(RADIUS), fill);
+    border(batch, atlas, rect, corner(RADIUS), edge);
     label
 }
 
@@ -274,29 +423,35 @@ pub fn menu_icon(
 /// A slider's track left of its handle.
 pub fn slider_fill(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], active: bool) {
     let alpha = if active { 64 } else { 24 };
-    rounded(batch, atlas, [x, y, w, h], RADIUS, hex(accents()[0], alpha));
+    rounded(batch, atlas, [x, y, w, h], corner(RADIUS), hex(accents()[0], alpha));
 }
 
 /// Behind a whole menu: over the blurred world, or over the title's panorama.
 pub fn page(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], in_world: bool) {
+    batch.light |= tones().light;
     batch.fill(
         atlas,
         x,
         y,
         w,
         h,
-        hex(PAGE, if in_world { 165 } else { 215 }),
+        match (tones().light, in_world) {
+            (false, true) => hex(tones().page, 165),
+            (false, false) => hex(tones().page, 215),
+            (true, true) => hex(tones().page, 225),
+            (true, false) => hex(tones().page, 238),
+        },
     );
 }
 
 /// A one-pixel rule across the screen.
 pub fn rule(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32, w: f32) {
     let px = 1.0 / batch.scale.max(1.0);
-    batch.fill(atlas, x, y, w, px, hex(0xFFFFFF, 26));
+    batch.fill(atlas, x, y, w, px, hex(tones().line, 26));
 }
 
 pub fn list(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
-    batch.fill(atlas, x, y, w, h, hex(0x000000, 60));
+    batch.fill(atlas, x, y, w, h, hex(0x000000, if tones().light { 16 } else { 60 }));
     if horizon_hooks::look::old::get().list_ends {
         let (black, none) = (hex(0x000000, 255), hex(0x000000, 0));
         batch.fill_gradient(atlas, (x, y, w, 4.0), black, none);
@@ -305,8 +460,8 @@ pub fn list(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
 }
 
 fn face(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32, fill: u32, edge: u32) {
-    rounded(batch, atlas, rect, RADIUS, tinted(fill, tint));
-    border(batch, atlas, rect, RADIUS, tinted(edge, tint));
+    rounded(batch, atlas, rect, corner(RADIUS), tinted(fill, tint));
+    border(batch, atlas, rect, corner(RADIUS), tinted(edge, tint));
 }
 
 /// A line `width` GUI pixels thick.
@@ -348,14 +503,14 @@ pub fn switch(
     let l = look();
     let seen = if live { 1.0 } else { 0.4 };
     let rail = if on { l.accent } else { l.track };
-    rounded(batch, atlas, [x, y, w, h], h / 2.0, ink(rail, seen));
+    rounded(batch, atlas, [x, y, w, h], corner(h / 2.0), ink(rail, seen));
     if lit && live {
-        rounded(batch, atlas, [x, y, w, h], h / 2.0, ink(l.on_accent, 0.1));
+        rounded(batch, atlas, [x, y, w, h], corner(h / 2.0), ink(l.on_accent, 0.1));
     }
     let knob = h - 3.0;
     let at = if on { x + w - knob - 1.5 } else { x + 1.5 };
     let color = ink(if on { l.on_accent } else { l.thumb }, seen);
-    rounded(batch, atlas, [at, y + 1.5, knob, knob], knob / 2.0, color);
+    rounded(batch, atlas, [at, y + 1.5, knob, knob], corner(knob / 2.0), color);
 }
 
 /// A slider's line from `x` to `x + w` with its middle at `y`, and its knob at `at`.
@@ -372,7 +527,7 @@ pub fn track(
     rounded(batch, atlas, [x, y - 1.0, w, 2.0], 1.0, ink(l.track, 1.0));
     rounded(batch, atlas, [x, y - 1.0, at - x, 2.0], 1.0, ink(l.accent, seen));
     let mut circle = |r: f32, color| {
-        rounded(batch, atlas, [at - r, y - r, r * 2.0, r * 2.0], r, color);
+        rounded(batch, atlas, [at - r, y - r, r * 2.0, r * 2.0], corner(r), color);
     };
     if lit && live {
         circle(knob / 2.0 + 2.0, ink(l.accent, 0.25));
@@ -558,8 +713,8 @@ pub fn tick(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], colo
 
 /// The hotbar's plate, and the off hand's beside it.
 fn plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], tint: u32) {
-    rounded(batch, atlas, rect, 5.0, tinted(hex(PAGE, 175), tint));
-    border(batch, atlas, rect, 5.0, tinted(hex(0xFFFFFF, 34), tint));
+    rounded(batch, atlas, rect, corner(5.0), tinted(hex(tones().page, 175), tint));
+    border(batch, atlas, rect, corner(5.0), tinted(hex(tones().line, 34), tint));
 }
 
 /// The widgets of the settings pages, in the player's theme.
@@ -616,59 +771,59 @@ pub fn widget(
     if batch.flat_text && themed(batch, atlas, name, rect, tint) {
         return true;
     }
-    let white = |alpha| hex(0xFFFFFF, alpha);
+    let white = |alpha| hex(tones().line, alpha);
     match name {
-        "widget/button" => face(batch, atlas, rect, tint, hex(COMPONENT, 240), white(26)),
+        "widget/button" => face(batch, atlas, rect, tint, hex(tones().component, 240), white(26)),
         "widget/button_highlighted" => {
             face(
                 batch,
                 atlas,
                 rect,
                 tint,
-                hex(COMPONENT_HOVER, 250),
+                hex(tones().hover, 250),
                 hex(accents()[1], 255),
             );
         }
-        "widget/button_disabled" => face(batch, atlas, rect, tint, hex(ELEVATED, 150), white(13)),
-        "widget/slider" => face(batch, atlas, rect, tint, hex(COMPONENT, 240), white(26)),
+        "widget/button_disabled" => face(batch, atlas, rect, tint, hex(tones().elevated, 150), white(13)),
+        "widget/slider" => face(batch, atlas, rect, tint, hex(tones().component, 240), white(26)),
         "widget/slider_highlighted" => {
             face(
                 batch,
                 atlas,
                 rect,
                 tint,
-                hex(COMPONENT, 240),
+                hex(tones().component, 240),
                 hex(accents()[1], 255),
             );
         }
         "widget/slider_handle" | "widget/slider_handle_highlighted" => {
             let face = if name.ends_with("highlighted") {
-                0xFFFFFF
+                tones().text
             } else {
-                0xC9D0F5
+                tones().soft
             };
             let bar = [x + 2.0, y + 3.0, (w - 4.0).max(2.0), (h - 6.0).max(2.0)];
-            rounded(batch, atlas, bar, 2.0, tinted(hex(face, 255), tint));
+            rounded(batch, atlas, bar, corner(2.0), tinted(hex(face, 255), tint));
         }
-        "widget/text_field" => face(batch, atlas, rect, tint, hex(PAGE, 235), white(38)),
+        "widget/text_field" => face(batch, atlas, rect, tint, hex(tones().page, 235), white(38)),
         "widget/text_field_highlighted" => {
             face(
                 batch,
                 atlas,
                 rect,
                 tint,
-                hex(PAGE, 245),
+                hex(tones().page, 245),
                 hex(accents()[1], 255),
             );
         }
-        "widget/checkbox" => face(batch, atlas, rect, tint, hex(PAGE, 235), white(50)),
+        "widget/checkbox" => face(batch, atlas, rect, tint, hex(tones().page, 235), white(50)),
         "widget/checkbox_highlighted" => {
             face(
                 batch,
                 atlas,
                 rect,
                 tint,
-                hex(COMPONENT, 245),
+                hex(tones().component, 245),
                 hex(accents()[1], 255),
             );
         }
@@ -683,7 +838,7 @@ pub fn widget(
                 fill,
                 white(if hover { 130 } else { 40 }),
             );
-            tick(batch, atlas, rect, tinted(white(255), tint));
+            tick(batch, atlas, rect, tinted(on_accent(), tint));
         }
         "widget/tab" | "widget/tab_highlighted" => {
             let alpha = if name.ends_with("highlighted") {
@@ -692,11 +847,11 @@ pub fn widget(
                 12
             };
             let pill = [x + 1.0, y + 3.0, w - 2.0, h - 5.0];
-            rounded(batch, atlas, pill, RADIUS, tinted(white(alpha), tint));
+            rounded(batch, atlas, pill, corner(RADIUS), tinted(white(alpha), tint));
         }
         "widget/tab_selected" | "widget/tab_selected_highlighted" => {
             let pill = [x + 1.0, y + 2.0, w - 2.0, h - 4.0];
-            face(batch, atlas, pill, tint, hex(COMPONENT, 250), white(30));
+            face(batch, atlas, pill, tint, hex(tones().component, 250), white(30));
             let mark = [x + w / 2.0 - 10.0, y + h - 4.0, 20.0, 1.5];
             rounded(
                 batch,
@@ -708,11 +863,11 @@ pub fn widget(
         }
         "widget/scroller_background" => {
             let bar = [x + 1.5, y, (w - 3.0).max(1.0), h];
-            rounded(batch, atlas, bar, 2.0, tinted(white(16), tint));
+            rounded(batch, atlas, bar, corner(2.0), tinted(white(16), tint));
         }
         "widget/scroller" => {
             let bar = [x + 1.5, y, (w - 3.0).max(1.0), h];
-            rounded(batch, atlas, bar, 2.0, tinted(hex(MUTED, 220), tint));
+            rounded(batch, atlas, bar, corner(2.0), tinted(hex(tones().muted, 220), tint));
         }
         // The sprites reach 12 pixels past the contents, most of it empty.
         "tooltip/background" => {
@@ -731,12 +886,12 @@ pub fn widget(
         "hud/hotbar" => plate(batch, atlas, rect, tint),
         "hud/hotbar_selection" => {
             let slot = [x + 1.0, y + 1.0, 22.0, 22.0];
-            rounded(batch, atlas, slot, 5.0, tinted(white(30), tint));
+            rounded(batch, atlas, slot, corner(5.0), tinted(white(30), tint));
             border(
                 batch,
                 atlas,
                 slot,
-                5.0,
+                corner(5.0),
                 tinted(hex(accents()[1], 255), tint),
             );
         }
@@ -868,7 +1023,7 @@ pub fn install_font() {
 /// Fonts drawn at a size in window pixels whatever the GUI scale: `vision:px/<weight>/<size>`.
 pub(crate) const SIZED: &str = "vision:px/";
 
-/// A cut of Vision's font, or its icons.
+/// A cut of the chosen font, or of Vision's own, or its icons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weight {
     Regular,
@@ -881,7 +1036,12 @@ pub enum Weight {
     Pixel,
     /// Vision's font, whichever is chosen: a regular, a medium and a semibold cut.
     Own(u8),
+    /// One of [`fonts::families`], whichever is chosen.
+    Face(u16),
 }
+
+/// What the names of [`Weight::Face`] begin with.
+pub(crate) const FACE: &str = "face-";
 
 /// The font id of `weight` at `px` window pixels to the em, for `Style::font`.
 pub fn sized_font(weight: Weight, px: u32) -> String {
@@ -890,11 +1050,13 @@ pub fn sized_font(weight: Weight, px: u32) -> String {
         Weight::Medium => "medium",
         Weight::SemiBold => "semibold",
         Weight::Logo => "logo",
+        Weight::Icons if PIXELS.load(Ordering::Relaxed) => "pixel-icons",
         Weight::Icons => "icons",
         Weight::Pixel => "pixel",
         Weight::Own(0) => "own-regular",
         Weight::Own(1) => "own-medium",
         Weight::Own(_) => "logo",
+        Weight::Face(i) => return format!("{SIZED}{FACE}{i}/{px}"),
     };
     format!("{SIZED}{name}/{px}")
 }
@@ -911,16 +1073,47 @@ pub(crate) fn text_size(id: &str, minecraft: bool) -> Option<f32> {
     None
 }
 
-/// Vision's own font files, by the name its providers give them.
-pub(crate) fn font_file(name: &str) -> Option<&'static [u8]> {
-    Some(match name {
-        FONT_FILE | "vision:medium" | "vision:own-medium" => FONT,
-        "vision:regular" | "vision:own-regular" => REGULAR,
-        "vision:semibold" | "vision:logo" => SEMIBOLD,
-        "vision:icons" => ICON_FONT,
+/// The cut the font files of Vision's text and icons stand for: the one the player chose where
+/// that isn't Vision's own.
+pub(crate) fn letters(name: &str) -> Option<fonts::Face> {
+    let cut = match name {
+        "vision:regular" => 0,
+        FONT_FILE | "vision:medium" => 1,
+        "vision:semibold" => 2,
+        _ => return own_face(name),
+    };
+    fonts::chosen(cut).or_else(|| own_face(name))
+}
+
+fn own_face(name: &str) -> Option<fonts::Face> {
+    static POPPINS: std::sync::LazyLock<Vec<ab_glyph::FontArc>> = std::sync::LazyLock::new(|| {
+        let read = |file| ab_glyph::FontArc::try_from_slice(file).expect("a font of ours");
+        [REGULAR, FONT, SEMIBOLD, ICON_FONT].map(read).into()
+    });
+    let font = match name {
+        "vision:regular" | "vision:own-regular" => POPPINS[0].clone(),
+        FONT_FILE | "vision:medium" | "vision:own-medium" => POPPINS[1].clone(),
+        "vision:semibold" | "vision:logo" => POPPINS[2].clone(),
+        "vision:icons" | PIXEL_ICONS => POPPINS[3].clone(),
         SYSTEM_FILE => system_font()?,
-        _ => return None,
-    })
+        _ => {
+            let index = name.strip_prefix("vision:")?.strip_prefix(FACE)?;
+            return fonts::nth(index.parse().ok()?);
+        }
+    };
+    Some(fonts::Face { font, fit: 1.0 })
+}
+
+/// The icons once more, drawn as pixels.
+pub(crate) const PIXEL_ICONS: &str = "vision:pixel-icons";
+
+/// Whether there is a font file of that name.
+fn has_face(name: &str) -> bool {
+    match name.strip_prefix("vision:") {
+        Some(name) if name.starts_with(FACE) => true,
+        Some(_) => own_face(name).is_some(),
+        None => false,
+    }
 }
 
 /// The file name the computer's own font goes by, and its sized font.
@@ -928,13 +1121,14 @@ const SYSTEM_FILE: &str = "vision:system";
 pub(crate) const SYSTEM: &str = "vision:px/system/";
 
 /// Windows' own font, for the letters Poppins lacks. Read from the computer, never shipped.
-fn system_font() -> Option<&'static [u8]> {
-    static FILE: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+fn system_font() -> Option<ab_glyph::FontArc> {
+    static FILE: std::sync::OnceLock<Option<ab_glyph::FontArc>> = std::sync::OnceLock::new();
     let read = || {
         let root = std::env::var_os("SystemRoot")?;
-        std::fs::read(std::path::Path::new(&root).join("Fonts/segoeui.ttf")).ok()
+        let file = std::fs::read(std::path::Path::new(&root).join("Fonts/segoeui.ttf")).ok()?;
+        ab_glyph::FontArc::try_from_vec(file).ok()
     };
-    FILE.get_or_init(read).as_deref()
+    FILE.get_or_init(read).clone()
 }
 
 /// Whether the provider of `file` may draw `c`: the computer's font only lends its letters, the
@@ -954,20 +1148,31 @@ pub(crate) fn font_providers(id: &str) -> Vec<serde_json::Value> {
         let Some(px) = px
             .parse::<u16>()
             .ok()
-            .filter(|_| font_file(&file).is_some())
+            .filter(|_| has_face(&file))
         else {
             return Vec::new();
         };
         let (px, os) = (px.clamp(4, 512), font_scale());
-        return vec![serde_json::json!({
-            "type": "ttf", "file": file, "size": f32::from(px) / os,
-            "oversample": os, "window_size": true
-        })];
+        // What the player's font lacks is in Vision's own, at the same size.
+        let own = match name {
+            "regular" => fonts::chosen(0).map(|_| "vision:own-regular"),
+            "medium" => fonts::chosen(1).map(|_| "vision:own-medium"),
+            "semibold" => fonts::chosen(2).map(|_| "vision:logo"),
+            _ => name.starts_with(FACE).then_some("vision:own-regular"),
+        };
+        let provider = |file: &str| {
+            serde_json::json!({
+                "type": "ttf", "file": file, "size": f32::from(px) / os,
+                "oversample": os, "window_size": true
+            })
+        };
+        return std::iter::once(file.as_str()).chain(own).map(provider).collect();
     }
     if id != crate::font::DEFAULT || !INSTALLED.load(Ordering::Relaxed) {
         return Vec::new();
     }
-    let files = [Some(FONT_FILE), system_font().map(|_| SYSTEM_FILE)];
+    let own = fonts::chosen(1).map(|_| "vision:own-medium");
+    let files = [Some(FONT_FILE), own, system_font().map(|_| SYSTEM_FILE)];
     let provider = |file| {
         serde_json::json!({
             "type": "ttf", "file": file, "size": 9.0, "oversample": font_scale(),
@@ -1117,24 +1322,31 @@ fn is_panel(name: &str) -> bool {
     .iter()
     .any(|prefix| name.starts_with(prefix))
 }
+/// Whether [`restyle`] changes the picture `name`, so that it changes with the theme.
+pub fn is_restyled(name: &str) -> bool {
+    is_panel(name) || flat_background(name).is_some()
+}
 /// The colour of a menu background some screens draw by its texture.
 fn flat_background(name: &str) -> Option<[u8; 4]> {
-    let [r, g, b, _] = argb(PAGE);
+    let [r, g, b, _] = argb(tones().page);
+    let [lr, lg, lb, _] = argb(tones().line);
+    let more = if tones().light { 40 } else { 0 };
     Some(match name {
-        "gui/menu_background" => [r, g, b, 215],
-        "gui/inworld_menu_background" => [r, g, b, 165],
+        "gui/menu_background" => [r, g, b, 215 + more / 2],
+        "gui/inworld_menu_background" => [r, g, b, 165 + more],
         "gui/menu_list_background" | "gui/inworld_menu_list_background" => [0, 0, 0, 60],
         "gui/tab_header_background" => [0, 0, 0, 70],
         "gui/header_separator"
         | "gui/footer_separator"
         | "gui/inworld_header_separator"
-        | "gui/inworld_footer_separator" => [255, 255, 255, 26],
+        | "gui/inworld_footer_separator" => [lr, lg, lb, 26],
         _ => return None,
     })
 }
 /// Turns the game's light grey panels dark. Only the exact greys they are painted with change, so
 /// icons and coloured parts stay.
 pub fn restyle(name: &str, rgba: &mut [u8]) {
+    let t = tones();
     if let Some(flat) = flat_background(name) {
         let rows = rgba.len() / 2;
         for (i, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -1158,25 +1370,25 @@ pub fn restyle(name: &str, rgba: &mut [u8]) {
         }
         return;
     }
-    const EDGE: [u8; 4] = argb(0x2C3843);
+    let edge = argb(t.edge);
     for pixel in rgba.as_chunks_mut::<4>().0 {
         *pixel = match *pixel {
-            [0xC6, 0xC6, 0xC6, 0xFF] => argb(ELEVATED),
-            [0x8B, 0x8B, 0x8B, 0xFF] => argb(0x0E1317),
-            [0xFF, 0xFF, 0xFF, 0xFF] | [0x55, 0x55, 0x55, 0xFF] | [0x37, 0x37, 0x37, 0xFF] => EDGE,
-            [0xCC, 0xCC, 0xCC, 0xFF] => EDGE,
-            [0x00, 0x00, 0x00, 0xFF] => argb(0x0A0E12),
+            [0xC6, 0xC6, 0xC6, 0xFF] => argb(tones().elevated),
+            [0x8B, 0x8B, 0x8B, 0xFF] => argb(t.slot),
+            [0xFF, 0xFF, 0xFF, 0xFF] | [0x55, 0x55, 0x55, 0xFF] | [0x37, 0x37, 0x37, 0xFF] => edge,
+            [0xCC, 0xCC, 0xCC, 0xFF] => edge,
+            [0x00, 0x00, 0x00, 0xFF] => argb(t.deep),
             // The tan rows of the anvil, enchanting table, loom and stonecutter: at rest,
             // chosen or disabled, and pointed at.
-            [0xA0, 0x91, 0x72, 0xFF] => argb(COMPONENT),
-            [0xE0, 0xCA, 0x9F, 0xFF] => argb(0x3A4957),
-            [0x54, 0x4C, 0x3B, 0xFF] => argb(PAGE),
-            [0x51, 0x49, 0x3A, 0xFF] | [0x4E, 0x47, 0x37, 0xFF] => argb(0x131A20),
-            [0x6D, 0x63, 0x4D, 0xFF] | [0x6B, 0x61, 0x4C, 0xFF] | [0x33, 0x2E, 0x24, 0xFF] => EDGE,
-            [0x29, 0x25, 0x1C, 0xFF] | [0x21, 0x1D, 0x17, 0xFF] => argb(0x0E1317),
-            [0xB6, 0x88, 0xAE, 0xFF] => argb(0x2B44B8),
-            [0xFA, 0xB9, 0xEF, 0xFF] => argb(ACCENT_HOVER),
-            [0x65, 0x4C, 0x61, 0xFF] => argb(0x1C2F80),
+            [0xA0, 0x91, 0x72, 0xFF] => argb(tones().component),
+            [0xE0, 0xCA, 0x9F, 0xFF] => argb(t.row_lit),
+            [0x54, 0x4C, 0x3B, 0xFF] => argb(tones().page),
+            [0x51, 0x49, 0x3A, 0xFF] | [0x4E, 0x47, 0x37, 0xFF] => argb(t.row_dim),
+            [0x6D, 0x63, 0x4D, 0xFF] | [0x6B, 0x61, 0x4C, 0xFF] | [0x33, 0x2E, 0x24, 0xFF] => edge,
+            [0x29, 0x25, 0x1C, 0xFF] | [0x21, 0x1D, 0x17, 0xFF] => argb(t.slot),
+            [0xB6, 0x88, 0xAE, 0xFF] => argb(t.ready),
+            [0xFA, 0xB9, 0xEF, 0xFF] => argb(t.ready_lit),
+            [0x65, 0x4C, 0x61, 0xFF] => argb(t.ready_dim),
             other => other,
         };
     }
@@ -1198,11 +1410,11 @@ pub fn title_shade(batch: &mut HudBatch, atlas: &HudAtlas, [top, middle, bottom]
 
 /// Text in the palette's muted colour.
 pub fn muted() -> u32 {
-    hex(MUTED, 255)
+    hex(tones().muted, 255)
 }
 /// Text in the palette's own white.
 pub fn text() -> u32 {
-    let [r, g, b, a] = argb(TEXT);
+    let [r, g, b, a] = argb(tones().text);
     rgba(r, g, b, a)
 }
 
@@ -1302,6 +1514,31 @@ mod tests {
             half,
         );
         assert!(batch.vertices.iter().all(|v| v.color >> 24 <= 128));
+    }
+
+    #[test]
+    fn a_light_theme_has_dark_words_and_visions_own_stays_as_it_was() {
+        assert_eq!(Tones::of(&DARK), VISION);
+        let light = Look {
+            page: 0xE0D0_D7F3,
+            control: 0xFFE8_EBF9,
+            popup: 0xFFEE_F0FB,
+            text: 0xFF1B_2236,
+            muted: 0xFF4E_5661,
+            light: true,
+            ..DARK
+        };
+        let tones = Tones::of(&light);
+        let bright = |c: u32| (c >> 16 & 0xFF) + (c >> 8 & 0xFF) + (c & 0xFF);
+        for ink in [tones.text, tones.soft, tones.muted, tones.label] {
+            for under in [tones.page, tones.elevated, tones.component, tones.slot] {
+                assert!(bright(under) > bright(ink) + 250, "{ink:06X} on {under:06X}");
+            }
+        }
+        // Yellow, as rare items are named, stays yellow but can be read.
+        let yellow = on_light(rgba(255, 255, 85, 255)).to_le_bytes();
+        assert!(yellow[0] < 110 && yellow[0] > yellow[2] && yellow[3] == 255);
+        assert_eq!(on_light(rgba(20, 20, 20, 9)), rgba(20, 20, 20, 9));
     }
 
     #[test]

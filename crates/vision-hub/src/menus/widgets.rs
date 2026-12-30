@@ -129,7 +129,7 @@ impl Menus {
             .map_or(ui.t.accent, |c| c.vivid | 0xFF00_0000);
         let left = art[0] + side + 14.0;
         let room = x + w - 14.0 - left;
-        ui.text_in(&song.title, (left, y + 21.0), room, LABEL, 0xFFFF_FFFF);
+        ui.text_in(&song.title, (left, y + 21.0), room, LABEL, ui.t.bright());
         ui.quiet(&song.artist, (left, y + 40.0), room);
         // The buttons, and where it is.
         let mid = y + 63.0;
@@ -150,10 +150,10 @@ impl Menus {
             };
             let lit = ui.flag(id(("media lit", command_name(command))), touch.over);
             let ink = fade(
-                blend(0xFFC6_CCDA, 0xFFFF_FFFF, lit),
+                blend(ui.t.soft(), ui.t.bright(), lit),
                 if on { 1.0 } else { 0.35 },
             );
-            ui.c.rect(rect, 8.0, fade(0xFFFF_FFFF, 0.1 * lit));
+            ui.c.rect(rect, 8.0, fade(ui.t.bright(), 0.1 * lit));
             signs(ui, name, (bx + 13.0, mid), ink);
             if touch.clicked {
                 ui.mem.sound(Sound::Click);
@@ -164,7 +164,7 @@ impl Menus {
         if song.length > 0.0 {
             let row = [left, y + h - 16.0, room, 3.0];
             let part = (now.position / song.length).clamp(0.0, 1.0) as f32;
-            ui.c.rect(row, 1.5, 0x33FF_FFFF);
+            ui.c.rect(row, 1.5, fade(ui.t.bright(), 0.2));
             ui.c.rect([left, row[1], room * part, 3.0], 1.5, accent);
             let words = format!("{} / {}", minutes(now.position), minutes(song.length));
             ui.text(
@@ -177,7 +177,7 @@ impl Menus {
             let hit = [left, row[1] - 6.0, room, 15.0];
             if can.seek {
                 if inside(hit, ui.mouse) {
-                    ui.c.circle((left + room * part, row[1] + 1.5), 5.0, 0xFFFF_FFFF);
+                    ui.c.circle((left + room * part, row[1] + 1.5), 5.0, ui.t.bright());
                 }
                 if ui.touch(id("media seek"), hit).clicked {
                     let to = f64::from((ui.mouse.0 - left) / room).clamp(0.0, 1.0);
@@ -195,7 +195,7 @@ impl Menus {
             (x + 42.0, y + 22.0),
             LABEL,
             Align::Left,
-            0xFFFF_FFFF,
+            ui.t.bright(),
         );
         let words = if fps > 0.0 {
             format!("{fps:.0} FPS  ·  1% low {low:.0}")
@@ -278,7 +278,7 @@ fn playtime(ui: &mut Ui, facts: &Facts, [x, y, w, h]: Rect) {
         (x + 42.0, mid),
         LABEL,
         Align::Left,
-        0xFFFF_FFFF,
+        ui.t.bright(),
     );
     let time = lasted(facts.place.since);
     ui.text(&time, (x + w - 16.0, mid), LABEL, Align::Right, ui.t.muted);
@@ -300,7 +300,7 @@ fn scene(ui: &mut Ui, facts: &Facts, rect: Rect) {
     };
     ui.mark("save scene", rect);
     let lit = ui.flag(id("save scene lit"), touch.over);
-    ui.c.rect(rect, RADIUS, fade(0xFFFF_FFFF, 0.07 * lit));
+    ui.c.rect(rect, RADIUS, fade(ui.t.bright(), 0.07 * lit));
     let icon = match facts.scene_state {
         Making::Done(_) => "check-circle",
         _ => "camera",
@@ -313,7 +313,7 @@ fn scene(ui: &mut Ui, facts: &Facts, rect: Rect) {
         (x + 50.0, y + 21.0),
         LABEL,
         Align::Left,
-        0xFFFF_FFFF,
+        ui.t.bright(),
     );
     let detail = ui.c.fit(&detail, room, SMALL);
     ui.text(
@@ -362,7 +362,7 @@ fn clock(ui: &mut Ui, [x, y, w, h]: Rect) {
                 ui.c.circle(spot, size, fade(0xFFFF_FFFF, 0.7));
             }
         }
-        ui.c.rect([left, ground, wide, 1.0], 0.0, 0x1AFF_FFFF);
+        ui.c.rect([left, ground, wide, 1.0], 0.0, fade(ui.t.bright(), 0.1));
         // Over the day from one end to the other, and again over the night.
         let along = if night {
             (at + 1440.0 - 1080.0) % 1440.0 / 720.0
@@ -390,8 +390,8 @@ fn clock(ui: &mut Ui, [x, y, w, h]: Rect) {
         }
     });
     let (time, date) = words;
-    ui.text(&time, (x + 16.0, y + 28.0), TIME, Align::Left, 0xFFFF_FFFF);
-    ui.text(&date, (x + 17.0, y + 56.0), SMALL, Align::Left, 0xFFC6_CCDA);
+    ui.text(&time, (x + 16.0, y + 28.0), TIME, Align::Left, ui.t.bright());
+    ui.text(&date, (x + 17.0, y + 56.0), SMALL, Align::Left, ui.t.soft());
 }
 
 /// The sky's two colours at a minute of the day.

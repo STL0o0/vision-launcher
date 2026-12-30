@@ -6,7 +6,7 @@ use crate::{
     ui::{Ui, id},
 };
 
-const CREDITS: [(&str, &str, &str); 9] = [
+const CREDITS: [(&str, &str, &str); 10] = [
     (
         "Horizon",
         "The engine Vision is a fork of: the game itself, written in Rust.",
@@ -36,6 +36,11 @@ const CREDITS: [(&str, &str, &str); 9] = [
     (
         "Poppins, by Indian Type Foundry",
         "The typeface.",
+        "SIL Open Font License 1.1",
+    ),
+    (
+        "Geist, Pixelify Sans and Bricolage Grotesque",
+        "Fonts to choose from, by Vercel, Stefie Justprince and Mathieu Triay.",
         "SIL Open Font License 1.1",
     ),
     ("Catppuccin", "Four of the themes.", "MIT"),

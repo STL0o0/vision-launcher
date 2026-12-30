@@ -22,14 +22,15 @@ impl Ui<'_> {
     /// Glass over the world: what is behind it is blurred.
     pub fn glass(&mut self, rect: Rect, radius: f32) {
         self.c.blur(rect, radius, 12.0);
-        self.c.rect(rect, radius, 0xA80E_1318);
-        self.c.border(rect, radius, 0x1FFF_FFFF);
+        let (fill, edge) = self.t.glass();
+        self.c.rect(rect, radius, fill);
+        self.c.border(rect, radius, edge);
     }
 
     /// The dark along the top and the bottom, so that white can be read there.
     pub fn shades(&mut self, strength: f32) {
         let [_, _, w, h] = self.bounds;
-        let ink = |a: f32| fade(0xFF0B_0F13, a * strength);
+        let ink = |a: f32| fade(self.t.night(), a * strength);
         self.c.fall([0.0, 0.0, w, 62.0], ink(0.92), ink(0.74));
         self.c.fall([0.0, 62.0, w, 88.0], ink(0.74), ink(0.0));
         self.c.fall([0.0, h - 200.0, w, 200.0], ink(0.0), ink(0.6));
@@ -49,7 +50,7 @@ impl Ui<'_> {
             let rect = [x, 12.0, w, NAV - 22.0];
             let touch = self.touch(id(("nav", i)), rect);
             let lit = self.flag(id(("nav lit", i)), touch.over || i == open);
-            let ink = blend(0xFFB4_BBCC, 0xFFFF_FFFF, lit);
+            let ink = blend(self.t.soft(), self.t.bright(), lit);
             self.text(label, (x + w / 2.0, NAV / 2.0), LABEL, Align::Centre, ink);
             if i == open {
                 self.c
@@ -80,7 +81,7 @@ impl Ui<'_> {
         let name = self.c.fit(&name, room, LABEL);
         let w = self.c.width(&name, LABEL);
         *right -= w + 10.0;
-        self.text(&name, (*right, NAV / 2.0), LABEL, Align::Left, 0xFFFF_FFFF);
+        self.text(&name, (*right, NAV / 2.0), LABEL, Align::Left, self.t.bright());
         *right -= 10.0;
     }
 
@@ -147,12 +148,12 @@ impl Ui<'_> {
             Touch::default()
         };
         let lit = self.flag(id((of, "lit")), touch.over);
-        let ink = if danger { self.t.danger } else { 0xFFFF_FFFF };
+        let ink = if danger { self.t.danger } else { self.t.bright() };
         self.c.rect(rect, 10.0, fade(ink, 0.1 * lit));
         let ink = if danger {
             ink
         } else {
-            blend(0xFFC6_CCDA, ink, lit)
+            blend(self.t.soft(), ink, lit)
         };
         let ink = fade(ink, if on { 1.0 } else { 0.4 });
         let mid = rect[1] + rect[3] / 2.0;
@@ -177,7 +178,7 @@ impl Ui<'_> {
         let (fill, ink) = if danger {
             (fade(self.t.danger, 0.1 + 0.1 * lit), self.t.danger)
         } else {
-            (fade(0xFFFF_FFFF, 0.07 + 0.08 * lit), 0xFFFF_FFFF)
+            (fade(self.t.bright(), 0.07 + 0.08 * lit), self.t.bright())
         };
         self.c.rect(rect, 10.0, fill);
         self.c.border(rect, 10.0, fade(ink, 0.12 + 0.1 * lit));
@@ -197,22 +198,22 @@ impl Ui<'_> {
             self.c.photo(photo, [0.0, 0.0, 1.0, 1.0], rect, !0);
         } else {
             let round = rect[2] * 0.14;
-            self.c.rect(rect, round, 0xFF20_2830);
-            self.c.border(rect, round, 0x1FFF_FFFF);
+            self.c.rect(rect, round, self.t.popup);
+            self.c.border(rect, round, self.t.glass().1);
             let mid = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
             self.c.icon(icon, mid, rect[2] * 0.42, self.t.muted);
         }
     }
 
     pub fn hero_name(&mut self, name: &str, at: (f32, f32), room: f32) {
-        self.text_in(name, at, room, HERO, 0xFFFF_FFFF);
+        self.text_in(name, at, room, HERO, self.t.bright());
     }
 
     /// A dot and how a server is.
     pub fn status(&mut self, (x, y): (f32, f32), room: f32, dot: u32, text: &str, tail: &str) {
-        self.c.circle((x + 4.0, y), 4.0, dot);
+        self.c.dot((x + 4.0, y), 4.0, dot);
         let text = self.c.fit(text, room - 14.0, SMALL);
-        let w = self.text(&text, (x + 14.0, y), SMALL, Align::Left, 0xFFDD_E2EE);
+        let w = self.text(&text, (x + 14.0, y), SMALL, Align::Left, self.t.soft());
         if !tail.is_empty() {
             self.text(tail, (x + 24.0 + w, y), SMALL, Align::Left, self.t.muted);
         }
@@ -248,9 +249,11 @@ impl Ui<'_> {
         let scale = self.c.place.scale;
         let at = self.c.place.to_gui((feet.0, feet.1 - lift * block));
         // The head follows the mouse.
-        let eyes = (feet.0, feet.1 - 1.62 * block);
-        let away = (self.mouse.0 - eyes.0, self.mouse.1 - eyes.1);
-        let look = |v: f32, most: f32| (v / (block * 3.0)).atan() / 1.2 * most;
+        let eyes = (feet.0, feet.1 - (1.62 + lift) * block);
+        let away = (
+            (self.mouse.0 - eyes.0) / block,
+            (self.mouse.1 - eyes.1) / block,
+        );
         let figure = Figure {
             feet: at,
             block: block * scale,
@@ -258,7 +261,7 @@ impl Ui<'_> {
             look: if turn.held.is_some() {
                 (0.0, 0.0)
             } else {
-                (look(away.0, 34.0) - turn.yaw * 0.35, look(away.1, 22.0))
+                gaze(away, turn)
             },
             tilt: turn.pitch,
             alpha: self.c.alpha,
@@ -279,6 +282,18 @@ impl Ui<'_> {
     pub fn quiet(&mut self, text: &str, at: (f32, f32), room: f32) {
         self.text_in(text, at, room, BODY, self.t.muted);
     }
+}
+
+/// How the head turns on its body to look at something `away` from the eyes, in blocks, as if the
+/// screen were a little way in front of them. No further than a neck does.
+fn gaze(away: (f32, f32), body: &Turn) -> (f32, f32) {
+    let angle = |v: f32| (v / 2.0).atan().to_degrees();
+    // A body turned up to 180 degrees faces the left of the window, as the game's own figure does.
+    let across = (-angle(away.0) - body.yaw + 180.0).rem_euclid(360.0) - 180.0;
+    (
+        across.clamp(-75.0, 75.0),
+        (angle(away.1) + body.pitch).clamp(-60.0, 60.0),
+    )
 }
 
 /// How the player is turned by hand.
@@ -311,7 +326,7 @@ impl Turn {
         let of = id("turn the player");
         if let Some(at) = ui.drag(of, rect) {
             if let Some(last) = self.held {
-                self.yaw += (at.0 - last.0) * 0.5;
+                self.yaw -= (at.0 - last.0) * 0.5;
                 self.pitch = (self.pitch + (at.1 - last.1) * 0.3).clamp(-45.0, 45.0);
             }
             self.held = Some(at);
@@ -328,5 +343,28 @@ impl Turn {
         } else {
             0.0
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_head_points_at_the_mouse_however_the_body_stands() {
+        for yaw in [-40.0, 0.0, REST, 40.0] {
+            let body = Turn {
+                yaw,
+                ..Turn::default()
+            };
+            // The head's turn in the window: the body's and its own.
+            let faces = |x: f32| yaw + gaze((x, 0.0), &body).0;
+            assert!(faces(0.0).abs() < 0.01, "straight ahead: {}", faces(0.0));
+            assert!((faces(2.0) + 45.0).abs() < 35.01 && faces(2.0) < 0.0);
+            assert!(faces(-2.0) > 0.0);
+        }
+        let body = Turn::default();
+        assert!(gaze((0.0, 1.0), &body).1 > 0.0, "down is a positive pitch");
+        assert!(gaze((0.0, -1.0), &body).1 < 0.0);
     }
 }

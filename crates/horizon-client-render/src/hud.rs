@@ -132,6 +132,9 @@ pub struct HudAtlas {
     pub width: u32,
     pub height: u32,
     pub sprites: HashMap<String, Rect>,
+    /// The pictures Vision recolours as the pack has them, and the theme they were last drawn in.
+    panels: Vec<(String, u32, u32, Vec<u8>)>,
+    panels_in: crate::vision::Tones,
     /// GUI sprites published by `minecraft:gui` (`assets/minecraft/atlases/gui.json`, including
     /// mod sprite sources), keyed by canonical GUI id (`container/slot`, `mymod:panel`): `Some`
     /// for a live sprite, `None` for one removed by a filter/`Remove` or whose origin failed.
@@ -1214,6 +1217,27 @@ impl HudAtlas {
         }
     }
     /// A font glyph's atlas cell (8x8 GUI pixels) and advance.
+    /// The inventory panels in the theme's colours again, once it changed: what to upload.
+    pub fn themed(&mut self) -> Vec<crate::font::Patch> {
+        let tones = crate::vision::tones();
+        if std::mem::replace(&mut self.panels_in, tones) == tones {
+            return Vec::new();
+        }
+        let (wide, high) = (self.width as f32, self.height as f32);
+        let patch = |(name, w, h, rgba): &(String, u32, u32, Vec<u8>)| {
+            let r = self.sprites.get(name)?;
+            let at = |v: f32, all: f32| (v * all).round() as u32;
+            let (x, y) = (at(r.u0, wide), at(r.v0, high));
+            let (width, height) = (at(r.u1, wide) - x, at(r.v1, high) - y);
+            let mut rgba = rgba.clone();
+            crate::vision::restyle(name, &mut rgba);
+            if (width, height) != (*w, *h) {
+                rgba = crate::vision::resized(&(*w, *h, rgba), (width, height));
+            }
+            Some(crate::font::Patch { x, y, width, height, rgba })
+        };
+        self.panels.iter().filter_map(patch).collect()
+    }
     pub fn glyph(&self, ch: char) -> Option<(Rect, f32)> {
         let g = self.font.glyph(ch);
         g.rect.map(|rect| (rect, g.advance))
@@ -1324,6 +1348,8 @@ impl HudAtlas {
             galactic_widths: [0; 128],
             width: 1,
             height: 1,
+            panels: Vec::new(),
+            panels_in: crate::vision::tones(),
             sprites: HashMap::new(),
             gui_sprites: HashMap::new(),
             at_scale_one: HashMap::new(),
@@ -1404,6 +1430,8 @@ impl HudAtlas {
             packed: None,
             width,
             height,
+            panels: Vec::new(),
+            panels_in: crate::vision::tones(),
             sprites,
             gui_sprites: HashMap::new(),
             at_scale_one: HashMap::new(),
@@ -1959,7 +1987,12 @@ impl HudAtlas {
             }
             images.push(image);
         }
-        for (name, _, _, rgba) in &mut images {
+        let mut panels = Vec::new();
+        let panels_in = crate::vision::tones();
+        for (name, w, h, rgba) in &mut images {
+            if crate::vision::is_restyled(name) {
+                panels.push((name.clone(), *w, *h, rgba.clone()));
+            }
             crate::vision::restyle(name, rgba);
         }
         let mut cit_names = HashSet::new();
@@ -2282,6 +2315,8 @@ impl HudAtlas {
             width,
             height,
             sprites,
+            panels,
+            panels_in,
             gui_sprites,
             at_scale_one,
             object_skins: HashMap::new(),
@@ -2493,6 +2528,8 @@ pub struct HudBatch {
     pub height: f32,
     /// Text is drawn without its shadow: the settings, whose surfaces are solid.
     pub flat_text: bool,
+    /// A light theme's panel is under what is drawn next, so light text is drawn dark there.
+    pub light: bool,
     /// Glyph pixels to upload into the atlas before drawing.
     pub patches: Vec<crate::font::Patch>,
     /// Vertex ranges with another blend or depth/scissor state, in order.
@@ -2792,6 +2829,7 @@ impl HudBatch {
             width: gui.size[0] as f32,
             height: gui.size[1] as f32,
             flat_text: false,
+            light: false,
             patches: Vec::new(),
             blends: Vec::new(),
             next_scene_pass: 0,
@@ -2823,6 +2861,7 @@ impl HudBatch {
         self.width = gui.size[0] as f32;
         self.height = gui.size[1] as f32;
         self.flat_text = false;
+        self.light = false;
         self.patches.clear();
         self.blends.clear();
         self.next_scene_pass = 0;
@@ -3941,6 +3980,8 @@ impl HudBatch {
         let font = &atlas.font;
         self.patches.extend(font.take_patches());
         let white = font.white();
+        let light = self.light && !world;
+        let shadow = shadow && !light;
         let has_shadow = outline.is_none()
             && crate::vision::has_text_shadows()
             && (shadow
@@ -3965,8 +4006,12 @@ impl HudBatch {
                 let page = prepared.page;
                 let effect = prepared.effect;
                 let g = page.map_or(prepared.glyph, |p| p.glyph);
-                let c = prepared.color;
-                let custom_shadow = prepared.custom_shadow;
+                let c = if light {
+                    crate::vision::on_light(prepared.color)
+                } else {
+                    prepared.color
+                };
+                let custom_shadow = prepared.custom_shadow.filter(|_| !light);
                 let shadow_color = if let Some(argb) = custom_shadow {
                     let text_alpha = (c >> 24) as u8 as u16;
                     let shadow_alpha = (argb >> 24) as u8 as u16;
@@ -9159,6 +9204,7 @@ texture=wide",
                 width: width as f32,
                 height: height as f32,
                 flat_text: false,
+                light: false,
                 patches: Vec::new(),
                 blends: Vec::new(),
                 next_scene_pass: 0,
@@ -9209,6 +9255,7 @@ texture=wide",
             width: 320.0,
             height: 240.0,
             flat_text: false,
+            light: false,
             patches: Vec::new(),
             blends: Vec::new(),
             next_scene_pass: 0,

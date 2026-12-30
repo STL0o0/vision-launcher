@@ -8,6 +8,7 @@ use super::{
 use crate::{
     canvas::{Align, LABEL, Rect, SMALL},
     prefs::{PauseStyle, Prefs},
+    theme::fade,
     ui::{Request, Ui, id},
     widgets::Look,
 };
@@ -37,16 +38,12 @@ impl Menus {
         let compact = prefs.pause_style == PauseStyle::Compact;
         if prefs.pause_style == PauseStyle::Spotlight {
             // The world is the picture: only the side with the menu is dark.
-            let ink = 0xFF0B_0F13;
-            let dark = crate::theme::fade(ink, 0.85 * shown);
-            ui.c.sweep(
-                [w * 0.45, 0.0, w * 0.55, h],
-                crate::theme::fade(ink, 0.0),
-                dark,
-            );
+            let ink = ui.t.night();
+            let dark = fade(ink, 0.85 * shown);
+            ui.c.sweep([w * 0.45, 0.0, w * 0.55, h], fade(ink, 0.0), dark);
         } else {
             ui.c.blur(all, 0.0, 14.0 * shown);
-            ui.c.rect(all, 0.0, crate::theme::fade(0xFF0B_0F13, 0.45 * shown));
+            ui.c.rect(all, 0.0, fade(ui.t.night(), 0.45 * shown));
         }
         ui.faded(shown, |ui| {
             self.pause_nav(ui, facts);
@@ -132,7 +129,7 @@ impl Menus {
     }
 
     fn pause_nav(&mut self, ui: &mut Ui, _facts: &Facts) {
-        ui.c.logo((MARGIN, NAV / 2.0), LOGO, 0xFFFF_FFFF);
+        ui.c.logo((MARGIN, NAV / 2.0), LOGO, ui.t.bright());
         match ui.nav(&[("Game", ""), ("Mods", ""), ("Edit HUD", "")], 0) {
             Some(1) => ui.mem.requests.push(Request::OpenMenu),
             Some(2) => ui.mem.requests.push(Request::EditHud),
@@ -157,7 +154,7 @@ impl Menus {
             }
             words += &format!("Playing for {}", lasted(place.since));
         }
-        ui.text_in(&words, (x, y + 47.0), room, SMALL, 0xFFC6_CCDA);
+        ui.text_in(&words, (x, y + 47.0), room, SMALL, ui.t.soft());
     }
 
     fn column(&mut self, ui: &mut Ui, facts: &Facts, slide: f32) {
@@ -191,7 +188,11 @@ impl Menus {
             return;
         }
         let line = top + high - foot + 6.0;
-        ui.c.rect([x + 24.0, line, column - 48.0, 1.0], 0.0, 0x14FF_FFFF);
+        ui.c.rect(
+            [x + 24.0, line, column - 48.0, 1.0],
+            0.0,
+            fade(ui.t.bright(), 0.08),
+        );
         for (i, row) in quit.iter().enumerate() {
             let rect = [at[0], line + 8.0 + i as f32 * ROW, at[2], ROW - 2.0];
             Self::press(ui, row, rect, true);
@@ -264,7 +265,7 @@ impl Menus {
                 hint,
                 LABEL,
                 Align::Centre,
-                0x99FF_FFFF,
+                fade(ui.t.bright(), 0.6),
             );
         }
     }

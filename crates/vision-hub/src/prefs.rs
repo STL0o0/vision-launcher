@@ -1,5 +1,6 @@
 //! Vision's own settings for the menu, kept in a file like a mod's.
 use crate::theme::{Palette, Theme};
+use horizon_client_render::vision::fonts;
 use vision_config::{Category, Colour, Keybind, Opt, choice, settings};
 
 choice! {
@@ -21,14 +22,6 @@ choice! {
         Qwertz "qwertz" "German QWERTZ",
         Dvorak "dvorak" "Dvorak",
         Colemak "colemak" "Colemak",
-    }
-}
-
-choice! {
-    /// The font of the menus, the HUD and the world.
-    pub enum Font {
-        Vision "vision" "Vision",
-        Minecraft "minecraft" "Minecraft",
     }
 }
 
@@ -116,8 +109,6 @@ settings! {
             Opt::switch("Say when the profile changes").at("General", "Menu"),
         size: f32 = 1.0 =>
             Opt::slider("Menu size", 0.7, 1.4).step(0.05).format(percent).at("General", "Look"),
-        font: Font = Font::Vision =>
-            Opt::radio("Font", Font::CHOICES).about("For every menu, the HUD, chat and signs.").at("General", "Look"),
         motion: bool = true =>
             Opt::switch("Animations").about("Off, everything jumps to its place.").at("General", "Look"),
         blink: bool = true =>
@@ -143,6 +134,8 @@ settings! {
             Opt::switch("Vision logo by names").about("Puts the Vision logo before the names of players who use Vision too, over their heads and in the player list.").at("General", "Game"),
         share_mark: bool = true =>
             Opt::switch("Let others see that I use Vision").about("Tells the server you play on, which passes it on to players near you. Off, nobody sees the logo by your name.").at("General", "Game"),
+        discord: bool = true =>
+            Opt::switch("Discord activity").about("Your Discord profile says that you play Vision and in what kind of world. Off, it says nothing.").at("General", "Game"),
         load_time: bool = false =>
             Opt::switch("Say how long the game took to load").at("General", "Game"),
         old_sensitivity: f32 = 100.0 =>
@@ -199,7 +192,7 @@ settings! {
         accent: Colour = Colour::new(crate::theme::ACCENT) =>
             Opt::solid("Accent colour").only_with("own_accent").at("Theme", "Colours"),
         round: f32 = 1.0 =>
-            Opt::slider("Rounded corners", 0.0, 1.0).step(0.1).format(percent).at("Theme", "Shape"),
+            Opt::slider("Rounded corners", 0.0, 1.0).step(0.1).format(percent).only_if("palette", crate::theme::ROUND).at("Theme", "Shape"),
         own_light: bool = false =>
             Opt::switch("Light").about("For what the colours below leave out.").only_if("palette", &["custom"]).at("Theme", "My theme"),
         own_page: Colour = Colour::new(0xC411_171C) =>
@@ -218,6 +211,10 @@ settings! {
             Opt::solid("Text").only_if("palette", &["custom"]).at("Theme", "My theme"),
         own_muted: Colour = Colour::new(0xFF8A_90A6) =>
             Opt::solid("Quiet text").only_if("palette", &["custom"]).at("Theme", "My theme"),
+        /// `horizon_client_render::vision::fonts`: the one of the menus, the HUD and the world.
+        font: String = fonts::VISION.into() => Opt::text("Font").internal(),
+        /// The font to go back to when a Minecraft theme is left.
+        font_before: String = String::new() => Opt::text("Font before").internal(),
         sort: Sort = Sort::Custom => Opt::dropdown("Sort", Sort::CHOICES).internal(),
         keys: Keys = Keys::Us => Opt::dropdown("Keyboard", Keys::CHOICES).internal(),
         order: Vec<String> = Vec::new() => Opt::texts("Order").internal(),
@@ -273,7 +270,9 @@ impl Prefs {
             t.accent = self.accent.now();
             t.on_accent = crate::theme::ink_on(t.accent);
         }
-        t.round = self.round;
+        if !t.pixel {
+            t.round = self.round;
+        }
         t
     }
 }

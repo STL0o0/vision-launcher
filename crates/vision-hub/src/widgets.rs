@@ -262,13 +262,13 @@ impl Ui<'_> {
             );
         }
         for &cx in &at {
-            self.c.circle(
+            self.c.dot(
                 (cx, mid),
                 THUMB / 2.0 + 3.0 * lit,
                 fade(self.t.accent, 0.25 * lit),
             );
-            self.c.circle((cx, mid), THUMB / 2.0, self.t.thumb);
-            self.c.circle((cx, mid), THUMB / 2.0 - 5.5, self.t.accent);
+            self.c.dot((cx, mid), THUMB / 2.0, self.t.thumb);
+            self.c.dot((cx, mid), THUMB / 2.0 - 5.5, self.t.accent);
         }
         moved
     }

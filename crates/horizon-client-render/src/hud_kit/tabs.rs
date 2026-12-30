@@ -43,8 +43,8 @@ use crate::hud_kit::{colour, fit};
 use crate::menu_style::{self, OverlayColours};
 
 /// The overlays' colours (`menu_style`, given at startup).
-fn overlay() -> &'static OverlayColours {
-    &menu_style::get().overlay
+fn overlay() -> OverlayColours {
+    menu_style::overlay()
 }
 
 /// A pip under the strip: its size and the step from one to the next, in GUI px.

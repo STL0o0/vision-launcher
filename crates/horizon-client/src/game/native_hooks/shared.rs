@@ -4236,7 +4236,7 @@ impl Game<'_> {
         if s.screen.own_labels {
             return true;
         }
-        let grey = horizon_client::vision::PANEL_LABEL;
+        let grey = horizon_client::vision::panel_label();
         if let Some(title) = self.remote_menu_title() {
             batch.text_styled(atlas, &title, ox + 8.0, oy + 6.0, grey, false);
         }

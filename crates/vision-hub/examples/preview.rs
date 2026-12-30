@@ -562,6 +562,12 @@ fn main() {
         many: 0,
     };
     PREFS.change(|p| p.first_tours = false);
+    // A theme by its id, for the pictures that do not go through them all.
+    if let Some(palette) = std::env::var("PALETTE").ok().and_then(|id| {
+        vision_hub::theme::Palette::ALL.iter().copied().find(|p| p.id() == id)
+    }) {
+        wear(palette);
+    }
     if std::env::var_os("ONLY_REPLAY").is_some() {
         studio(&mut p);
         return;
@@ -577,6 +583,15 @@ fn main() {
     }
     if let Some(files) = std::env::var_os("ONLY_WARDROBE") {
         wardrobe(&mut p, Path::new(&files));
+        return;
+    }
+    if std::env::var_os("ONLY_THEMES").is_some() {
+        themes(&mut p);
+        return;
+    }
+    if std::env::var_os("ONLY_PACKS").is_some() {
+        fonts(&mut p);
+        packs(&mut p);
         return;
     }
     screens(&mut p);
@@ -628,6 +643,99 @@ fn main() {
         p.shot(&format!("tour_{i}"));
         p.key("enter");
     }
+}
+
+/// Puts a theme on, with its font, as the game does.
+fn wear(palette: vision_hub::theme::Palette) {
+    use horizon_client_render::vision::{self, fonts};
+    let pixel = palette.theme().pixel;
+    PREFS.change(|p| p.palette = palette);
+    vision::set_look(vision::Look {
+        pixel,
+        ..vision::look()
+    });
+    fonts::choose(if pixel { fonts::MINECRAFT } else { fonts::VISION });
+    vision_hud::look::set_menu_font(pixel);
+}
+
+/// The menu in some of its themes.
+fn themes(p: &mut Preview) {
+    use vision_hub::theme::Palette;
+    p.hub.open();
+    for palette in [Palette::Dark, Palette::MinecraftDark, Palette::MinecraftLight] {
+        wear(palette);
+        let pages = [
+            ("themes", Page::Themes),
+            ("mods", Page::Mods),
+            ("preferences", Page::Preferences),
+        ];
+        for (name, page) in pages {
+            p.hub.go(page);
+            p.shot(&format!("theme_{}_{name}", palette.id()));
+        }
+    }
+}
+
+fn fonts(p: &mut Preview) {
+    use horizon_client_render::vision::fonts;
+    use vision_hub::prefs::PREFS;
+    fonts::look_in(&p.out.join("fonts"));
+    p.hub.open();
+    p.hub.go(Page::Fonts);
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        p.frame(Vec::new());
+    }
+    println!("{} fonts", fonts::families().len());
+    p.shot("fonts_page");
+    for name in ["Geist", "Pixelify Sans", "Segoe UI", "Impact", "Comic Sans MS", fonts::VISION] {
+        fonts::choose(name);
+        PREFS.change(|p| p.font = name.into());
+        for page in [Page::Fonts, Page::Preferences] {
+            p.hub.go(page.clone());
+            for _ in 0..30 {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                p.atlas.font.follow_choice();
+                p.frame(Vec::new());
+            }
+            p.shot(&format!("fonts_{}_{}", name.replace(' ', "_"), page.title()));
+        }
+    }
+}
+
+/// The packs page. Asks Modrinth and Horizon's registry, and gets a shader pack.
+fn packs(p: &mut Preview) {
+    use vision_packs::{Kind, State, with};
+    let game = p.out.join("packs");
+    vision_packs::start(&game, &game.join("vision"));
+    p.hub.open();
+    let wait = |p: &mut Preview, frames: u32| {
+        for _ in 0..frames {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            p.frame(Vec::new());
+        }
+    };
+    for (kind, name) in [(Kind::Textures, "textures"), (Kind::Shaders, "shaders")] {
+        p.hub.packs_of(kind);
+        wait(p, 2);
+        p.shot(&format!("packs_{name}_first"));
+        wait(p, 120);
+        p.shot(&format!("packs_{name}"));
+    }
+    with(|w| {
+        for one in w.found.clone().iter().take(3) {
+            w.press(one);
+        }
+    });
+    wait(p, 80);
+    with(|w| {
+        let one = w.found[1].clone();
+        println!("{}: {:?}", one.name, w.state(&one));
+        assert_eq!(w.state(&one), State::Here);
+        w.used = vec![format!("horizon:{}", one.id)];
+    });
+    wait(p, 10);
+    p.shot("packs_got");
 }
 
 /// The wardrobe with the pictures of the folder `files` in it. Asks laby.net.

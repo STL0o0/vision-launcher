@@ -1,6 +1,8 @@
 //! What some widgets and mods ask the internet for, each on a thread of its own and never twice at
 //! once. Nothing is asked before one that needs it is on.
 #![forbid(unsafe_code)]
+pub mod shelf;
+
 use std::{
     io::Read,
     net::{IpAddr, SocketAddr, ToSocketAddrs},

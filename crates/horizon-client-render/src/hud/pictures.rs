@@ -352,6 +352,7 @@ impl HudBatch {
         baked: bool,
     ) {
         let [x, y, w, h] = dest;
+        crate::vision::over_panel(self, texture);
         let ink = match crate::vision::panel(texture) {
             Some(seen) => rgba(255, 255, 255, (seen * 255.0).round() as u8),
             None => u32::MAX,

@@ -21,7 +21,7 @@ use horizon_client::{
 
 /// The merchant screen is 100 px wider than the 176-px menus it shares an origin with.
 const SHIFT: f32 = -50.0;
-const GREY: u32 = horizon_client::vision::PANEL_LABEL;
+
 
 pub(super) struct MerchantState {
     /// The merchant's side of the menu: offers, experience, level, the
@@ -865,7 +865,7 @@ impl Game<'_> {
             &title,
             ox + SHIFT + (49.0 + 138.0 - (tw / 2.0).floor()),
             oy + 6.0,
-            GREY,
+            horizon_client::vision::panel_label(),
             false,
         );
         let trades = tr("merchant.trades", "Trades");
@@ -875,7 +875,7 @@ impl Game<'_> {
             &trades,
             ox + SHIFT + 5.0 - (tw / 2.0).floor() + 48.0,
             oy + 6.0,
-            GREY,
+            horizon_client::vision::panel_label(),
             false,
         );
         batch.text(
@@ -883,7 +883,7 @@ impl Game<'_> {
             &tr("container.inventory", "Inventory"),
             ox + SHIFT + 107.0,
             oy + 72.0,
-            GREY,
+            horizon_client::vision::panel_label(),
             false,
         );
         if offers.get(shop).is_some_and(MerchantOffer::out_of_stock) {

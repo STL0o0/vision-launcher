@@ -175,6 +175,7 @@ impl Game<'_> {
             return;
         }
         self.vision_wardrobe_frame();
+        self.vision_packs_frame();
         // The lobby and the pause screen were drawn in the title's and the pause menu's place.
         if with(|v| matches!(v.shows(), Some(Which::Game(_) | Which::Crash))) {
             self.draw_vision_menus(batch);

@@ -121,10 +121,10 @@ impl Game<'_> {
                 &title,
                 ox + (176.0 - tw) / 2.0,
                 oy + 6.0,
-                GREY,
+                horizon_client::vision::panel_label(),
                 false,
             );
-            batch.text(atlas, &inventory_label, ox + 8.0, oy + 72.0, GREY, false);
+            batch.text(atlas, &inventory_label, ox + 8.0, oy + 72.0, horizon_client::vision::panel_label(), false);
             // Empty-slot icons.
             for (i, icon) in [
                 (300, "potion"),
@@ -160,8 +160,8 @@ impl Game<'_> {
                 );
                 self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
                 let (tx, ty) = kind.title_pos();
-                batch.text_styled(atlas, &title, ox + tx, oy + ty, GREY, false);
-                batch.text(atlas, &inventory_label, ox + 8.0, oy + 72.0, GREY, false);
+                batch.text_styled(atlas, &title, ox + tx, oy + ty, horizon_client::vision::panel_label(), false);
+                batch.text(atlas, &inventory_label, ox + 8.0, oy + 72.0, horizon_client::vision::panel_label(), false);
             }
             if kind == Kind::Cartography {
                 self.draw_cartography(batch, ox, oy);

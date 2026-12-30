@@ -881,7 +881,11 @@ fn button_with_room_and_sprites(
             nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
         }
     }
-    let color = label_colour(active, hover || focused);
+    let color = if sprites.is_none() && active && crate::vision::is_primary(id) {
+        crate::vision::on_accent()
+    } else {
+        label_colour(active, hover || focused)
+    };
     let label_offset = sprites
         .map(|custom| custom.label_offset)
         .filter(|[dx, dy]| dx.is_finite() && dy.is_finite())

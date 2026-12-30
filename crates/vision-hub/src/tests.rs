@@ -454,7 +454,9 @@ fn every_page_and_theme_draws_at_every_size_and_with_motion() {
             Page::Profiles,
             Page::Keybinds,
             Page::Wardrobe,
+            Page::Packs,
             Page::Themes,
+            Page::Fonts,
             Page::Preferences,
             Page::Credits,
         ] {

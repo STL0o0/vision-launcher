@@ -33,6 +33,7 @@ pub enum Act {
     OpenFolder,
     Hud(crate::editor::Do),
     Wardrobe(crate::wardrobe::Do),
+    Packs(crate::packs::Do),
 }
 
 /// What is done to a profile, by its name ("" for the default one).
@@ -485,6 +486,7 @@ impl Hub {
             Act::Profile(act) => self.profile_act(ui, act),
             Act::Hud(what) => self.edit(ui, what),
             Act::Wardrobe(what) => self.wardrobe_act(ui, what),
+            Act::Packs(what) => self.packs_act(ui, what),
         }
     }
 }

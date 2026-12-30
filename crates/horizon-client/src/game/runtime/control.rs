@@ -1978,6 +1978,7 @@ impl Game<'_> {
 
     fn control_key_down(&mut self, key: KeyCode, raw: KeyCode) -> Result<()> {
         self.physical_keys.insert(key);
+        self.vision_agent_key(key, true);
         // The window's shortcuts come before any screen, here too.
         if self.screenshot_shortcut(key, false) {
             return Ok(());
@@ -2008,6 +2009,7 @@ impl Game<'_> {
     fn control_key_up(&mut self, key: KeyCode) {
         self.keys.release(&key, Source::Agent);
         self.keys.release(&key, Source::Keyboard);
+        self.vision_agent_key(key, false);
     }
 
     fn screen_name(&self) -> &'static str {

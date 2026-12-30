@@ -2826,6 +2826,7 @@ dependencies = [
  "smallvec",
  "symphonia",
  "tempfile",
+ "ttf-parser",
  "unicode-bidi",
  "ureq",
  "wgpu",
@@ -7927,6 +7928,7 @@ name = "vision-client"
 version = "0.1.0"
 dependencies = [
  "horizon-client-render",
+ "horizon-discord",
  "horizon-winit-ios",
  "log",
  "tempfile",
@@ -7938,6 +7940,7 @@ dependencies = [
  "vision-mods",
  "vision-mods-agpl",
  "vision-net",
+ "vision-packs",
  "vision-replay",
  "vision-wardrobe",
  "winit",
@@ -7969,6 +7972,7 @@ dependencies = [
  "vision-hud",
  "vision-media",
  "vision-mods",
+ "vision-packs",
  "vision-replay",
  "vision-search",
  "vision-wardrobe",
@@ -8039,6 +8043,23 @@ dependencies = [
  "log",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "vision-packs"
+version = "0.1.0"
+dependencies = [
+ "horizon-addresses",
+ "horizon-client-render",
+ "horizon-core",
+ "horizon-mod-package",
+ "horizon-modrinth",
+ "log",
+ "serde_json",
+ "sha1 0.10.7",
+ "tempfile",
+ "vision-hud",
+ "vision-net",
 ]
 
 [[package]]

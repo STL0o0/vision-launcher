@@ -8,12 +8,14 @@ description = "Vision's menu, HUD and mods in the running game: input, sounds, f
 
 [dependencies]
 horizon-client-render = { path = "../horizon-client-render" }
+horizon-discord = { path = "../horizon-discord" }
 vision-config = { path = "../vision-config" }
 vision-hub = { path = "../vision-hub" }
 vision-hud = { path = "../vision-hud" }
 vision-hush = { path = "../vision-hush" }
 vision-media = { path = "../vision-media" }
 vision-net = { path = "../vision-net" }
+vision-packs = { path = "../vision-packs" }
 vision-mods = { path = "../vision-mods" }
 vision-mods-agpl = { path = "../vision-mods-agpl" }
 vision-replay = { path = "../vision-replay" }

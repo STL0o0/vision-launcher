@@ -87,12 +87,41 @@ fn escape_and_the_editor_key_are_heard() {
 fn the_font_is_one_choice_in_the_menu_and_the_options() {
     let _alone = ALONE.lock();
     let mut desk = desk();
-    PREFS.change(|p| p.font = Font::Minecraft);
+    PREFS.change(|p| p.font = fonts::MINECRAFT.into());
     assert!(desk.draw().settings && desk.settings.extras.minecraft_font);
     assert!(!desk.draw().settings, "said once");
     desk.settings.extras.minecraft_font = false;
     desk.draw();
-    assert_eq!(PREFS.get().font, Font::Vision);
+    assert_eq!(PREFS.get().font, fonts::VISION);
+}
+
+#[test]
+fn the_font_before_minecrafts_comes_back() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    PREFS.change(|p| p.font = "Geist".into());
+    assert!(!desk.draw().settings && !desk.settings.extras.minecraft_font);
+    desk.settings.extras.minecraft_font = true;
+    desk.draw();
+    assert_eq!(PREFS.get().font, fonts::MINECRAFT);
+    desk.settings.extras.minecraft_font = false;
+    desk.draw();
+    assert_eq!(PREFS.get().font, "Geist");
+    PREFS.change(|p| p.font = fonts::VISION.into());
+    desk.draw();
+}
+
+#[test]
+fn the_discord_activity_is_one_switch_in_the_menu_and_the_options() {
+    let _alone = ALONE.lock();
+    let mut desk = desk();
+    desk.draw();
+    PREFS.change(|p| p.discord = false);
+    assert!(desk.draw().settings && !horizon_discord::enabled());
+    assert!(!desk.draw().settings, "said once");
+    horizon_discord::set_enabled(true);
+    desk.draw();
+    assert!(PREFS.get().discord);
 }
 
 #[test]

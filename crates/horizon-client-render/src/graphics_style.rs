@@ -190,12 +190,12 @@ fn plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], color: u32) {
     if vanilla_surfaces() {
         return fill(batch, atlas, rect, color);
     }
-    vision::rounded(batch, atlas, rect, vision::RADIUS, color);
+    vision::rounded(batch, atlas, rect, vision::corner(vision::RADIUS), color);
 }
 /// A 1 px ring inside `rect`: the keyboard or controller focus, in white as vanilla draws it.
 pub fn ring(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32) {
     if !vanilla_surfaces() {
-        return vision::border(batch, atlas, [x, y, w, h], vision::RADIUS, color);
+        return vision::border(batch, atlas, [x, y, w, h], vision::corner(vision::RADIUS), color);
     }
     batch.fill(atlas, x, y, w, 1.0, color);
     batch.fill(atlas, x, y + h - 1.0, w, 1.0, color);
@@ -204,8 +204,8 @@ pub fn ring(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], colo
 }
 /// The screen's plate, and the strip under it: dark glass with a thin edge.
 pub fn panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
-    vision::rounded(batch, atlas, rect, vision::RADIUS_CARD, glass());
-    vision::border(batch, atlas, rect, vision::RADIUS_CARD, edge());
+    vision::rounded(batch, atlas, rect, vision::corner(vision::RADIUS_CARD), glass());
+    vision::border(batch, atlas, rect, vision::corner(vision::RADIUS_CARD), edge());
 }
 /// A row's card, which its name and control sit on. Vanilla's lists have none.
 pub fn card(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {

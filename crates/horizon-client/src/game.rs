@@ -9052,6 +9052,9 @@ impl Game<'_> {
             Self::gui_metrics(size, self.settings.gui_scale_inputs()).gui.scale
         });
         self.gui.atlas.font.begin_frame(scale as f32);
+        if self.gui.atlas.font.follow_choice() {
+            self.ui.chat.rescale(&self.gui.atlas);
+        }
         if self.clock.still() {
             // Obfuscated text picks the same glyphs in a frame of the same world tick.
             self.gui.atlas.font.reseed(self.visual_ticks() as i64);

@@ -48,7 +48,7 @@ impl Menus {
                 (x + 20.0, y + 30.0),
                 HEADING,
                 Align::Left,
-                0xFFFF_FFFF,
+                ui.t.bright(),
             );
             let close = [x + pw - 48.0, y + 14.0, 32.0, 32.0];
             if ui.icon_button(id("customize close"), close, "close", 17.0, "Close", true) {
@@ -152,7 +152,7 @@ impl Menus {
 
         head(ui, &mut y, "On the menu");
         let mut toggle = |ui: &mut Ui, label: &str, on: bool| {
-            ui.text(label, (x, y + 10.0), LABEL, Align::Left, 0xFFFF_FFFF);
+            ui.text(label, (x, y + 10.0), LABEL, Align::Left, ui.t.bright());
             let changed = ui.switch(id(("lobby", label)), (x + w - 42.0, y), on, true);
             y += 34.0;
             changed.is_some()
@@ -191,7 +191,7 @@ impl Menus {
         let first = x + w - tools.len() as f32 * 30.0 - 4.0;
         let touch = ui.touch(of("row"), [x, y, first - x - 4.0, h]);
         let lit = ui.flag(of("lit"), touch.over);
-        ui.c.rect(rect, 12.0, fade(0xFFFF_FFFF, 0.05 + 0.05 * lit));
+        ui.c.rect(rect, 12.0, fade(ui.t.bright(), 0.05 + 0.05 * lit));
         if shows {
             ui.c.outline(rect, 12.0, 1.5, ui.t.accent);
         }
@@ -223,7 +223,7 @@ impl Menus {
             (left, y + h / 2.0 - 9.0),
             room,
             LABEL,
-            0xFFFF_FFFF,
+            ui.t.bright(),
         );
         ui.text_in(
             &scene_words(scene),

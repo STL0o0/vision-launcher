@@ -1,17 +1,18 @@
 //! The themes page: a card for each palette, the accents, and the player's own colours.
 use crate::{
-    canvas::{Align, Canvas, LABEL, Rect, SMALL},
+    canvas::{Align, Canvas, LABEL, Rect},
     options::Target,
     prefs::PREFS,
     shell::{GUTTER, Hub, heading},
     theme::{MD, Palette, SM, Theme, fade},
     ui::{Sound, Ui, id},
 };
+use horizon_client_render::vision::fonts;
 use vision_config::{Colour, Module, Opt, Value, option::Shown};
 
-const COLUMNS: usize = 3;
-const GAP: f32 = 20.0;
-const CARD_H: f32 = 96.0;
+const COLUMNS: usize = 4;
+const GAP: f32 = 16.0;
+const CARD_H: f32 = 164.0;
 
 /// Accents to pick from: Vision's blue, then a round of the colour wheel.
 const ACCENTS: [u32; 12] = [
@@ -54,7 +55,7 @@ impl Hub {
                     palette.theme()
                 };
                 if card(ui, rect, palette.label(), &theme, prefs.palette == *palette) {
-                    PREFS.change(|p| p.palette = *palette);
+                    pick(*palette);
                     ui.mem.sound(Sound::Click);
                 }
             }
@@ -70,7 +71,7 @@ impl Hub {
                 let touch = ui.touch(id(("accent", i)), cell);
                 let on = prefs.own_accent && prefs.accent.argb == *accent;
                 let grow = ui.flag(id(("accent on", i)), on || touch.over);
-                ui.c.circle(mid, 11.0 + 2.0 * grow, *accent);
+                ui.c.dot(mid, 11.0 + 2.0 * grow, *accent);
                 if on {
                     ui.c.icon("tick", mid, 13.0, crate::theme::ink_on(*accent));
                 }
@@ -102,65 +103,75 @@ fn card(ui: &mut Ui, rect: Rect, name: &str, theme: &Theme, on: bool) -> bool {
     ui.c.rect(rect, MD, fade(ui.t.text, 0.05 * lit));
     ui.c.border(rect, MD, ui.t.border);
     ui.c.outline(rect, MD, 2.5, fade(ui.t.accent, t));
-    let picture = [x + 12.0, y + 12.0, 112.0, h - 24.0];
-    small(&mut ui.c, picture, theme);
-    let left = x + 138.0;
-    ui.text_in(name, (left, y + 28.0), w - 150.0, LABEL, ui.t.text);
-    let line = if name == "My theme" {
-        "Every colour is yours"
-    } else if theme.page >> 24 < 0xB0 {
-        "See-through glass"
-    } else if theme.light {
-        "Light"
-    } else {
-        "Dark"
-    };
-    ui.text(line, (left, y + 47.0), SMALL, Align::Left, ui.t.muted);
-    for (i, c) in [theme.accent, theme.text, theme.control, theme.star]
-        .into_iter()
-        .enumerate()
-    {
-        let mid = (left + 7.0 + i as f32 * 18.0, y + 70.0);
-        ui.c.circle(mid, 6.5, c | 0xFF00_0000);
-        ui.c.border([mid.0 - 6.5, mid.1 - 6.5, 13.0, 13.0], 6.5, ui.t.border);
-    }
+    small(&mut ui.c, [x + 12.0, y + 12.0, w - 24.0, h - 48.0], theme);
+    let at = (x + w / 2.0, y + h - 18.0);
+    ui.text(name, at, LABEL, Align::Centre, ui.t.text);
     touch.clicked && !on
 }
 
+/// The menu in `rect` as it looks with `t`, its corners `t`'s own.
 fn small(c: &mut Canvas, rect: Rect, t: &Theme) {
-    let [x, y, _, h] = rect;
-    c.rect(rect, SM, if t.light { 0xFFB9_C4E0 } else { 0xFF2A_3550 });
+    let round = std::mem::replace(&mut c.round, t.round);
+    let [x, y, w, h] = rect;
+    let (side, line) = (w * 0.25, h / 14.0);
+    c.rect(rect, SM, if t.light { 0xFFB9_C4E0 } else { 0xFF1B_2436 });
     c.rect(rect, SM, t.page);
-    c.rect([x, y, 30.0, h], SM, t.sidebar);
-    c.rect([x + 5.0, y + 7.0, 14.0, 4.0], 2.0, t.text);
-    c.rect([x + 5.0, y + 18.0, 20.0, 6.0], 3.0, t.accent);
-    for i in 0..3 {
-        c.rect(
-            [x + 5.0, y + 29.0 + i as f32 * 9.0, 16.0, 3.0],
-            1.5,
-            t.muted,
-        );
+    c.corners([x, y, side, h], [SM, 0.0, 0.0, SM], None, t.sidebar);
+    let bar = |c: &mut Canvas, x: f32, row: f32, w: f32, argb: u32| {
+        c.rect([x, y + row * line, w, line * 0.7], line, argb);
+    };
+    // The logo, two groups of pages with the open one among them, and the player.
+    let (in_x, in_w) = (x + side * 0.16, side * 0.68);
+    bar(c, in_x, 1.0, in_w * 0.36, t.accent);
+    bar(c, in_x + in_w * 0.42, 1.0, in_w * 0.58, t.accent);
+    for (row, wide, ink) in [
+        (2.7, 0.6, t.muted),
+        (3.7, 1.0, t.accent),
+        (4.7, 1.0, t.text),
+        (5.7, 1.0, t.text),
+        (7.0, 0.6, t.muted),
+        (8.0, 1.0, t.text),
+        (9.0, 1.0, t.text),
+    ] {
+        bar(c, in_x, row, in_w * wide, ink);
     }
-    for i in 0..4 {
+    bar(c, in_x, 12.4, line * 0.7, t.accent);
+    bar(c, in_x + line * 1.2, 12.4, in_w - line * 1.2, t.text);
+    let (left, room) = (x + side + 10.0, w - side - 20.0);
+    bar(c, left, 1.0, room * 0.36, t.text);
+    bar(c, left + room - line * 0.7, 1.0, line * 0.7, t.text);
+    let (wide, high) = ((room - 12.0) / 3.0, (h - line * 2.6 - 18.0) / 3.0);
+    for i in 0..9 {
+        let (col, row) = ((i % 3) as f32, (i / 3) as f32);
         let cell = [
-            x + 36.0 + (i % 2) as f32 * 37.0,
-            y + 8.0 + (i / 2) as f32 * 31.0,
-            32.0,
-            26.0,
+            left + col * (wide + 6.0),
+            y + line * 2.6 + row * (high + 5.0),
+            wide,
+            high,
         ];
-        c.rect(cell, 5.0, t.card);
-        c.rect(cell, 5.0, t.chip);
-        c.rect(
-            [cell[0], cell[1] + 18.0, 32.0, 8.0],
-            4.0,
-            if i == 0 { t.accent } else { t.control },
-        );
+        c.rect(cell, 4.0, t.card);
+        c.rect(cell, 4.0, t.chip);
+        let foot = [cell[0], cell[1] + high * 0.7, wide, high * 0.3];
+        c.corners(foot, [0.0, 0.0, 4.0, 4.0], None, t.accent);
     }
     c.border(rect, SM, t.border);
+    c.round = round;
 }
 
 /// Sets the palette from a menu or a search result.
 pub fn pick(palette: Palette) {
     let target = Target::new(&PREFS, "palette");
     target.set(Value::Text(palette.id().into()));
+    // A Minecraft theme comes with the game's font. The one before comes back with the others.
+    PREFS.change(|p| {
+        let game = p.font == fonts::MINECRAFT;
+        if palette.theme().pixel && !game {
+            p.font_before = std::mem::replace(&mut p.font, fonts::MINECRAFT.into());
+        } else if !palette.theme().pixel && !p.font_before.is_empty() {
+            let before = std::mem::take(&mut p.font_before);
+            if game {
+                p.font = before;
+            }
+        }
+    });
 }

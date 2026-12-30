@@ -733,6 +733,7 @@ impl Game<'_> {
                         self.native_shaders.check_now();
                     }
                 }
+                Event::MorePacks { shaders } => self.vision_more_packs(shaders),
                 Event::OpenShaderPackFolder => {
                     let dir = Self::shader_packs_dir();
                     let _ = std::fs::create_dir_all(&dir);

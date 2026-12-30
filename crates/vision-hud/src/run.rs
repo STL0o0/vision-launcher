@@ -518,7 +518,7 @@ fn paint(
                 gui,
             },
             alpha: alpha * entered,
-            round: 1.0,
+            round: horizon_client_render::vision::corner(1.0),
             slant: look.slant(),
         },
         look,

@@ -153,12 +153,37 @@ fn steps(of: &str) -> &'static [Step] {
                 ]
             }
         }
+        "packs" => {
+            const {
+                &[
+                    step(
+                        "packs tabs",
+                        "Packs without a browser",
+                        "Texture packs from Modrinth and shaders from Horizon's own list, all made for this version.",
+                    ),
+                    step(
+                        "packs search",
+                        "Find one",
+                        "Search, or pick a look below. Get puts a pack in your folder and Use turns it on, right here.",
+                    ),
+                ]
+            }
+        }
+        "fonts" => {
+            const {
+                &[step(
+                    "fonts search",
+                    "Any font you like",
+                    "Every font your computer has. The one you press is the font of the whole game: menus, HUD, chat and signs. Put a font file in the folder and it is here too.",
+                )]
+            }
+        }
         "themes" => {
             const {
                 &[step(
                     "page",
                     "Themes",
-                    "Pick the menu's colours, or make your own at the bottom of the page.",
+                    "Press a picture and the whole game looks like it. The Minecraft ones are square and in pixels, and My theme is yours to colour.",
                 )]
             }
         }
@@ -281,7 +306,9 @@ impl Page {
             Page::Profiles => "profiles",
             Page::Keybinds => "keybinds",
             Page::Wardrobe => "wardrobe",
+            Page::Packs => "packs",
             Page::Themes => "themes",
+            Page::Fonts => "fonts",
             Page::Preferences => "preferences",
             Page::Credits => "",
         }

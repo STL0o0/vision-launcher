@@ -543,7 +543,7 @@ impl Hub {
             (ui.t.danger, "Clashing"),
             (blend(ui.t.control, ui.t.text, 0.2), "Free"),
         ] {
-            ui.c.circle((lx + 4.0, y + 6.0), 3.5, ink);
+            ui.c.dot((lx + 4.0, y + 6.0), 3.5, ink);
             lx +=
                 14.0 + ui.text(
                     label,

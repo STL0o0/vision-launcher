@@ -241,7 +241,7 @@ impl Hub {
         }
         if has {
             let ink = blend(ui.t.track, ui.t.accent, t);
-            ui.c.circle((x + w - 18.0, y + 18.0), 4.0, ink);
+            ui.c.dot((x + w - 18.0, y + 18.0), 4.0, ink);
         }
         let ink = blend(ui.t.text, ui.t.on_accent, t);
         let name = ui.c.fit(about.name, w - 24.0, LABEL);

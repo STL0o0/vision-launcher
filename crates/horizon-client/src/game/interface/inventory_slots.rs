@@ -151,6 +151,8 @@ impl Game<'_> {
         y: f32,
         count_text: Option<String>,
     ) {
+        // The count lies on the item, not on the panel: it stays white in a light theme too.
+        let light = std::mem::take(&mut batch.light);
         // GuiGraphicsExtractor.itemDecorations, laid out at the origin and
         // moved to (x, y): the damage bar, the cooldown shade and the count.
         let info = self.items().get(&stack.item);
@@ -193,6 +195,7 @@ impl Game<'_> {
         };
         let draws = hud_overlays::item_decorations(0, 0, &decorations, &self.gui.atlas.font);
         hud_layout::paint_translated(batch, &self.gui.atlas, &draws, [x, y]);
+        batch.light = light;
     }
     /// The open container screen's player-inventory origin (`getXOrigin`/
     /// `getYOrigin`): the build's, or the frame's own arithmetic with no
@@ -617,7 +620,7 @@ impl Game<'_> {
                     batch.rect_uv(dx, dy, w, h, r, u32::MAX);
                 }
             };
-            let grey = horizon_client::vision::PANEL_LABEL;
+            let grey = horizon_client::vision::panel_label();
             match self
                 .container
                 .and_then(|k| self.world.block_entities.get(&k))

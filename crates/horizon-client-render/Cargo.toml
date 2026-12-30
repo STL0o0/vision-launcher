@@ -41,8 +41,10 @@ horizon-shaders = { path = "../horizon-shaders" }
 horizon-simd = { path = "../horizon-simd" }
 horizon-system = { path = "../horizon-system" }
 horizon-threads = { path = "../horizon-threads" }
+horizon-theme = { path = "../horizon-theme" }
 horizon-world = { path = "../horizon-world" }
 ab_glyph = "0.2.32"
+ttf-parser = "0.25"
 base64 = "0.22"
 bytemuck = { version = "1.24", features = ["derive"] }
 # Sound (ALSA on Linux); the `audio` feature.
@@ -140,7 +142,6 @@ tempfile = "3"
 mod_platform = { package = "horizon-mod-api", path = "../horizon-mod-api", features = ["testing"] }
 horizon-perf = { path = "../horizon-perf" }
 # Tests: a TrueType font to load, and the design system the menus' motion curves match.
-horizon-theme = { path = "../horizon-theme" }
 horizon-items = { path = "../horizon-items", features = ["test-support"] }
 naga = { version = "31.0.1", features = ["wgsl-in", "hlsl-out", "glsl-out", "msl-out", "spv-out"] }
 wgpu = { version = "31.0.1", default-features = false, features = ["counters"] }

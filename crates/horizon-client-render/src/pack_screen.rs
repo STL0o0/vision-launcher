@@ -376,6 +376,8 @@ pub enum Action {
     /// Horizon's own: a pack browser hit the player picked, to download into the
     /// packs folder. The screen does not know where that is.
     BrowsePick(usize),
+    /// The Add button: Vision's packs page.
+    More,
 }
 
 /// The pack screen and its state.
@@ -414,6 +416,8 @@ pub struct PackScreen {
     browser_icons: Vec<String>,
     /// Whether that button is drawn at all.
     pub browsing_allowed: bool,
+    /// The Add button opens Vision's packs page instead.
+    pub visions: bool,
     /// The packs with Polytone options (#11486): their cards carry an options button.
     pub with_options: std::collections::BTreeSet<String>,
     /// The browser's own search box, separate from the one that filters the
@@ -550,6 +554,7 @@ impl PackScreen {
             confirm: None,
             browser: None,
             browsing_allowed: false,
+            visions: false,
             with_options: Default::default(),
             backdrop: Backdrop::None,
             browser_icons: Vec::new(),
@@ -1177,6 +1182,11 @@ impl PackScreen {
     /// The Add button and the screen it opens. `None` leaves the click to
     /// the vanilla screen beneath.
     fn browser_click(&mut self, m: &Measure, x: f64, y: f64) -> Option<Action> {
+        if self.visions {
+            let (bx, by) = self.add_button(m);
+            return d::inside((x as i32, y as i32), bx, by, ADD_SIZE, ADD_SIZE)
+                .then_some(Action::More);
+        }
         if !self.browsing_allowed {
             return None;
         }
@@ -1311,11 +1321,11 @@ impl PackScreen {
     /// unless the player turned `packBrowser` on, so the screen's vanilla
     /// parity is untouched by default.
     fn draw_browser(&self, out: &mut Vec<Draw>, m: &Measure, mouse: (i32, i32), now_ms: i64) {
-        if !self.browsing_allowed {
+        if !self.browsing_allowed && !self.visions {
             return;
         }
         let Some(browser) = &self.browser else {
-            if !crate::pack_browser::available() {
+            if !self.visions && !crate::pack_browser::available() {
                 return;
             }
             let (bx, by) = self.add_button(m);

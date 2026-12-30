@@ -29,6 +29,8 @@ pub struct Theme {
     pub light: bool,
     /// What the corners of each kind of thing are rounded by, times this.
     pub round: f32,
+    /// Like Minecraft: square corners, icons of pixels, and picking it picks the game's font.
+    pub pixel: bool,
 }
 
 /// Corner radii: small controls, buttons and entries, cards, the window and popups.
@@ -42,6 +44,8 @@ choice! {
     pub enum Palette {
         Dark "dark" "Vision Dark",
         Light "light" "Vision Light",
+        MinecraftDark "minecraft_dark" "Minecraft Dark",
+        MinecraftLight "minecraft_light" "Minecraft Light",
         GlassDark "glass_dark" "Glass Dark",
         GlassLight "glass_light" "Glass Light",
         Latte "latte" "Catppuccin Latte",
@@ -53,6 +57,21 @@ choice! {
         Custom "custom" "My theme",
     }
 }
+
+/// The palettes whose corners the player can round.
+pub const ROUND: &[&str] = &[
+    "dark",
+    "light",
+    "glass_dark",
+    "glass_light",
+    "latte",
+    "frappe",
+    "macchiato",
+    "mocha",
+    "nord",
+    "nord_light",
+    "custom",
+];
 
 /// Vision's blue.
 pub const ACCENT: u32 = 0xFF40_5DFF;
@@ -78,7 +97,44 @@ const BASE: Theme = Theme {
     info: 0xFF00_AAEC,
     light: false,
     round: 1.0,
+    pixel: false,
 };
+
+impl Theme {
+    /// Vision's own dark, for which the lobby and the pause menu were drawn.
+    fn is_own(&self) -> bool {
+        !self.light && self.text == BASE.text && self.popup == BASE.popup
+    }
+    /// Words over the lobby and the pause menu, and what glows there.
+    pub fn bright(&self) -> u32 {
+        if self.is_own() { 0xFFFF_FFFF } else { self.text }
+    }
+    /// Quieter words there.
+    pub fn soft(&self) -> u32 {
+        if self.is_own() {
+            0xFFC6_CCDA
+        } else {
+            vision_hud::canvas::blend(self.muted | 0xFF00_0000, self.text, 0.6)
+        }
+    }
+    /// What the world behind those menus fades into, so that the words can be read.
+    pub fn night(&self) -> u32 {
+        let page = self.page | 0xFF00_0000;
+        match (self.is_own(), self.light) {
+            (true, _) => 0xFF0B_0F13,
+            (_, true) => page,
+            _ => vision_hud::canvas::blend(page, 0xFF00_0000, 0.3),
+        }
+    }
+    /// The glass of their cards, and its edge.
+    pub fn glass(&self) -> (u32, u32) {
+        if self.is_own() {
+            return (0xA80E_1318, 0x1FFF_FFFF);
+        }
+        let seen = if self.light { 0.8 } else { 0.7 };
+        (fade(self.page | 0xFF00_0000, seen), self.border)
+    }
+}
 
 impl Palette {
     pub fn theme(self) -> Theme {
@@ -110,6 +166,18 @@ impl Palette {
         };
         match self {
             Palette::Dark | Palette::Custom => BASE,
+            Palette::MinecraftDark => Theme {
+                border: 0x26FF_FFFF,
+                round: 0.0,
+                pixel: true,
+                ..BASE
+            },
+            Palette::MinecraftLight => Theme {
+                border: 0x8093_98B0,
+                round: 0.0,
+                pixel: true,
+                ..Palette::Light.theme()
+            },
             Palette::Light => on(
                 light,
                 [

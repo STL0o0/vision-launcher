@@ -25,13 +25,14 @@ use std::{
     path::{Path, PathBuf},
     time::Instant,
 };
+use horizon_client_render::vision::fonts;
 use vision_config::{
     Document, Keybind, Module, Store,
     keybind::{ALT, CTRL, META, Press, SHIFT},
     store::Notice,
 };
 use vision_hub::{
-    Bench, Event, Frame, Hub, Menus, Mouse, PREFS, menus::scenes::Scenes, prefs::Font,
+    Bench, Event, Frame, Hub, Menus, Mouse, PREFS, menus::scenes::Scenes,
 };
 use vision_hud::{Facts, LAYER, look::STYLE, vanilla::MINECRAFT};
 use vision_replay::settings::REPLAY;
@@ -104,6 +105,7 @@ pub fn settings_look() -> horizon_client_render::vision::Look {
         light: t.light,
         glows: prefs.glows,
         round: t.round,
+        pixel: t.pixel,
     }
 }
 pub use vision_media::Now;
@@ -111,6 +113,7 @@ pub use vision_mods::{self as mods, crosshair};
 pub use vision_mods_agpl::{self as agpl, sprint};
 pub use vision_net;
 pub use vision_replay;
+pub use vision_packs;
 pub use vision_wardrobe;
 
 /// What plays on this computer.
@@ -231,8 +234,12 @@ pub struct Vision {
     pub aside: bool,
     /// The keys and buttons held, by Minecraft's names.
     held: HashSet<String>,
-    /// The font as the game's options last had it: the menu and the options both change it.
-    font: Font,
+    /// The font as it was last set: the menu and the game's options both change it.
+    font: String,
+    /// The one before Minecraft's, for when the options turn that off.
+    before: String,
+    /// The switch of the Discord activity, which the game's options have too.
+    discord: bool,
 }
 
 thread_local! {
@@ -310,7 +317,9 @@ impl Vision {
         documents.extend(modules.iter().map(|m| *m as &'static dyn Document));
         let root = folder.join("vision");
         vision_wardrobe::start(&root);
-        Self {
+        vision_packs::start(folder, &root);
+        fonts::look_in(&root.join("fonts"));
+        let mut vision = Self {
             hub: Hub::new(),
             menus: Menus::default(),
             menu_events: heard::Heard::default(),
@@ -338,8 +347,41 @@ impl Vision {
             invites: invites::Invites::default(),
             is_code: |_| false,
             held: HashSet::new(),
-            font: PREFS.get().font,
+            // Told to the options at the first frame: the launcher may have picked another.
+            font: String::new(),
+            before: fonts::VISION.into(),
+            discord: PREFS.get().discord,
+        };
+        let font = PREFS.get().font.clone();
+        fonts::choose(&font);
+        if font != fonts::MINECRAFT {
+            vision.before = font;
         }
+        vision
+    }
+
+    /// The menu at the packs page.
+    pub fn open_packs(&mut self, shaders: bool) {
+        use vision_packs::Kind;
+        self.open();
+        let kind = if shaders { Kind::Shaders } else { Kind::Textures };
+        self.hub.packs_of(kind);
+    }
+
+    /// The menu's switch of the Discord activity and the options' are one. Whether that changed
+    /// the options.
+    fn same_discord(&mut self) -> bool {
+        let (menu, options) = (PREFS.get().discord, horizon_discord::enabled());
+        if menu != self.discord {
+            self.discord = menu;
+            horizon_discord::set_enabled(menu);
+            return options != menu;
+        }
+        if options != self.discord {
+            self.discord = options;
+            PREFS.change(|p| p.discord = options);
+        }
+        false
     }
 
     pub fn is_open(&self) -> bool {
@@ -423,6 +465,16 @@ impl Vision {
     /// Whether a key or button is held, by Minecraft's name for it.
     pub fn holds(&self, name: &str) -> bool {
         self.held.contains(name)
+    }
+
+    /// A key the automation socket presses or lets go, by Minecraft's name for it: it sends no
+    /// window event.
+    pub fn hold(&mut self, name: &str, down: bool) {
+        if down {
+            self.held.insert(name.into());
+        } else {
+            self.held.remove(name);
+        }
     }
 
     /// Hears a window event. `free` says whether a key may act now: no text field has the
@@ -637,7 +689,7 @@ impl Vision {
     pub fn draw(&mut self, mut around: Around) -> Asked {
         self.store.tick(Instant::now());
         self.in_world = around.world.is_some();
-        let mut settings = self.same_font(around.settings);
+        let mut settings = self.same_font(around.settings) | self.same_discord();
         for notice in self.store.take_notices() {
             self.say(&notice);
         }
@@ -712,7 +764,7 @@ impl Vision {
             self.hub.draw(frame);
         }
         settings |= host.changed;
-        settings |= self.same_font(around.settings);
+        settings |= self.same_font(around.settings) | self.same_discord();
         let mut requests = self.hub.take_requests();
         for r in &mut requests {
             if matches!(r, Request::Action { module, key }
@@ -761,24 +813,27 @@ impl Vision {
 
     /// The menu's font choice and the game's options' are one. Whether that changed the options.
     fn same_font(&mut self, settings: &mut Settings) -> bool {
-        let of = |minecraft| {
-            if minecraft {
-                Font::Minecraft
-            } else {
-                Font::Vision
-            }
-        };
-        let (menu, options) = (PREFS.get().font, of(settings.extras.minecraft_font));
-        vision_hud::look::set_menu_font(options == Font::Minecraft);
+        let (menu, minecraft) = (PREFS.get().font.clone(), settings.extras.minecraft_font);
+        let mut changed = false;
         if menu != self.font {
-            settings.extras.minecraft_font = menu == Font::Minecraft;
+            fonts::choose(&menu);
+            settings.extras.minecraft_font = menu == fonts::MINECRAFT;
+            changed = settings.extras.minecraft_font != minecraft;
             self.font = menu;
-            return true;
-        } else if options != self.font {
-            PREFS.change(|p| p.font = options);
-            self.font = options;
+        } else if minecraft != (self.font == fonts::MINECRAFT) {
+            self.font = if minecraft {
+                fonts::MINECRAFT.into()
+            } else {
+                self.before.clone()
+            };
+            PREFS.change(|p| p.font.clone_from(&self.font));
+            fonts::choose(&self.font);
         }
-        false
+        if self.font != fonts::MINECRAFT && self.before != self.font {
+            self.before.clone_from(&self.font);
+        }
+        vision_hud::look::set_menu_font(settings.extras.minecraft_font);
+        changed
     }
 
     /// Tells the player what became of a settings file.

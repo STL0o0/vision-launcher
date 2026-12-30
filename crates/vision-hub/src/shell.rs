@@ -37,7 +37,9 @@ pub enum Page {
     Profiles,
     Keybinds,
     Wardrobe,
+    Packs,
     Themes,
+    Fonts,
     Preferences,
     Credits,
 }
@@ -78,9 +80,19 @@ const SECTIONS: [(&str, &[Entry]); 2] = [
                 label: "Wardrobe",
             },
             Entry {
+                page: Page::Packs,
+                icon: "image",
+                label: "Packs",
+            },
+            Entry {
                 page: Page::Themes,
                 icon: "paintbrush",
                 label: "Themes",
+            },
+            Entry {
+                page: Page::Fonts,
+                icon: "text",
+                label: "Fonts",
             },
             Entry {
                 page: Page::Preferences,
@@ -98,7 +110,9 @@ impl Page {
             Page::Profiles => "Profiles",
             Page::Keybinds => "Keybinds",
             Page::Wardrobe => "Wardrobe",
+            Page::Packs => "Packs",
             Page::Themes => "Themes",
+            Page::Fonts => "Fonts",
             Page::Preferences => "Preferences",
             Page::Credits => "Credits",
         }
@@ -150,6 +164,8 @@ pub struct Hub {
     pub(crate) guide: Guide,
     pub(crate) finder: crate::search::Finder,
     pub(crate) closet: crate::wardrobe::Closet,
+    pub(crate) shop: crate::packs::Shop,
+    pub(crate) shelf: crate::fonts::Shelf,
     opened: f64,
     pub(crate) clock: f64,
 }
@@ -221,6 +237,8 @@ impl Hub {
             guide: Guide::default(),
             finder: Default::default(),
             closet: Default::default(),
+            shop: Default::default(),
+            shelf: Default::default(),
             opened: f64::MIN,
             clock: 0.0,
         }
@@ -444,7 +462,7 @@ impl Hub {
 
     fn sidebar(&mut self, ui: &mut Ui) {
         ui.c.logo((26.0, 38.0), 24.0, ui.t.text);
-        ui.mark("sidebar", [10.0, 116.0, SIDEBAR - 20.0, 337.0]);
+        ui.mark("sidebar", [10.0, 116.0, SIDEBAR - 20.0, 419.0]);
 
         // The search field opens the search over the whole menu.
         let rect = [20.0, 70.0, SIDEBAR - 40.0, 36.0];
@@ -543,7 +561,7 @@ impl Hub {
             self.popup = Some(Popup::Notices);
         }
         if self.toasts.unread() {
-            ui.c.circle((236.0, mid - 9.0), 4.0, ui.t.accent);
+            ui.c.dot((236.0, mid - 9.0), 4.0, ui.t.accent);
         }
     }
 
@@ -618,7 +636,7 @@ impl Hub {
             }
             right = rect[0] - 8.0;
         }
-        if !matches!(page, Page::Credits | Page::Themes | Page::Wardrobe) {
+        if !matches!(page, Page::Credits | Page::Themes | Page::Fonts | Page::Wardrobe | Page::Packs) {
             let rect = [right - 220.0, mid - 16.0, 220.0, SMALL_H];
             let hint = match page {
                 Page::Options { .. } => "Filter this mod",
@@ -674,7 +692,9 @@ impl Hub {
             Page::Profiles => self.profiles(ui, moved),
             Page::Keybinds => self.keybinds(ui, moved),
             Page::Wardrobe => self.wardrobe(ui, moved),
+            Page::Packs => self.packs(ui, moved),
             Page::Themes => self.themes(ui, moved),
+            Page::Fonts => self.fonts(ui, moved),
             Page::Preferences => self.preferences(ui, moved),
             Page::Credits => self.credits(ui, moved),
         });

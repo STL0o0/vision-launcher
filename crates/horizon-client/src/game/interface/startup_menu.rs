@@ -835,6 +835,7 @@ impl Loading {
                         pack.save_values(&Game::shader_packs_dir());
                     }
                 }
+                Event::MorePacks { shaders } => super::vision_hub::with(|v| v.open_packs(shaders)),
                 Event::OpenShaderPackFolder => {
                     let dir = Game::shader_packs_dir();
                     let _ = std::fs::create_dir_all(&dir);
@@ -1508,6 +1509,9 @@ impl Loading {
     }
 
     pub(super) fn draw_menu(&mut self, batch: &mut HudBatch) {
+        if let Some(gui) = &mut self.gui {
+            gui.atlas.font.follow_choice();
+        }
         let Some(gui) = self.gui.as_ref().filter(|_| !self.boot_holds()) else {
             // The pack's screens do not exist yet: the boot screen's animated
             // wordmark holds the window while they load.

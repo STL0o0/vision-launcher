@@ -323,6 +323,7 @@ fn tab_reaches_every_pack_the_folder_and_the_built_in_setting() {
     let all = [
         Item::Pack(0),
         Item::Pack(1),
+        Item::More,
         Item::Folder,
         Item::ShadowCache,
         Item::RayTracing,

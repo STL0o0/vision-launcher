@@ -505,7 +505,7 @@ const WORDS: &[&str] = &[
     "fhtagn",
     "baguette",
 ];
-const GREY: u32 = horizon_client::vision::PANEL_LABEL;
+
 fn argb(c: i32) -> u32 {
     let c = c as u32;
     rgba(

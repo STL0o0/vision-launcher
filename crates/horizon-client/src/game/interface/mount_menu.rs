@@ -668,7 +668,7 @@ impl Game<'_> {
             };
             batch.sprite(atlas, sprite, ox + sx, oy + sy);
         }
-        let grey = horizon_client::vision::PANEL_LABEL;
+        let grey = horizon_client::vision::panel_label();
         let title = match self.mobs.iter().find(|m| m.id == open.mob) {
             Some(m) => m.custom_name.clone().unwrap_or_else(|| {
                 let key = format!(

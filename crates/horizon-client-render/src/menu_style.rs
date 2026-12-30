@@ -196,6 +196,26 @@ pub fn get() -> &'static MenuStyle {
     STYLE.get().unwrap_or(&NEUTRAL)
 }
 
+/// The overlays' colours, in the theme the player picked when there is a look at all.
+pub fn overlay() -> OverlayColours {
+    let given = get().overlay;
+    if STYLE.get().is_none() {
+        return given;
+    }
+    let t = crate::vision::tones();
+    OverlayColours {
+        page: t.page,
+        backdrop_muted: t.muted,
+        ink: t.text,
+        ink_soft: t.soft,
+        rule: t.component,
+        accent: t.accent,
+        on_accent: crate::vision::look().on_accent & 0x00FF_FFFF,
+        lit: t.accent,
+        lit_edge: t.accent,
+    }
+}
+
 /// `0xRRGGBB` and an alpha in the HUD's colour encoding (`0xAABBGGRR`).
 pub const fn hud_colour(rgb: u32, alpha: u8) -> u32 {
     (alpha as u32) << 24 | (rgb & 0xff) << 16 | (rgb >> 8 & 0xff) << 8 | (rgb >> 16 & 0xff)

@@ -1827,6 +1827,8 @@ pub enum Event {
     /// A shader pack was picked or turned off: save and apply it.
     ShaderPack,
     OpenShaderPackFolder,
+    /// Vision's packs page, at the shaders or the texture packs.
+    MorePacks { shaders: bool },
     /// The Shader Options page opened: read the picked pack's options into `shader_options`.
     OpenShaderOptions,
     /// The Shader Options page closed with changes: save them and load the pack again.
@@ -3790,6 +3792,11 @@ impl OptionsUi {
                 crate::pack_screen::Action::BrowsePick(i) => {
                     events.push(Event::DownloadPack(i));
                 }
+                crate::pack_screen::Action::More => {
+                    // What was picked here is applied first.
+                    events.extend(self.back(s));
+                    events.push(Event::MorePacks { shaders: false });
+                }
                 crate::pack_screen::Action::Options(id) => self.open_pack_options(&id),
                 crate::pack_screen::Action::None => {}
             }
@@ -4342,7 +4349,9 @@ impl OptionsUi {
                     self.pack_infos.clone(),
                     &self.pack_selection,
                 );
-                screen.browsing_allowed = self.pack_browser && crate::pack_browser::available();
+                screen.visions = self.data_pack_dir.is_none();
+                screen.browsing_allowed =
+                    !screen.visions && self.pack_browser && crate::pack_browser::available();
                 screen.changed = std::mem::take(&mut self.pack_reselected);
                 self.pack_screen = Some(screen);
             }
