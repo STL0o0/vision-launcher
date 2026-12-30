@@ -2943,6 +2943,7 @@ version = "0.1.0"
 dependencies = [
  "horizon-client",
  "horizon-core",
+ "horizon-discord",
  "horizon-gamecontroller",
  "horizon-guest-stack",
  "horizon-mod-host",

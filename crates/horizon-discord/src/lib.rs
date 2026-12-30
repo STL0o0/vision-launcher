@@ -1,4 +1,4 @@
-//! Discord Rich Presence: "Playing Horizon" on the player's Discord profile, with what they are
+//! Discord Rich Presence: "Playing Vision" on the player's Discord profile, with what they are
 //! doing (docs/native-client.md). A thread of its own talks to the Discord app on this computer
 //! through its local IPC socket (Discord's RPC docs: `discord-ipc-N`, frames of opcode u32 LE +
 //! length u32 LE + JSON). The game says what the player does on each change ([`set`]), which wakes the thread,
@@ -7,10 +7,9 @@
 //! or with `HORIZON_NO_DISCORD=1`.
 //!
 //! A Horizon crate (docs/layers.md): the game tells it what the player does through the
-//! platform's hooks ([`HOOKS`]: `client_started`, `activity`, `shutdown`), which the official
-//! executable (`horizon-official`) registers with the switch: its line of `horizon-extras.txt`
-//! ([`SETTING`]) and its row in Extras' Multiplayer group ([`SECTION`]). horizon-client's own
-//! executable has no presence.
+//! platform's hooks ([`HOOKS`]: `client_started`, `activity`, `shutdown`), which the game
+//! (`horizon_game::main`, by [`register`]) registers with the switch: its line of
+//! `horizon-extras.txt` ([`SETTING`]) and its row in Extras' Multiplayer group ([`SECTION`]).
 #![forbid(unsafe_code)]
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
@@ -23,12 +22,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use horizon_platform::hooks::{self, Activity, Dimension, GameMode, Hooks, Play};
-use horizon_platform::pages::{Act, Label, Page, Place, Row};
-use horizon_platform::settings::Store;
+use horizon_platform::pages::{self, Act, Label, Page, Place, Row};
+use horizon_platform::settings::{self, Store};
 
-/// The "Horizon" application on Discord's developer portal (public: it names the game). Its
-/// Rich Presence assets: `horizon`, the logo.
-pub const DISCORD_APP_ID: &str = "1563857609738690560";
+/// The "Vision" application on Discord's developer portal (public: it names the game). Its
+/// Rich Presence assets: `eye-white`, the logo. Without one there is no presence and no switch.
+pub const DISCORD_APP_ID: &str = "1587779608143462422";
+/// The button under the activity, which others see on the player's profile: Vision's own server.
+const BUTTON: (&str, &str) = ("Try Vision", "https://discord.gg/EZ3xMxs5aM");
 /// Whether the application has the game-mode images (`survival`, `creative`, `adventure`,
 /// `spectator`) beside the logo; it doesn't yet.
 const MODE_IMAGES: bool = false;
@@ -53,6 +54,22 @@ const PONG: u32 = 4;
 pub static HOOKS: Presence = Presence;
 
 pub struct Presence;
+
+/// Adds the presence, its setting and its row to the game, before the game starts.
+pub fn register() {
+    if DISCORD_APP_ID.is_empty() {
+        return;
+    }
+    for result in [
+        hooks::register(&HOOKS),
+        settings::register(&SETTING),
+        pages::register(&SECTION),
+    ] {
+        if let Err(e) = result {
+            log::warn!("Horizon: the Discord presence did not register: {e}");
+        }
+    }
+}
 
 impl Hooks for Presence {
     /// Starts the presence thread with the game's window (never for a dedicated server).
@@ -358,7 +375,7 @@ fn run() {
 
 /// The activity Discord shows for `status`; `None` clears it.
 fn activity(status: Status, since: Option<u64>) -> Option<Value> {
-    let mut assets = json!({"large_image": "horizon", "large_text": "Horizon"});
+    let mut assets = json!({"large_image": "eye-white", "large_text": "Vision"});
     let (details, state, party) = match status {
         Status::Off => return None,
         Status::Menus => ("In the menus", None, None),
@@ -391,7 +408,12 @@ fn activity(status: Status, since: Option<u64>) -> Option<Value> {
             (details, place, party)
         }
     };
-    let mut a = json!({"details": details, "assets": assets});
+    let (label, url) = BUTTON;
+    let mut a = json!({
+        "details": details,
+        "assets": assets,
+        "buttons": [{"label": label, "url": url}],
+    });
     if let Some(state) = state {
         a["state"] = state.into();
     }
@@ -400,7 +422,7 @@ fn activity(status: Status, since: Option<u64>) -> Option<Value> {
     }
     if let Some((players, max)) = party {
         a["party"] = json!({
-            "id": format!("horizon-{}", std::process::id()),
+            "id": format!("vision-{}", std::process::id()),
             "size": [players.clamp(1, max), max],
         });
     }
@@ -650,7 +672,11 @@ mod tests {
         let menus = activity(Status::Menus, None).unwrap();
         assert_eq!(menus["details"], "In the menus");
         assert!(menus.get("state").is_none() && menus.get("timestamps").is_none());
-        assert_eq!(menus["assets"]["large_image"], "horizon");
+        assert_eq!(menus["assets"]["large_image"], "eye-white");
+        assert_eq!(
+            menus["buttons"],
+            json!([{"label": "Try Vision", "url": "https://discord.gg/EZ3xMxs5aM"}])
+        );
 
         let single = activity(world(Play::Singleplayer, Dimension::Nether), Some(1000)).unwrap();
         assert_eq!(single["details"], "Singleplayer");
@@ -788,5 +814,27 @@ mod tests {
         assert_eq!(got[1]["args"]["activity"], Value::Null);
         assert_ne!(got[0]["nonce"], got[1]["nonce"]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Shows the activity on the Discord running on this computer and prints its answer:
+    /// `HORIZON_DISCORD_SHOW=60 cargo test -p horizon-discord -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "talks to the real Discord"]
+    fn shows_on_the_real_discord() {
+        let seconds = std::env::var("HORIZON_DISCORD_SHOW").map_or(5, |s| s.parse().unwrap());
+        let mut client = Client::connect().expect("Discord runs and knows the application");
+        let shown = activity(
+            world(Play::Singleplayer, Dimension::Overworld),
+            Some(unix_now()),
+        );
+        let args = json!({"pid": std::process::id(), "activity": shown});
+        let command = json!({"cmd": "SET_ACTIVITY", "args": args, "nonce": "show"});
+        client.pipe.write_all(&encode(FRAME, &command)).unwrap();
+        let (_, answer) = read_frame(&mut client.pipe).unwrap();
+        println!("{answer:#}");
+        assert!(answer["evt"].is_null(), "Discord refused the activity");
+        std::thread::sleep(Duration::from_secs(seconds));
+        client.set_activity(None).unwrap();
+        client.close();
     }
 }

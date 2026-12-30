@@ -64,6 +64,7 @@ pub fn main() {
         entry: rustematica::entry,
         legacy_preferences: |_, _, _| {},
     });
+    horizon_discord::register();
     let startup = horizon_client::entry::prepare();
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);

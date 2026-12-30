@@ -10,6 +10,8 @@ description = "The game as the platform runs it: the engine's entry with the pla
 horizon-guest-stack = { path = "../horizon-guest-stack" }
 horizon-client = { path = "../horizon-client", default-features = false }
 horizon-theme = { path = "../horizon-theme" }
+# "Playing Vision" on the player's Discord profile
+horizon-discord = { path = "../horizon-discord" }
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false, features = ["index"] }
 
 vision-schematics = { path = "../../extras/mods/schematics" }
