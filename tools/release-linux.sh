@@ -19,7 +19,7 @@ build() {
 }
 if [ -z "${SKIP_BUILD:-}" ]; then
     build "$launcher" "${LAUNCHER_RUST:-1.100.1}" "" -p vision_app
-    build "$engine" "$(cat "$engine/tools/ci/rust-version")" "-C target-cpu=x86-64-v3 -Z tune-cpu=skylake" \
+    build "$engine" "$(tr -d '\r\n' < "$engine/tools/ci/rust-version")" "-C target-cpu=x86-64-v3 -Z tune-cpu=skylake" \
         -p horizon-game -p horizon-prepare -p horizon-ctl
 fi
 

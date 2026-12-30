@@ -44,4 +44,8 @@ Keywords=minecraft;
 StartupWMClass=vision
 END
 refresh
+# Vision asks for this one only when it opens its window, and would just close without it
+if ! PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -q "libxkbcommon-x11\.so\.0" && command -v ldconfig >/dev/null 2>&1; then
+    echo "If Vision does not open, install libxkbcommon-x11 (Ubuntu, Debian: libxkbcommon-x11-0)." >&2
+fi
 echo "Vision is installed. Open it from your apps, or run: $app/vision"
