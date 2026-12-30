@@ -7,7 +7,7 @@ authors = ["Vision Contributors", "Polyfrost", "Polyfrost Contributors"]
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.97"
-version = "0.2.1"
+version = "0.2.2"
 
 [workspace.dependencies]
 vision_auth = {path = "crates/vision_auth"}
