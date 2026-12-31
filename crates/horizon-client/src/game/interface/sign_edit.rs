@@ -561,8 +561,8 @@ impl Game<'_> {
             // Minecraft.setScreen: the editor already open is removed first.
             game.close_sign_editor();
             let lines = match game.world.block_entities.get(&pos) {
-                Some(BlockEntity::Sign(sign)) if front => sign.front.lines.clone(),
-                Some(BlockEntity::Sign(sign)) => sign.back.lines.clone(),
+                Some(BlockEntity::Sign(sign)) if front => game.vision_sign_lines(&sign.front),
+                Some(BlockEntity::Sign(sign)) => game.vision_sign_lines(&sign.back),
                 _ => Default::default(),
             };
             game.sign_edit = Some(SignEditor {

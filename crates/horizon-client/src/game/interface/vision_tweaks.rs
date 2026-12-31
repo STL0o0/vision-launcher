@@ -49,6 +49,7 @@ impl Game<'_> {
         horizon_client::vision::share(vision_client::shares_mark());
         self.vision_slow_frame();
         self.vision_extras_frame();
+        self.vision_crystals_frame();
         let limits = horizon_client::vision::block_entity_limits();
         if std::mem::replace(&mut self.block_limits_seen, limits) != limits {
             self.res.block_entity_render().invalidate_static_geometry();
@@ -169,8 +170,8 @@ impl Game<'_> {
     /// Vision's own pause menus ask by themselves.
     pub(super) fn vision_stays(&mut self) -> bool {
         const SOON: std::time::Duration = std::time::Duration::from_secs(5);
-        let prefs = PREFERENCES.get();
-        if !prefs.leave_asks || prefs.pause_style != PauseStyle::Classic {
+        let classic = PREFERENCES.get().pause_style == PauseStyle::Classic;
+        if !classic || !vision_client::mods::confirm_disconnect::asks(self.integrated.is_some()) {
             return false;
         }
         let now = std::time::Instant::now();

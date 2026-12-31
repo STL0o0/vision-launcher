@@ -3,21 +3,26 @@
 //! the places the originals mixed into, and none of them reaches into the game.
 #![forbid(unsafe_code)]
 
+pub mod apple_skin;
 pub mod black_bar;
 pub mod block_overlay;
 pub mod capes;
 pub mod chat;
 pub mod chat_tweaks;
 pub mod color_saturation;
+pub mod confirm_disconnect;
 pub mod crash;
 pub mod crosshair;
+pub mod crystal_optimizer;
 pub mod damage_tint;
 pub mod emoji;
+pub mod exploit_preventer;
 pub mod fov;
 pub mod fullbright;
 pub mod glint;
 pub mod hand;
 pub mod hitboxes;
+pub mod horse_info;
 pub mod hypixel;
 pub mod keys;
 mod mix;
@@ -27,6 +32,7 @@ pub mod nick_hider;
 pub mod old;
 pub mod particles;
 pub mod sensitivity;
+pub mod shield_fixes;
 pub mod skin_layers;
 pub mod slow;
 pub mod smart_search;
@@ -99,6 +105,12 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &smart_search::SMART_SEARCH,
         &tweaks::entity_limits::ENTITY_LIMITS,
         &crash::CRASH_SCREEN,
+        &apple_skin::APPLE_SKIN,
+        &horse_info::HORSE_INFO,
+        &shield_fixes::SHIELD_FIXES,
+        &crystal_optimizer::CRYSTAL_OPTIMIZER,
+        &exploit_preventer::EXPLOIT_PREVENTER,
+        &confirm_disconnect::CONFIRM_DISCONNECT,
     ]
 }
 

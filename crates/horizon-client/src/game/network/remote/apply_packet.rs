@@ -512,6 +512,7 @@ impl Game<'_> {
                         f64::from(p.y) / 8.0,
                         f64::from(p.z) / 8.0,
                     ];
+                    let name = self.vision_shield_sound(name, at, None);
                     let mut sound = LevelSound::new(&name, at, p.volume, p.pitch);
                     if let Ok(source) = usize::try_from(p.source)
                         && let Some(source) = mod_api::SoundSource::ALL.get(source)
@@ -525,6 +526,7 @@ impl Game<'_> {
                 if let Some(name) = self.remote_sound_name(&p.sound)
                     && !self.pvp_mutes_sound(&name)
                 {
+                    let name = self.vision_shield_sound(name, [0.0; 3], Some(p.id as u32));
                     let mut sound = LevelSound::new(&name, [0.0; 3], p.volume, p.pitch);
                     sound.emitter = Some(p.id as u32);
                     if let Ok(source) = usize::try_from(p.source)

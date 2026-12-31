@@ -164,8 +164,6 @@ settings! {
 
         pause_style: PauseStyle = PauseStyle::Full =>
             Opt::radio("Style", PauseStyle::CHOICES).about("Spotlight turns the camera to you. Classic is the small list.").at("Pause menu", "Menu"),
-        leave_asks: bool = false =>
-            Opt::switch("Ask before leaving").about("Asks once more before you leave a world or a server.").at("Pause menu", "Menu"),
         card_scene: bool = true =>
             Opt::switch("Save this place").at("Pause menu", "Cards"),
         card_clock: bool = true =>

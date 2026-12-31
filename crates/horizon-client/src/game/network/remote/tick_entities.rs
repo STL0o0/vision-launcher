@@ -506,6 +506,15 @@ impl Game<'_> {
             } else {
                 Default::default()
             };
+            // Vision's Shield Fixes: one that doesn't block yet isn't up yet.
+            let animation = match animation {
+                horizon_core::use_animation::UseAnimation::Block
+                    if !vision_client::mods::shield_fixes::up(self.mobs[i].extra.using_item) =>
+                {
+                    Default::default()
+                }
+                animation => animation,
+            };
             let player_ref = tick_listened
                 .then(|| {
                     self.remote.as_ref().and_then(|r| {

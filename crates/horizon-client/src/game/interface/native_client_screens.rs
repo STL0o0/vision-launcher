@@ -545,6 +545,79 @@ mod client_screen_tests {
         });
     }
 
+    /// Vision's Exploit Preventer: a server that opens a sign only a mod can read hears what a
+    /// game without mods would say.
+    #[test]
+    #[ignore = "daily"]
+    fn a_sign_does_not_tell_a_server_which_mods_are_here() {
+        use crate::signs::SavedLine;
+        use horizon_core::nbt::Tag;
+        with_client_game(|game| {
+            let mut reader = logged_in(game);
+            let entries = [("spy.name".to_owned(), "Spy is installed".to_owned())];
+            horizon_client::lang::set_mod_entries("spy", "en_us", &entries);
+            let text = |key: &str, value: &str| Tag::compound([(key, Tag::String(value.into()))]);
+            let line = |shown: &str, component: Tag| {
+                (shown.to_owned(), Some(SavedLine { text: shown.into(), component }))
+            };
+            let all = [
+                line("Spy is installed", text("translate", "spy.name")),
+                line("Stone", text("translate", "block.minecraft.stone")),
+                line("G", text("keybind", "key.spy.menu")),
+                ("plain".to_owned(), None),
+            ];
+            let front = SignText {
+                lines: all.clone().map(|(line, _)| line),
+                saved: all.map(|(_, saved)| saved),
+                ..SignText::default()
+            };
+            let at = (3, 64, -2);
+            let sign = SignData { front, ..SignData::default() };
+            game.world.block_entities.insert(at, BlockEntity::Sign(sign));
+            let mut answer = |game: &mut Game<'_>| {
+                game.remote_open_sign_editor(play::OpenSignEditor { pos: [3, 64, -2], front: true });
+                assert!(game.close_screen());
+                let update = sent(&mut reader).into_iter().find_map(|p| match p {
+                    S::SignUpdate(update) => Some(update.lines),
+                    _ => None,
+                });
+                update.expect("the sign update goes out with the close")
+            };
+            let safe = answer(game);
+            assert_eq!(safe, ["spy.name", "Stone", "key.spy.menu", "plain"].map(str::to_owned));
+            let set = &vision_client::mods::exploit_preventer::EXPLOIT_PREVENTER;
+            set.change(|s| s.texts = false);
+            let open = answer(game);
+            set.change(|s| s.texts = true);
+            assert_eq!(open[0], "Spy is installed");
+            horizon_client::lang::clear_mod_entries("spy");
+        });
+    }
+
+    /// Vision's Crystal Optimizer: a crystal that was hit is gone, and back when it survived.
+    #[test]
+    #[ignore = "daily"]
+    fn a_hit_crystal_is_gone_until_the_server_says_otherwise() {
+        with_client_game(|game| {
+            let _reader = logged_in(game);
+            assert!(game.run_command("summon minecraft:end_crystal 12 64 2"));
+            let id = game.crystals.last().unwrap().id as i32;
+            game.vision_crystal_hit(id);
+            assert_eq!(game.crystals.len(), 1, "off until it is asked for");
+            let set = &vision_client::mods::crystal_optimizer::CRYSTAL_OPTIMIZER;
+            set.change(|s| s.enabled = true);
+            game.vision_crystal_hit(id);
+            assert!(game.crystals.is_empty());
+            game.vision_crystals_frame();
+            assert!(game.crystals.is_empty(), "it waits for the server");
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            game.vision_crystals_frame();
+            // The server never told this game of it, so it does not come back.
+            assert!(game.crystals.is_empty());
+            set.change(|s| s.enabled = false);
+        });
+    }
+
     #[test]
     #[ignore = "daily"]
     fn the_sign_editor_reports_its_sign_and_closing_sends_the_update() {

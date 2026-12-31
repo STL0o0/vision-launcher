@@ -285,6 +285,9 @@ pub(super) fn rows(
             ROWS.into_iter()
                 .find_map(|(which, start)| name.starts_with(start).then_some(which))
         }
+        GuiDraw::Fill { color, .. } if color & 0xFF_FFFF == vision_client::mods::apple_skin::GOLD => {
+            Some(Which::Hunger)
+        }
         _ => None,
     };
     // Whatever a mod added stays where it put it.

@@ -49,6 +49,7 @@ pub use slow::SlowSays;
 pub use vision_config;
 pub use vision_hub::{PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
 pub use vision_hud;
+pub use vision_hub::other_mods;
 
 /// How much of Minecraft's music is heard while other programs play, from 0 to 1.
 pub fn music_level() -> f32 {

@@ -11,6 +11,7 @@ mod editor;
 mod keybinds;
 pub mod menus;
 mod mods;
+pub use mods::others as other_mods;
 pub mod options;
 mod pick;
 pub mod popups;

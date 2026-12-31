@@ -72,7 +72,7 @@ impl Menus {
                 self.draw_cards(ui, facts, prefs, room, false, false);
             }
         });
-        if prefs.leave_asks {
+        if vision_mods::confirm_disconnect::asks(facts.place.kind == "Singleplayer") {
             self.ask_to_leave(ui, facts);
         }
     }

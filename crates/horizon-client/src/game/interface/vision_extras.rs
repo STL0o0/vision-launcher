@@ -85,7 +85,13 @@ impl Game<'_> {
         }
         let on = pictures::on();
         self.ui.chat.set_emoji(&self.gui.atlas, on);
-        if !std::mem::replace(&mut self.vision_extras.told, true)
+        let first = !std::mem::replace(&mut self.vision_extras.told, true);
+        if first {
+            let mods = mod_api::__private::loaded_mods();
+            let one = |m: &mod_api::PackageInfo| (m.id().to_owned(), m.name().to_owned());
+            vision_client::other_mods(mods.iter().map(one).collect());
+        }
+        if first
             && PREFERENCES.get().load_time
             && let Some(time) = LOADED.get()
         {

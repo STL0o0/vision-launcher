@@ -135,6 +135,8 @@ impl Game<'_> {
         split: bool,
     ) {
         let split = split && horizon_client::item_tooltip::tooltip_display(stack).split_lines();
+        let mut lines = lines;
+        lines.extend(self.vision_food_line(stack));
         let mut component = None;
         self.native_tooltip_component(stack, &mut component);
         let images: Vec<TooltipImage> = tooltip_component_size(component)

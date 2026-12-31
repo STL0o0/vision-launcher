@@ -1409,7 +1409,10 @@ impl Game<'_> {
             // AnvilScreen.slotChanged: the box follows its input item.
             let name = input
                 .as_ref()
-                .map(|i| self.stack_hover_name(i))
+                .map(|i| {
+                    self.vision_anvil_name(i)
+                        .unwrap_or_else(|| self.stack_hover_name(i))
+                })
                 .unwrap_or_default();
             if let Some(s) = self.station.as_mut() {
                 s.anvil_last = input;

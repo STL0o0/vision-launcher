@@ -1773,7 +1773,7 @@ impl Game<'_> {
     pub(in crate::game) fn own_latency(&self) -> Option<i32> {
         self.own_latency_body()
     }
-    fn own_attribute(&mut self, id: &str) -> Option<f64> {
+    pub(in crate::game) fn own_attribute(&mut self, id: &str) -> Option<f64> {
         self.own_attribute_body(id)
     }
     pub(super) fn remote_key(&mut self, key: KeyCode) -> Result<bool> {

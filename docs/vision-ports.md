@@ -76,3 +76,5 @@ States: `todo`, `doing`, `done` (built, tested, committed).
 | 40 | SmartSearch | GPL | Smart Search | done |
 | 41 | Keyframe | AGPL | Replay | done |
 | 42 | Vision's own: capes from laby.net and SkinMC, skins, the skin editor (no code of another's) | | Wardrobe | done |
+| 43 | Vision's own (no code of another's): the camp lobby, Horse Info, Crystal Optimizer | | Main menu, Horse Info, Crystal Optimizer | done |
+| 44 | AppleSkin, Shield Fixes, ExploitPreventer and OpSec, ConfirmDisconnect: from what their pages say they do | | Apple Skin, Shield Fixes, Exploit Preventer, Confirm Disconnect | done |

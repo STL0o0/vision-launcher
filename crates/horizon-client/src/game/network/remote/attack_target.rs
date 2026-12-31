@@ -50,6 +50,7 @@ impl Game<'_> {
                 }
             }
         }
+        self.vision_crystal_hit(id);
         self.reset_attack_strength();
         true
     }

@@ -56,6 +56,8 @@ type Job = (Vec<Request>, Vec<(&'static str, String)>, Sender<Progress>);
 
 /// `DownloadQueue`: batches download in order, on one thread.
 pub struct Queue {
+    /// Where its files go.
+    pub dir: PathBuf,
     jobs: Sender<Job>,
     done: Receiver<Batch>,
 }
@@ -65,6 +67,7 @@ impl Queue {
         vacuum(&dir, MAX_KEPT);
         let (jobs, todo) = channel::<Job>();
         let (finished, done) = channel();
+        let into = dir.clone();
         std::thread::Builder::new()
             .name("download-queue".into())
             .spawn(move || {
@@ -77,7 +80,7 @@ impl Queue {
                     }
                 }
             })?;
-        Ok(Self { jobs, done })
+        Ok(Self { dir: into, jobs, done })
     }
     pub fn download(
         &self,
@@ -202,6 +205,25 @@ pub fn download_file(
 ) -> Result<PathBuf, String> {
     download_file_within(dir, request, headers, max_size, progress, NET_TIMEOUT)
 }
+type Refuses = fn(std::net::IpAddr) -> bool;
+
+/// Vision's Exploit Preventer: the addresses a server may not send the player to.
+static REFUSED: std::sync::RwLock<Option<Refuses>> = std::sync::RwLock::new(None);
+
+pub fn refuse(which: Option<Refuses>) {
+    *REFUSED.write().unwrap_or_else(|e| e.into_inner()) = which;
+}
+
+/// Where `host` is; asked too for every address a download leads on to.
+fn addresses(host: &str) -> io::Result<Vec<std::net::SocketAddr>> {
+    let all: Vec<_> = std::net::ToSocketAddrs::to_socket_addrs(host)?.collect();
+    let refused = *REFUSED.read().unwrap_or_else(|e| e.into_inner());
+    if refused.is_some_and(|refused| all.iter().any(|a| refused(a.ip()))) {
+        return Err(io::Error::other("a server may not reach into the player's own network"));
+    }
+    Ok(all)
+}
+
 /// `download_file` with the connect and read timeout given.
 fn download_file_within(
     dir: &Path,
@@ -237,6 +259,7 @@ fn download_file_within(
     let mut call = ureq::AgentBuilder::new()
         .timeout_connect(timeout)
         .timeout_read(timeout)
+        .resolver(addresses)
         .build()
         .get(&request.url);
     for (name, value) in headers {

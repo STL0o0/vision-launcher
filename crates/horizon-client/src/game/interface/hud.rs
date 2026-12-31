@@ -565,6 +565,9 @@ impl Game<'_> {
                             &mut draws,
                         );
                         self.hypixel.keep(hidden_bars, &mut draws);
+                        if inputs.vehicle_hearts == 0 || status_layout.show_food_while_riding {
+                            self.vision_apple_draws(inputs.food, inputs.saturation, wi, hi, &mut draws);
+                        }
                         draws.as_slice()
                     }
                 };

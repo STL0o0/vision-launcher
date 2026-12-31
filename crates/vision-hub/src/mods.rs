@@ -15,6 +15,37 @@ const GAP: f32 = 19.0;
 const CARD_H: f32 = 140.0;
 const FOOT: f32 = 36.0;
 
+/// The mods of Horizon's list that do what one of Vision's does already: Vision's id, and theirs.
+const SAME: [(&str, &[&str]); 7] = [
+    ("apple_skin", &["appleskin_hzn", "appleskin_plus", "fluxxy_pvp"]),
+    ("zoom", &["zoom", "navis_camera"]),
+    ("views", &["navis_camera"]),
+    ("full_bright", &["gamma"]),
+    ("skin_layers", &["skins_3d"]),
+    ("fps_limiter", &["dynamicfps"]),
+    ("schematics", &["rustematica", "horizonmatica", "blazematica"]),
+];
+
+/// The mods from Horizon's list that run in this game: their ids and names.
+static OTHERS: std::sync::RwLock<Vec<(String, String)>> = std::sync::RwLock::new(Vec::new());
+
+pub fn others(mods: Vec<(String, String)>) {
+    *OTHERS.write().unwrap_or_else(|e| e.into_inner()) = mods;
+}
+
+/// The name of an installed mod that does the same as this one of Vision's.
+fn double(m: &dyn Module) -> Option<String> {
+    let others = OTHERS.read().unwrap_or_else(|e| e.into_inner());
+    if others.is_empty() {
+        return None;
+    }
+    // Vision's mods are there one by one too, for Horizon's own launcher.
+    let own = format!("vision_{}", m.about().name.to_lowercase().replace(' ', "_"));
+    let known = SAME.iter().find(|(id, _)| *id == m.id()).map_or(&[][..], |(_, all)| all);
+    let same = |id: &str| id == own || known.contains(&id);
+    others.iter().find(|(id, _)| same(id)).map(|(_, name)| name.clone())
+}
+
 /// The icon of a mod's card.
 pub fn icon(m: &dyn Module) -> &'static str {
     let about = m.about();
@@ -242,6 +273,12 @@ impl Hub {
         if has {
             let ink = blend(ui.t.track, ui.t.accent, t);
             ui.c.dot((x + w - 18.0, y + 18.0), 4.0, ink);
+        }
+        if let Some(other) = double(m).filter(|_| on) {
+            let mark = [x + w - 52.0, y + 6.0, 24.0, 24.0];
+            ui.c.icon("warning", (mark[0] + 12.0, mark[1] + 12.0), 16.0, ui.t.warning);
+            let says = format!("“{other}” does the same. Turn this one off, or take that mod out.");
+            ui.tip(mark, &says);
         }
         let ink = blend(ui.t.text, ui.t.on_accent, t);
         let name = ui.c.fit(about.name, w - 24.0, LABEL);

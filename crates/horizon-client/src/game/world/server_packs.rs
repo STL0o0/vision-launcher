@@ -585,11 +585,26 @@ impl Game<'_> {
         }
     }
     fn start_pack_downloads(&mut self, requests: Vec<horizon_client::server_packs::Request>) {
+        use vision_client::mods::exploit_preventer;
+        // A server in the player's own network may keep its packs there too.
+        let own = self.last_server.address().and_then(|address| {
+            let host = address.rsplit_once(':').map_or(address, |(host, _)| host);
+            std::net::ToSocketAddrs::to_socket_addrs(&(host.trim_matches(['[', ']']), 0)).ok()
+        });
+        let own = own.is_some_and(|mut all| all.any(|a| exploit_preventer::is_home(a.ip())));
+        let guard = exploit_preventer::network() && !own;
+        download::refuse(guard.then_some(exploit_preventer::is_home));
         let state = &mut self.server_packs;
+        let mut dir = std::env::current_dir()
+            .unwrap_or_default()
+            .join("downloads");
+        if exploit_preventer::caches() {
+            dir.push(format!("{:032x}", state.user.1));
+        }
+        if state.queue.as_ref().is_some_and(|queue| queue.dir != dir) {
+            state.queue = None;
+        }
         if state.queue.is_none() {
-            let dir = std::env::current_dir()
-                .unwrap_or_default()
-                .join("downloads");
             match download::Queue::open(dir) {
                 Ok(queue) => state.queue = Some(queue),
                 Err(e) => {
