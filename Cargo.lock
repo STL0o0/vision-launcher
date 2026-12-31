@@ -3414,7 +3414,7 @@ checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
 
 [[package]]
 name = "polyio"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "astral-tokio-tar",
  "async-compression",
@@ -5160,7 +5160,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision_app"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "iced",
  "iced_test",
@@ -5183,7 +5183,7 @@ dependencies = [
 
 [[package]]
 name = "vision_auth"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -5207,7 +5207,7 @@ dependencies = [
 
 [[package]]
 name = "vision_common"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "directories",
  "interfrost",
@@ -5220,7 +5220,7 @@ dependencies = [
 
 [[package]]
 name = "vision_engine"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5250,7 +5250,7 @@ dependencies = [
 
 [[package]]
 name = "vision_events"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "thiserror 2.0.21",
  "tokio",
@@ -5260,7 +5260,7 @@ dependencies = [
 
 [[package]]
 name = "vision_java"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "astral-tokio-tar",
  "async-tempfile",
@@ -5285,7 +5285,7 @@ dependencies = [
 
 [[package]]
 name = "vision_mc"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -5307,7 +5307,7 @@ dependencies = [
 
 [[package]]
 name = "vision_net"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "arc-swap",
  "async-trait",

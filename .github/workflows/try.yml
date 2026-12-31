@@ -65,7 +65,8 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: rustup toolchain install --profile minimal 1.100.1 && rustup default 1.100.1
-      - run: cargo test --locked -p vision_app -p vision_engine
+      # One window at a time: Windows' software graphics, which is all there is here, crash with more
+      - run: cargo test --locked -p vision_app -p vision_engine -- --test-threads=1
         env:
           VISION_SHOTS: ${{ github.workspace }}/shots
       - uses: actions/upload-artifact@v4
