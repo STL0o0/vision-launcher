@@ -50,7 +50,8 @@ impl Room {
     }
 
     fn frame(&mut self, events: Vec<Event>) -> Vec<Request> {
-        let place = Where::default();
+        // On a server, leaving would ask first.
+        let place = Where { kind: "Singleplayer".into(), ..Where::default() };
         let facts = Facts {
             worlds: &self.worlds,
             servers: &self.servers,
@@ -275,6 +276,7 @@ fn scenes_are_kept_renamed_and_cleared_out() {
         height: 1.62,
         bytes: 0,
         small: None,
+        view: scenes::View::default(),
     };
     let sides = vec![vec![1u8, 2, 3]; 6];
     for i in 0..6 {
@@ -282,9 +284,13 @@ fn scenes_are_kept_renamed_and_cleared_out() {
     }
     let mut all = scenes::Scenes::open(root.clone(), 0);
     assert_eq!(all.list.len(), 6);
-    assert_eq!(all.chosen("").map(|s| s.id.as_str()), Some("s5"));
+    assert_eq!(all.chosen("newest").map(|s| s.id.as_str()), Some("s5"));
     assert_eq!(all.chosen("s2").map(|s| s.id.as_str()), Some("s2"));
     assert!(all.chosen("game").is_none());
+    // The camp is the one there always is.
+    for camp in ["", "gone"] {
+        assert_eq!(all.chosen(camp).map(|s| s.id.as_str()), Some(scenes::CAMP));
+    }
     all.rename("s2", "  Home  ");
     all.like("s1");
     all.prune(2, "s2");
@@ -315,6 +321,7 @@ fn the_feet_are_on_the_ground_of_the_scene() {
         height: 1.62,
         bytes: 0,
         small: None,
+        view: scenes::View::default(),
     };
     let stand = scene.stand();
     // All of a player of 1.8 blocks is on the screen, and in its lower part.
@@ -329,4 +336,24 @@ fn a_copied_invite_is_joined_or_turned_down() {
         room.frame(Vec::new());
     }
     assert_eq!(room.click("invite join"), [Request::Menu(Ask::Invite(true))]);
+}
+
+#[test]
+fn the_menu_lists_worlds_and_servers() {
+    let mut room = Room::new(Which::Lobby);
+    PREFS.change(|p| p.planets = false);
+    let settle = |room: &mut Room| (0..40).for_each(|_| drop(room.frame(Vec::new())));
+    assert_eq!(room.click("Singleplayer"), []);
+    settle(&mut room);
+    assert_eq!(room.click("New world"), [Request::Menu(Ask::Open(Open::NewWorld))]);
+    room.click("Singleplayer");
+    settle(&mut room);
+    assert_eq!(room.click("All worlds"), [Request::Menu(Ask::Open(Open::Worlds))]);
+    // The first of the list plays.
+    room.click("Multiplayer");
+    settle(&mut room);
+    let [x, y, ..] = room.menus.mem.marks["list"];
+    let join = Request::Menu(Ask::Server("a.example".into()));
+    assert_eq!(room.click_at((x + 60.0, y + 40.0)), [join]);
+    assert_eq!(room.click("Mods"), [Request::OpenMenu]);
 }

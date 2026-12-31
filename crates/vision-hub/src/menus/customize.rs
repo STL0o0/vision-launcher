@@ -80,16 +80,22 @@ impl Menus {
 
         head(ui, &mut y, "Scene");
         let kinds = [
-            ("", "Newest"),
+            ("", "The camp"),
+            ("newest", "Newest"),
             ("random", "Random"),
             ("game", "Minecraft's"),
         ];
         let own = facts.scenes.iter().any(|s| s.id == prefs.scene);
         let picked = kinds.iter().position(|k| k.0 == prefs.scene);
-        let picked = if own { 3 } else { picked.unwrap_or(0) };
-        let each = (w - 12.0) / 3.0;
+        let picked = if own { kinds.len() } else { picked.unwrap_or(0) };
+        let each = (w - 6.0) / 2.0;
         for (i, (key, label)) in kinds.into_iter().enumerate() {
-            let rect = [x + i as f32 * (each + 6.0), y, each, 32.0];
+            let rect = [
+                x + (i % 2) as f32 * (each + 6.0),
+                y + (i / 2) as f32 * 38.0,
+                each,
+                32.0,
+            ];
             let look = if i == picked {
                 Look::Primary
             } else {
@@ -99,9 +105,9 @@ impl Menus {
                 PREFS.change(|p| p.scene = key.into());
             }
         }
-        y += 44.0;
+        y += 82.0;
         if facts.scenes.is_empty() {
-            let text = "No scenes yet. While you play, open the pause menu and press \
+            let text = "No places of your own yet. While you play, open the pause menu and press \
                         “Save this place for the lobby”.";
             y = ui.note(text, (x, y + 4.0), w) + 8.0;
         }

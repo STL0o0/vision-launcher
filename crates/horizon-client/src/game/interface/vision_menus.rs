@@ -274,7 +274,8 @@ impl Front {
         let lobby = prefs.main == Main::Lobby;
         let wanted = with(|v| {
             let scene = v.scenes.chosen(&prefs.scene).filter(|_| lobby)?;
-            Some((scene.id.clone(), scene.yaw, v.scenes.folder(&scene.id)))
+            let look = (scene.yaw, scene.view);
+            Some((scene.id.clone(), look, v.scenes.folder(&scene.id)))
         });
         if let Some((id, come)) = &self.faces_come
             && let Ok(faces) = come.try_recv()
@@ -290,28 +291,25 @@ impl Front {
             && self.faces.as_ref().is_none_or(|(of, _)| of != id)
             && self.faces_come.is_none()
         {
-            let folder = folder.clone();
+            let (folder, of) = (folder.clone(), id.clone());
             let come = away("Vision scene", move || {
-                let sides: std::io::Result<Vec<_>> = (0..6)
-                    .map(|i| std::fs::read(folder.join(format!("{i}.png"))))
-                    .collect();
-                let faces = sides.map_err(Into::into).and_then(panorama::Faces::own);
+                let faces = scenes::sides(&folder, &of).map_err(Into::into).and_then(panorama::Faces::own);
                 faces
                     .map_err(|error| log::warn!("Vision: scene {}: {error}", folder.display()))
                     .ok()
             });
             self.faces_come = come.map(|come| (id.clone(), come));
         }
-        let shown = wanted.and_then(|(id, yaw, _)| {
+        let shown = wanted.and_then(|(id, look, _)| {
             let (_, faces) = self.faces.as_ref().filter(|(of, _)| *of == id)?;
-            Some((faces, yaw))
+            Some((faces, look))
         });
         let Some(renderer) = renderer else { return };
         match shown {
-            Some((faces, yaw)) => {
-                renderer.show_panorama(faces, scenes::FOV);
+            Some((faces, (yaw, view))) => {
+                renderer.show_panorama(faces, view.fov);
                 // The panorama turns the other way round.
-                self.view = Some((-yaw, scenes::PITCH));
+                self.view = Some((-yaw, view.pitch));
             }
             None => {
                 renderer.show_panorama(own, panorama::FOV);

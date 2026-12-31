@@ -11,7 +11,7 @@ use std::{
 };
 use vision_client::{
     PREFERENCES,
-    screens::scenes::{FOV, Making, PITCH, Scene, Scenes},
+    screens::scenes::{FOV, Making, PITCH, Scene, Scenes, View},
 };
 
 /// A side in pixels: what the lobby shows of one is as sharp as a 1080p window.
@@ -189,6 +189,7 @@ impl Game<'_> {
             height: spot.height as f32,
             bytes: 0,
             small: None,
+            view: View::default(),
         };
         let root = with(|v| v.scenes.folder(""));
         match self.vision_scene_start(root, about, SIDE) {
@@ -279,6 +280,7 @@ mod tests {
             height: 1.62,
             bytes: 0,
             small: None,
+            view: View::default(),
         };
         assert_eq!(write(faces, folder.clone(), about).unwrap(), "Plains");
         let scenes = Scenes::open(folder.clone(), 0);

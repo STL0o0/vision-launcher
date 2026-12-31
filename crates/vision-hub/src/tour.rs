@@ -207,12 +207,12 @@ fn steps(of: &str) -> &'static [Step] {
                     step(
                         "play",
                         "Jump back in",
-                        "The last world or server you played is ready here. Switch between singleplayer and multiplayer on top.",
+                        "The last world or server you played is ready here.",
                     ),
                     step(
                         "play button",
                         "Play",
-                        "One click and you are in. Below it are the others you played, and all of them behind All.",
+                        "One click and you are in. The others are under Singleplayer and Multiplayer.",
                     ),
                     step(
                         "nav",

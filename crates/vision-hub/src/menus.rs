@@ -139,6 +139,8 @@ pub struct Stand {
     pub across: f32,
     pub down: f32,
     pub block: f32,
+    /// How they are turned at first, in degrees.
+    pub turn: f32,
 }
 
 impl Default for Stand {
@@ -147,6 +149,7 @@ impl Default for Stand {
             across: 0.5,
             down: 0.79,
             block: 0.27,
+            turn: kit::REST,
         }
     }
 }

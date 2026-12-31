@@ -289,10 +289,19 @@ impl Ui<'_> {
 fn gaze(away: (f32, f32), body: &Turn) -> (f32, f32) {
     let angle = |v: f32| (v / 2.0).atan().to_degrees();
     // A body turned up to 180 degrees faces the left of the window, as the game's own figure does.
-    let across = (-angle(away.0) - body.yaw + 180.0).rem_euclid(360.0) - 180.0;
+    // One with its back to the window looks at what is behind the glass instead.
+    let behind = body.yaw.to_radians().cos() < 0.0;
+    let to = if behind {
+        180.0 + angle(away.0)
+    } else {
+        -angle(away.0)
+    };
+    let across = (to - body.yaw + 180.0).rem_euclid(360.0) - 180.0;
+    // From behind, a head far to the side and up looks as if it fell over.
+    let (side, up) = if behind { (42.0, 18.0) } else { (75.0, 60.0) };
     (
-        across.clamp(-75.0, 75.0),
-        (angle(away.1) + body.pitch).clamp(-60.0, 60.0),
+        across.clamp(-side, side),
+        (angle(away.1) + body.pitch).clamp(-up, up),
     )
 }
 
@@ -307,7 +316,7 @@ pub struct Turn {
 }
 
 /// How far the player stands turned at first.
-const REST: f32 = 18.0;
+pub const REST: f32 = 18.0;
 
 impl Default for Turn {
     fn default() -> Self {
@@ -363,6 +372,14 @@ mod tests {
             assert!((faces(2.0) + 45.0).abs() < 35.01 && faces(2.0) < 0.0);
             assert!(faces(-2.0) > 0.0);
         }
+        // Seen from behind, the head turns the same way as the mouse goes.
+        let back = Turn {
+            yaw: 180.0,
+            ..Turn::default()
+        };
+        assert!(gaze((0.0, 0.0), &back).0.abs() < 0.01);
+        assert!(gaze((2.0, 0.0), &back).0 > 0.0);
+        assert_eq!(gaze((-90.0, -90.0), &back), (-42.0, -18.0));
         let body = Turn::default();
         assert!(gaze((0.0, 1.0), &body).1 > 0.0, "down is a positive pitch");
         assert!(gaze((0.0, -1.0), &body).1 < 0.0);

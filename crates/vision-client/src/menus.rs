@@ -122,7 +122,7 @@ impl Vision {
         };
         let scene = show
             .scene
-            .and_then(|id| self.scenes.list.iter().find(|s| s.id == id));
+            .and_then(|id| self.scenes.get(id));
         let facts = Facts {
             worlds: show.worlds,
             servers: show.servers,

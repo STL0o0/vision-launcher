@@ -6,14 +6,20 @@ use super::{
 };
 use crate::{
     PREFS,
-    canvas::{Align, LABEL, Rect, SMALL},
+    canvas::{Align, HEADING, LABEL, Rect, SMALL, blend},
     prefs::{Prefs, Reveal, Source},
     theme::fade,
-    ui::{Mouse, Request, SLOW, Sound, Ui, id},
+    ui::{Id, Mouse, Request, SLOW, Sound, Ui, id},
     widgets::Look,
 };
 
-const UNIT: (f32, f32) = (350.0, 340.0);
+/// The way to everything, and what is last in the lower right.
+const SIDE: f32 = 340.0;
+const UNIT: (f32, f32) = (350.0, 174.0);
+/// The worlds or servers beside the menu: how wide, how high each is and how many.
+const LIST: f32 = 450.0;
+const EACH: f32 = 80.0;
+const LISTED: usize = 4;
 const BAR: f32 = 52.0;
 const MENU_W: f32 = 230.0;
 const TILE: f32 = 36.0;
@@ -32,6 +38,8 @@ pub(crate) struct Lobby {
     /// The question whether to quit shows.
     quitting: bool,
     more: bool,
+    /// The worlds or the servers are listed beside the menu.
+    list: Option<Source>,
     /// When this scene came, and which it was.
     since: Option<f64>,
     scene: Option<String>,
@@ -42,7 +50,19 @@ pub(crate) struct Lobby {
 impl Lobby {
     pub fn arrive(&mut self) {
         (self.since, self.hidden, self.quitting, self.more) = (None, false, false, false);
+        self.list = None;
         self.space.arrive();
+    }
+}
+
+impl Lobby {
+    /// Opens the list of `source`, or closes it.
+    fn turn_list(&mut self, source: Source) {
+        self.list = (self.list != Some(source)).then_some(source);
+        if self.list.is_some() {
+            // Servers are only asked how they are while they are wanted.
+            PREFS.change(|p| p.play_from = source);
+        }
     }
 }
 
@@ -88,15 +108,20 @@ impl Menus {
         ui.faded(shown, |ui| {
             if prefs.lobby_vignette {
                 ui.shades(1.0);
+                // And from the left, under the menu.
+                let ink = ui.t.night();
+                ui.c.sweep([0.0, 0.0, w * 0.42, h], fade(ink, 0.62), fade(ink, 0.0));
             }
             self.tag(ui, feet, block);
-            self.lobby_nav(ui, facts, prefs);
+            self.lobby_nav(ui, facts);
             self.notice(ui);
+            let below = self.side(ui, facts);
             let away = ui.ease(id("play away"), f32::from(self.lobby.customize), SLOW);
             if away < 1.0 {
                 ui.faded(1.0 - away, |ui| self.unit(ui, facts, prefs, away));
             }
-            self.corner(ui, facts, prefs);
+            self.corner(ui, facts, prefs, below);
+            self.list(ui, facts);
             self.invite(ui, facts);
             self.customize(ui, facts, prefs);
         });
@@ -107,6 +132,7 @@ impl Menus {
         let scene = facts.scene.map(str::to_owned);
         if self.lobby.scene != scene {
             (self.lobby.scene, self.lobby.since) = (scene, None);
+            self.lobby.turn.yaw = facts.stand.turn;
         }
         let now = ui.now;
         let since = *self.lobby.since.get_or_insert(now);
@@ -143,6 +169,7 @@ impl Menus {
                 return;
             }
             (l.quitting, l.more, l.customize, l.hidden) = (false, false, false, false);
+            l.list = None;
         }
     }
 
@@ -163,29 +190,125 @@ impl Menus {
         ui.mem.requests.push(Request::Menu(Ask::Open(open)));
     }
 
-    fn lobby_nav(&mut self, ui: &mut Ui, facts: &Facts, _prefs: &Prefs) {
+    /// The buttons down the left: the way to everything. Where they end.
+    fn side(&mut self, ui: &mut Ui, facts: &Facts) -> f32 {
+        let items = [
+            ("person", "Singleplayer"),
+            ("profiles", "Multiplayer"),
+            ("globe", "Realms"),
+            ("settings", "Mods"),
+            ("hud", "Edit HUD"),
+            ("play", "Replays"),
+        ];
+        let items = &items[..items.len() - usize::from(!facts.replays)];
+        let n = items.len() as f32;
+        // Lower ones on a low window, so that the cards keep their room.
+        let top = NAV + 2.0 * GAP;
+        let each = ((ui.bounds[3] - top - 300.0) / n).clamp(44.0, 60.0);
+        let wide = Self::side_wide(ui);
+        ui.mark("nav", [MARGIN, top, wide, n * each - 8.0]);
+        for (i, (icon, label)) in items.iter().enumerate() {
+            let rect = [MARGIN, top + i as f32 * each, wide, each - 8.0];
+            let open = match i {
+                0 => self.lobby.list == Some(Source::Worlds),
+                1 => self.lobby.list == Some(Source::Servers),
+                _ => false,
+            };
+            ui.mark(label, rect);
+            if !ui.menu_button(id(("side", i)), rect, icon, label, open) {
+                continue;
+            }
+            match i {
+                0 => self.lobby.turn_list(Source::Worlds),
+                1 => self.lobby.turn_list(Source::Servers),
+                2 => Self::ask(ui, Open::Realms),
+                3 => ui.mem.requests.push(Request::OpenMenu),
+                4 => ui.mem.requests.push(Request::EditHud),
+                _ => Self::ask(ui, Open::Replays),
+            }
+        }
+        top + n * each - 8.0
+    }
+
+    /// The menu and the cards under it leave the other panels their room.
+    fn side_wide(ui: &Ui) -> f32 {
+        SIDE.min((ui.bounds[2] - 2.0 * MARGIN - UNIT.0 - GAP).max(240.0))
+    }
+
+    /// The last worlds or servers beside the menu, and the way to more.
+    fn list(&mut self, ui: &mut Ui, facts: &Facts) {
+        let come = ui.ease(id("list"), f32::from(self.lobby.list.is_some()), SLOW);
+        let Some(source) = self.lobby.list else {
+            return;
+        };
+        let single = source == Source::Worlds;
+        let spots = if single { facts.worlds } else { facts.servers };
+        let shown = spots.len().min(LISTED);
+        let body = if shown == 0 { EACH } else { shown as f32 * EACH };
+        let left = MARGIN + Self::side_wide(ui) + 28.0;
+        let wide = LIST.min(ui.bounds[2] - left - MARGIN);
+        let card = [left - 14.0 * (1.0 - come), NAV + 2.0 * GAP, wide, body + 82.0];
+        ui.faded(come, |ui| {
+            ui.above(card, |ui| {
+                ui.glass(card, PANEL);
+                ui.mark("list", card);
+                let [x, y, w, h] = card;
+                for (i, spot) in spots.iter().take(shown).enumerate() {
+                    let row = [x + 8.0, y + 8.0 + i as f32 * EACH, w - 16.0, EACH - 4.0];
+                    if ui.spot(id(("spot", i)), row, spot, if single { "cube" } else { "globe" }) {
+                        self.lobby.list = None;
+                        Self::go(ui, spot, single);
+                    }
+                }
+                if shown == 0 {
+                    let (title, text) = if single {
+                        ("No worlds yet", "Make one to start playing")
+                    } else {
+                        ("No servers yet", "Add one to start playing")
+                    };
+                    ui.hero_name(title, (x + 22.0, y + 36.0), w - 44.0);
+                    ui.quiet(text, (x + 22.0, y + 62.0), w - 44.0);
+                }
+                let worlds = [
+                    ("New world", Open::NewWorld),
+                    ("All worlds", Open::Worlds),
+                    ("", Open::Friends),
+                ];
+                let servers = [
+                    ("Add a server", Open::AddServer),
+                    ("All servers", Open::Servers),
+                    ("Friends", Open::Friends),
+                ];
+                let friends = !single && facts.friends;
+                let buttons = &(if single { worlds } else { servers })[..2 + usize::from(friends)];
+                let n = buttons.len() as f32;
+                let each = (w - 28.0 - (n - 1.0) * 10.0) / n;
+                for (i, (label, what)) in buttons.iter().enumerate() {
+                    let rect = [x + 14.0 + i as f32 * (each + 10.0), y + h - 60.0, each, 46.0];
+                    ui.mark(label, rect);
+                    let look = if i == 0 { Look::Primary } else { Look::Plain };
+                    if ui.button(id(("list button", i)), rect, label, None, look, true) {
+                        self.lobby.list = None;
+                        if matches!(what, Open::Worlds | Open::Servers) {
+                            self.browse(ui, source);
+                        } else {
+                            Self::ask(ui, *what);
+                        }
+                    }
+                }
+            });
+        });
+        // A press on the menu itself is the menu's.
+        let menu = [MARGIN, NAV, Self::side_wide(ui), ui.bounds[3]];
+        if elsewhere(ui, card) && !crate::canvas::inside(menu, ui.mouse) {
+            self.lobby.list = None;
+        }
+    }
+
+    fn lobby_nav(&mut self, ui: &mut Ui, facts: &Facts) {
         let w = ui.bounds[2];
         if facts.opened >= 1.0 {
             ui.c.logo((MARGIN, NAV / 2.0), LOGO, ui.t.bright());
-        }
-        let tabs = [
-            ("Play", ""),
-            ("Singleplayer", ""),
-            ("Multiplayer", ""),
-            ("Realms", ""),
-            ("Mods", ""),
-            ("Edit HUD", ""),
-            ("Replays", ""),
-        ];
-        let tabs = &tabs[..tabs.len() - usize::from(!facts.replays)];
-        match ui.nav(tabs, 0) {
-            Some(1) => self.browse(ui, Source::Worlds),
-            Some(2) => self.browse(ui, Source::Servers),
-            Some(3) => Self::ask(ui, Open::Realms),
-            Some(4) => ui.mem.requests.push(Request::OpenMenu),
-            Some(5) => ui.mem.requests.push(Request::EditHud),
-            Some(6) => Self::ask(ui, Open::Replays),
-            _ => {}
         }
         let mut right = w - MARGIN + 6.0;
         let end = right;
@@ -333,18 +456,6 @@ impl Menus {
         let [x, y, _, _] = unit;
         let (left, room) = (x + 14.0, uw - 28.0);
         let single = prefs.play_from == Source::Worlds;
-        let switch = [left, y + 14.0, room, 34.0];
-        let labels = ["Singleplayer", "Multiplayer"];
-        if let Some(to) = ui.segments(id("play from"), switch, &labels, usize::from(!single), true)
-        {
-            PREFS.change(|p| {
-                p.play_from = if to == 0 {
-                    Source::Worlds
-                } else {
-                    Source::Servers
-                }
-            });
-        }
         let spots = if single { facts.worlds } else { facts.servers };
         let last = if single {
             &prefs.last_world
@@ -358,96 +469,38 @@ impl Menus {
             .or_else(|| spots.iter().find(playable))
             .or_else(|| spots.first());
 
-        let hero = [left, y + 64.0, 96.0, 96.0];
+        let hero = [left, y + 14.0, 72.0, 72.0];
         let icon = if single { "cube" } else { "globe" };
-        let (tx, troom) = (left + 112.0, room - 112.0);
+        let (tx, troom) = (left + 86.0, room - 86.0);
         ui.icon_box(hero, picked.and_then(|s| s.picture.as_ref()), icon);
         if let Some(spot) = picked {
-            ui.hero_name(&spot.name, (tx, y + 92.0), troom);
-            ui.state(spot, (tx, y + 116.0), troom);
+            ui.hero_name(&spot.name, (tx, y + 39.0), troom);
+            ui.state(spot, (tx, y + 66.0), troom, 0);
+        } else if single {
+            ui.hero_name("No worlds yet", (tx, y + 39.0), troom);
+            ui.quiet("Make one to start playing", (tx, y + 66.0), troom);
         } else {
-            let (title, text, button, open) = if single {
-                (
-                    "No worlds yet",
-                    "Make one to start playing",
-                    "New world",
-                    Open::NewWorld,
-                )
-            } else {
-                (
-                    "No servers yet",
-                    "Add one to start playing",
-                    "Add a server",
-                    Open::AddServer,
-                )
-            };
-            ui.hero_name(title, (tx, y + 82.0), troom);
-            ui.quiet(text, (tx, y + 106.0), troom);
-            let rect = [tx, y + 124.0, troom.min(140.0), 32.0];
-            if ui.button(
-                id("make one"),
-                rect,
-                button,
-                Some("plus"),
-                Look::Plain,
-                true,
-            ) {
-                Self::ask(ui, open);
-            }
+            ui.hero_name("No servers yet", (tx, y + 39.0), troom);
+            ui.quiet("Add one to start playing", (tx, y + 66.0), troom);
         }
 
         let can = picked.is_some_and(|s| playable(&s));
-        let (label, sign) = match (can, single) {
-            (true, _) => ("Play", Some("play")),
-            (false, true) => ("Choose a world", None),
-            (false, false) => ("Choose a server", None),
+        let (label, sign) = match (can, single, picked.is_some()) {
+            (true, ..) => ("Play", Some("play")),
+            (_, true, true) => ("Choose a world", None),
+            (_, false, true) => ("Choose a server", None),
+            (_, true, false) => ("New world", None),
+            (_, false, false) => ("Add a server", None),
         };
-        let button = [left, y + 180.0, room, 60.0];
+        let button = [left, y + 100.0, room, 60.0];
         ui.mark("play button", button);
         if ui.play(id("play"), button, label, sign) {
-            match picked.filter(|s| playable(s)) {
-                Some(spot) => Self::go(ui, spot, single),
-                None => self.browse(ui, prefs.play_from),
+            match picked {
+                Some(spot) if can => Self::go(ui, spot, single),
+                Some(_) => self.browse(ui, prefs.play_from),
+                None if single => Self::ask(ui, Open::NewWorld),
+                None => Self::ask(ui, Open::AddServer),
             }
-        }
-
-        // The others, a click away, and the way to all of them.
-        let row = y + uh - 66.0;
-        ui.c.rect([x + 1.0, row - 12.0, uw - 2.0, 1.0], 0.0, fade(ui.t.bright(), 0.08));
-        if !spots.is_empty() {
-            ui.eyebrow("Recent", (left, row));
-        }
-        let mut tx = left;
-        for (i, spot) in spots.iter().take(6).enumerate() {
-            let tile = [tx, row + 14.0, TILE, TILE];
-            let touch = ui.touch(id(("quick", i)), tile);
-            let on = picked.is_some_and(|p| p.id == spot.id);
-            let lit = ui.flag(id(("quick lit", i)), touch.over || on);
-            ui.icon_box(tile, spot.picture.as_ref(), icon);
-            let ring = crate::canvas::inset(tile, -2.0);
-            let ink = if on { ui.t.accent } else { ui.t.bright() };
-            ui.c.outline(ring, 7.0, 1.5, fade(ink, lit));
-            ui.tip(tile, &spot.name);
-            if touch.clicked {
-                ui.mem.sound(Sound::Click);
-                if on && can {
-                    Self::go(ui, spot, single);
-                } else {
-                    let id = spot.id.clone();
-                    PREFS.change(|p| {
-                        *(if single {
-                            &mut p.last_world
-                        } else {
-                            &mut p.last_server
-                        }) = id;
-                    });
-                }
-            }
-            tx += TILE + 8.0;
-        }
-        let all = [x + uw - 14.0 - 48.0, row + 16.0, 48.0, 32.0];
-        if ui.button(id("all"), all, "All", None, Look::Ghost, true) {
-            self.browse(ui, prefs.play_from);
         }
     }
 
@@ -474,16 +527,18 @@ impl Menus {
     }
 
     /// The cards, the player's bar and the lobby's own buttons in the lower left.
-    fn corner(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs) {
-        let [_, _, w, h] = ui.bounds;
-        let wide = 340.0f32.min((w - 2.0 * MARGIN - UNIT.0 - GAP).max(240.0));
+    /// `below` is where the menu over them ends.
+    fn corner(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs, below: f32) {
+        let h = ui.bounds[3];
+        let wide = Self::side_wide(ui);
         let bar = [
             MARGIN,
             h - MARGIN - BAR,
             wide - 2.0 * TILE - 20.0 - 10.0,
             BAR,
         ];
-        let room = [MARGIN, NAV + GAP, wide, bar[1] - NAV - GAP - 10.0];
+        let top = below + GAP;
+        let room = [MARGIN, top, wide, bar[1] - top - 10.0];
         self.draw_cards(ui, facts, prefs, room, true, false);
         ui.glass(bar, PANEL);
         let mid = bar[1] + BAR / 2.0;
@@ -532,30 +587,61 @@ impl Menus {
                 ui.t.danger,
             );
         }
-        if facts.scenes.is_empty()
-            && prefs.first_tours
-            && !self.lobby.customize
-            && self.mem_hint(ui)
-        {
-            let text = "Save a place from the pause menu and it shows here.";
-            ui.note(text, (dock[0] + dock[2] + GAP, mid), 220.0);
-        }
-    }
-
-    /// Whether there is room for the hint about scenes between the corner and the play panel.
-    fn mem_hint(&self, ui: &Ui) -> bool {
-        ui.bounds[2] > 1300.0
     }
 }
 
 impl Ui<'_> {
-    /// How a world or a server is, in up to three lines.
-    pub(super) fn state(&mut self, spot: &Spot, at: (f32, f32), room: f32) {
-        let detail = |ui: &mut Self, y: f32| {
+    /// A button of the lobby's menu: a card with an icon and where it leads.
+    fn menu_button(&mut self, of: Id, rect: Rect, icon: &str, label: &str, open: bool) -> bool {
+        let touch = self.touch(of, rect);
+        let lit = self.flag(id((of, "lit")), touch.over);
+        let on = self.flag(id((of, "on")), open);
+        self.glass(rect, 12.0);
+        self.c.rect(rect, 12.0, fade(self.t.bright(), 0.1 * lit));
+        self.c.rect(rect, 12.0, fade(self.t.accent, on));
+        let ink = blend(self.t.bright(), self.t.on_accent, on);
+        let [x, y, w, h] = rect;
+        let (x, mid) = (x + 3.0 * lit, y + h / 2.0);
+        self.c.icon(icon, (x + 28.0, mid), 19.0, ink);
+        self.text_in(label, (x + 52.0, mid), w - 70.0, HEADING, ink);
+        if touch.clicked {
+            self.mem.sound(Sound::Click);
+        }
+        touch.clicked
+    }
+
+    /// A world or a server in the list. Whether to play it.
+    fn spot(&mut self, of: Id, rect: Rect, spot: &Spot, icon: &str) -> bool {
+        let can = !matches!(spot.state, State::Blocked(_));
+        let touch = self.touch(of, rect);
+        let lit = self.flag(id((of, "lit")), touch.over && can);
+        self.c.rect(rect, 12.0, fade(self.t.bright(), 0.09 * lit));
+        let [x, y, w, h] = rect;
+        let mid = y + h / 2.0;
+        let thumb = [x + 10.0, mid - 30.0, 60.0, 60.0];
+        self.icon_box(thumb, spot.picture.as_ref(), icon);
+        let left = thumb[0] + thumb[2] + 16.0;
+        let room = x + w - 52.0 - left;
+        let ink = self.t.bright();
+        self.text_in(&spot.name, (left, mid - 12.0), room, HEADING, ink);
+        self.state(spot, (left, mid + 13.0), room, 0);
+        if can {
+            let ink = blend(self.t.soft(), self.t.accent, lit);
+            self.c.icon("play", (x + w - 28.0, mid), 19.0, ink);
+        }
+        if touch.clicked && can {
+            self.mem.sound(Sound::Click);
+        }
+        touch.clicked && can
+    }
+
+    /// How a world or a server is. What a server says of itself has up to `more` lines under it.
+    pub(super) fn state(&mut self, spot: &Spot, at: (f32, f32), room: f32, more: usize) {
+        let detail = |ui: &mut Self, y: f32, most: usize| {
             for (i, line) in
                 ui.c.wrap(&spot.detail, room, SMALL)
                     .iter()
-                    .take(2)
+                    .take(most)
                     .enumerate()
             {
                 let at = (at.0, y + i as f32 * 17.0);
@@ -563,12 +649,12 @@ impl Ui<'_> {
             }
         };
         match &spot.state {
-            State::Ready => detail(self, at.1),
+            State::Ready => detail(self, at.1, more.max(1)),
             State::Asking => self.status(at, room, self.t.muted, "Asking the server…", ""),
             State::Online { players, ms } => {
                 let words = players.map_or("Online".into(), |n| format!("{} online", grouped(n)));
                 self.status(at, room, self.t.success, &words, &format!("{ms} ms"));
-                detail(self, at.1 + 18.0);
+                detail(self, at.1 + 18.0, more);
             }
             State::Offline => self.status(at, room, self.t.danger, "Offline", ""),
             State::Blocked(why) => self.status(at, room, self.t.warning, why, ""),

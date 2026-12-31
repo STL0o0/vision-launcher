@@ -823,7 +823,7 @@ fn card(ui: &mut Ui, spot: &Spot, single: bool, at: (f32, f32), radius: f32) {
     ui.icon_box([x + 12.0, y + 12.0, 64.0, 64.0], spot.picture.as_ref(), icon);
     let (x, room) = (x + 90.0, wide - 102.0);
     ui.text_in(&spot.name, (x, y + 25.0), room, BODY, ui.t.bright());
-    ui.state(spot, (x, y + 47.0), room);
+    ui.state(spot, (x, y + 47.0), room, 2);
 }
 
 impl Lobby {

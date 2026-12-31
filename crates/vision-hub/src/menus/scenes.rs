@@ -1,10 +1,11 @@
 //! The places kept for the lobby: each a folder with a picture of all round it and where the
-//! player stands in it.
-use super::Stand;
+//! player stands in it. Vision's own camp is there from the start.
+use super::{Stand, kit::REST};
 use serde_json::{Value, json};
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 use vision_hud::photo::{Photo, Ready};
 
@@ -33,6 +34,79 @@ pub struct Scene {
     pub height: f32,
     pub bytes: u64,
     pub small: Option<Photo>,
+    pub view: View,
+}
+
+/// How a scene is looked at. The player's own all have the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    /// How high the camera sees and how far down it looks, in degrees.
+    pub fov: f32,
+    pub pitch: f32,
+    /// Where across the screen the player stands, 0 to 1.
+    pub across: f32,
+    /// How they are turned.
+    pub turn: f32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            fov: FOV,
+            pitch: PITCH,
+            across: 0.5,
+            turn: REST,
+        }
+    }
+}
+
+/// The scene that comes with the game: a camp under cherry trees.
+pub const CAMP: &str = "camp";
+static CAMP_SCENE: LazyLock<Scene> = LazyLock::new(|| Scene {
+    id: CAMP.into(),
+    name: "The camp".into(),
+    world: "Vision".into(),
+    detail: String::new(),
+    made: 0,
+    favourite: false,
+    by_hand: true,
+    yaw: 94.0,
+    away: 3.4,
+    height: 1.5,
+    bytes: 0,
+    small: Photo::load(include_bytes!("camp/small.jpg"), READY),
+    view: View {
+        fov: 58.0,
+        pitch: -4.0,
+        across: 0.81,
+        // Towards the fire.
+        turn: 152.0,
+    },
+});
+
+/// How the small pictures are made ready.
+const READY: Ready = Ready {
+    most: 480,
+    round: 0.06,
+    smooth: true,
+};
+
+/// The six sides' files of the scene `id` in `folder`. Not for the frame's thread.
+pub fn sides(folder: &Path, id: &str) -> io::Result<Vec<Vec<u8>>> {
+    if id == CAMP {
+        let own: [&[u8]; 6] = [
+            include_bytes!("camp/0.png"),
+            include_bytes!("camp/1.png"),
+            include_bytes!("camp/2.png"),
+            include_bytes!("camp/3.png"),
+            include_bytes!("camp/4.png"),
+            include_bytes!("camp/5.png"),
+        ];
+        return Ok(own.map(<[u8]>::to_vec).into());
+    }
+    (0..6)
+        .map(|i| fs::read(folder.join(format!("{i}.png"))))
+        .collect()
 }
 
 /// How the scene of where the player is comes along.
@@ -63,11 +137,6 @@ impl Scene {
         if !(0..6).all(|i| folder.join(format!("{i}.png")).is_file()) {
             return None;
         }
-        let ready = Ready {
-            most: 480,
-            round: 0.06,
-            smooth: true,
-        };
         let small = fs::read(folder.join(SMALL)).ok();
         Some(Self {
             id,
@@ -87,7 +156,8 @@ impl Scene {
                 .filter_map(|f| f.metadata().ok())
                 .map(|m| m.len())
                 .sum(),
-            small: small.and_then(|bytes| Photo::load(&bytes, ready)),
+            small: small.and_then(|bytes| Photo::load(&bytes, READY)),
+            view: View::default(),
         })
     }
 
@@ -106,16 +176,17 @@ impl Scene {
         format!("{about:#}\n").into_bytes()
     }
 
-    /// Where the player's feet are on the screen: straight ahead of the camera, on the ground.
+    /// Where the player's feet are on the screen: ahead of the camera, on the ground.
     pub fn stand(&self) -> Stand {
-        let pitch = PITCH.to_radians();
-        let half = (FOV / 2.0).to_radians().tan();
+        let pitch = self.view.pitch.to_radians();
+        let half = (self.view.fov / 2.0).to_radians().tan();
         // Ahead along the ground, and how far the feet are under the camera.
         let (ahead, under) = (self.away, self.height);
         let deep = ahead * pitch.cos() + under * pitch.sin();
         let down = under * pitch.cos() - ahead * pitch.sin();
         Stand {
-            across: 0.5,
+            across: self.view.across,
+            turn: self.view.turn,
             down: 0.5 + down / (deep * half * 2.0),
             block: 1.0 / (deep * half * 2.0),
         }
@@ -155,16 +226,22 @@ impl Scenes {
 
     /// The six sides' files of a scene.
     pub fn sides(&self, id: &str) -> io::Result<Vec<Vec<u8>>> {
-        let folder = self.folder(id);
-        (0..6)
-            .map(|i| fs::read(folder.join(format!("{i}.png"))))
-            .collect()
+        sides(&self.folder(id), id)
     }
 
-    /// The scene that `choice` means: one's id, "" for the newest, or "random".
+    pub fn get(&self, id: &str) -> Option<&Scene> {
+        if id == CAMP {
+            return Some(&CAMP_SCENE);
+        }
+        self.list.iter().find(|s| s.id == id)
+    }
+
+    /// The scene that `choice` means: one's id, "" for the camp, "newest" or "random". The camp is
+    /// there when there is no other.
     pub fn chosen(&self, choice: &str) -> Option<&Scene> {
-        match choice {
-            "game" => None,
+        let found = match choice {
+            "game" => return None,
+            "newest" => self.list.first(),
             "random" => {
                 let liked: Vec<&Scene> = self.list.iter().filter(|s| s.favourite).collect();
                 let of: Vec<&Scene> = if liked.is_empty() {
@@ -175,11 +252,9 @@ impl Scenes {
                 of.get((self.dice % of.len().max(1) as u64) as usize)
                     .copied()
             }
-            id => {
-                let named = self.list.iter().find(|s| s.id == id);
-                named.or_else(|| self.list.first())
-            }
-        }
+            id => self.get(id),
+        };
+        found.or(Some(&CAMP_SCENE))
     }
 
     /// Writes a scene. Called away from the frame's thread.
