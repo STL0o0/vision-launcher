@@ -464,3 +464,21 @@ fn card_menu(m: &'static dyn Module, favourite: bool, hidden: bool) -> Vec<Item>
     items.push(Item::new("undo", "Reset to defaults", Act::AskReset(id)));
     items
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mod_that_is_there_twice_is_told() {
+        let zoom: &dyn Module = &vision_mods::zoom::ZOOM;
+        let bright: &dyn Module = &vision_mods::fullbright::FULL_BRIGHT;
+        let mods = |all: &[(&str, &str)]| all.iter().map(|(id, name)| ((*id).into(), (*name).into())).collect();
+        assert_eq!(double(zoom), None);
+        others(mods(&[("vision_zoom", "Zoom by Vision"), ("gamma", "Gamma"), ("farmersdelight", "Farmer's Delight")]));
+        assert_eq!(double(zoom).as_deref(), Some("Zoom by Vision"));
+        assert_eq!(double(bright).as_deref(), Some("Gamma"));
+        assert_eq!(double(&vision_mods::trails::TRAILS), None);
+        others(Vec::new());
+    }
+}

@@ -26,6 +26,12 @@ thread_local! {
     static HIT: RefCell<Vec<(Crystal, Instant)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// `0xAARRGGBB` with its bytes as the batch has them.
+fn turned(argb: u32) -> u32 {
+    let [a, r, g, b] = argb.to_be_bytes();
+    u32::from_le_bytes([r, g, b, a])
+}
+
 /// The texts of `value` that a game without mods knows, resolved as it does; every other key
 /// stays a key, and so does a key that only a mod has.
 fn plainly(names: &Names, component: &Tag) -> String {
@@ -137,7 +143,7 @@ impl Game<'_> {
                 let x = (batch.width / 2.0).floor() + 126.0;
                 let mut y = batch.height - 4.0 - 10.0 * lines.len() as f32;
                 for (text, colour) in lines {
-                    batch.text(atlas, &text, x, y, colour, true);
+                    batch.text(atlas, &text, x, y, turned(colour), true);
                     y += 10.0;
                 }
             }
@@ -148,7 +154,7 @@ impl Game<'_> {
             let mut y = (batch.height / 2.0).floor() + 14.0;
             for (text, colour) in horse_info::lines(steed) {
                 let x = ((batch.width - HudBatch::text_width(atlas, &text)) / 2.0).floor();
-                batch.text(atlas, &text, x, y, colour, true);
+                batch.text(atlas, &text, x, y, turned(colour), true);
                 y += 10.0;
             }
         }

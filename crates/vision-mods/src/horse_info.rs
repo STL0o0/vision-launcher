@@ -69,10 +69,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_best_horse_is_as_the_wiki_says() {
+    fn a_jump_goes_as_high_as_in_the_game() {
         assert!((blocks(0.3375) - 14.23).abs() < 0.01);
-        assert!((high(1.0) - 5.3).abs() < 0.15, "{}", high(1.0));
-        assert!((high(0.7) - 2.9).abs() < 0.15, "{}", high(0.7));
+        assert!((high(1.0) - 5.92).abs() < 0.01, "{}", high(1.0));
+        // A player's own jump, which goes the same way.
+        assert!((high(0.42) - 1.2522).abs() < 0.001, "{}", high(0.42));
         let steed = Steed { speed: 0.225, jump: None, health: 20.0, most: 22.0 };
         let shown = lines(steed);
         assert_eq!(shown.len(), 2);
