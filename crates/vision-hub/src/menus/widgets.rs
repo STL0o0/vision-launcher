@@ -333,24 +333,24 @@ fn scene(ui: &mut Ui, facts: &Facts, rect: Rect) {
 fn clock(ui: &mut Ui, [x, y, w, h]: Rect) {
     let (hour, minute, words) = vision_hud::facts::wall_clock();
     let at = f32::from(hour) * 60.0 + f32::from(minute);
-    let (head, tail) = sky(at);
+    let (head, _) = sky(at);
     let night = !(360.0..1080.0).contains(&at);
     ui.clip([x + 1.0, y + 1.0, w - 2.0, h - 2.0], |ui| {
         let strength = if night { 0.42 } else { 0.75 };
-        // Round corners would cut the sweep off, so a rounded end stands in for its last bit.
-        // Square ones leave that to the clip.
-        let end = if ui.t.round > 0.0 { 6.0 } else { 0.0 };
-        ui.c.sweep(
-            [x + w * 0.35, y + 1.0, w * 0.65 - end, h - 2.0],
-            fade(head, 0.0),
-            fade(head, strength),
-        );
-        if ui.t.round > 0.0 {
-            ui.c.rect(
-                [x + w - 7.0, y + 6.0, 6.0, h - 12.0],
-                3.0,
-                fade(blend(head, tail, 0.3), strength),
-            );
+        let (from, to) = (x + w * 0.35, x + w - 1.0);
+        let ink = |at: f32| fade(head, strength * (at - from) / (to - from));
+        // The clip is square: a round end is made of columns that follow the card's corners.
+        let radius = (RADIUS * ui.t.round - 1.0).max(0.0);
+        let whole = to - radius;
+        ui.c.sweep([from, y + 1.0, whole - from, h - 2.0], ink(from), ink(whole));
+        let pixel = 1.0 / (ui.c.place.scale * ui.c.place.gui);
+        let columns = (radius / pixel).ceil() as usize;
+        for i in 0..columns {
+            let at = whole + i as f32 * pixel;
+            let wide = pixel.min(to - at);
+            let out = at + wide / 2.0 - whole;
+            let cut = radius - (radius * radius - out * out).max(0.0).sqrt();
+            ui.c.sweep([at, y + 1.0 + cut, wide, h - 2.0 - 2.0 * cut], ink(at), ink(at + wide));
         }
         let (left, wide, ground) = (x + w - 134.0, 112.0, y + 62.0);
         if night {
