@@ -32,6 +32,7 @@ impl Room {
             on: id != 9,
             tip: String::new(),
             kind,
+            at: None,
         };
         let mut room = Self {
             desk,
@@ -191,7 +192,8 @@ fn play_joins_a_server() {
 
 #[test]
 fn escape_goes_back_to_the_game() {
-    for style in [PauseStyle::Full, PauseStyle::Spotlight, PauseStyle::Compact] {
+    use PauseStyle::{Classic, Compact, Full, Spotlight};
+    for style in [Full, Spotlight, Compact, Classic] {
         let mut room = Room::new(Which::Pause);
         PREFS.change(|p| p.pause_style = style);
         assert_eq!(

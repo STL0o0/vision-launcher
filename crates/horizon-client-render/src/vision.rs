@@ -428,6 +428,11 @@ pub fn slider_fill(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4
 
 /// Behind a whole menu: over the blurred world, or over the title's panorama.
 pub fn page(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], in_world: bool) {
+    if is_plain() {
+        // About what Minecraft's own picture comes to.
+        batch.fill(atlas, x, y, w, h, hex(0x10_1010, 128));
+        return;
+    }
     batch.light |= tones().light;
     batch.fill(
         atlas,
@@ -742,6 +747,38 @@ fn themed(
     true
 }
 
+thread_local! {
+    static PLAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Draws with Minecraft's own buttons and letters, as the resource packs have them.
+pub fn plainly<T>(what: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            PLAIN.set(self.0);
+        }
+    }
+    let _back = Back(PLAIN.replace(true));
+    what()
+}
+
+pub fn is_plain() -> bool {
+    PLAIN.get()
+}
+
+/// `text` in Minecraft's own letters while [`plainly`] draws, for a window of `scale` pixels to
+/// a GUI pixel.
+pub fn lettered(text: crate::text::Text, scale: f32) -> crate::text::Text {
+    if !is_plain() {
+        return text;
+    }
+    text.with_style(&crate::text::Style {
+        font: Some(sized_font(Weight::Pixel, (8.0 * scale).round() as u32)),
+        ..Default::default()
+    })
+}
+
 /// Draws `sprite`'s widget over `[x, y, w, h]` in Vision's look; false when it isn't a widget of
 /// Vision's, and its texture should be drawn.
 pub fn widget(
@@ -751,6 +788,9 @@ pub fn widget(
     rect: [f32; 4],
     tint: u32,
 ) -> bool {
+    if is_plain() {
+        return false;
+    }
     let [x, y, w, h] = rect;
     // The shapes a built-in mod's menu is drawn with.
     if let Some(shape) = sprite.strip_prefix("vision/") {
@@ -1307,7 +1347,7 @@ pub fn logo(batch: &mut HudBatch, atlas: &HudAtlas, x: f32, y: f32) {
 
 /// The buttons in the accent colour: the main action of the title and of the pause menu.
 pub fn is_primary(id: Option<&str>) -> bool {
-    matches!(id, Some("singleplayer" | "back-to-game"))
+    !is_plain() && matches!(id, Some("singleplayer" | "back-to-game"))
 }
 
 /// Whether `name` is one of the light grey inventory panels, or a piece drawn on them.

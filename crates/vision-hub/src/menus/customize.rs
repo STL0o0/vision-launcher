@@ -71,10 +71,12 @@ impl Menus {
             *y += 28.0;
         };
         head(ui, &mut y, "Main menu");
-        let picked = usize::from(prefs.main == Main::Classic);
+        const MENUS: [Main; 3] = [Main::Lobby, Main::Classic, Main::Minecraft];
+        let picked = MENUS.iter().position(|m| *m == prefs.main).unwrap_or(0);
         let rect = [x, y, w, 34.0];
-        if let Some(to) = ui.segments(id("main menu"), rect, &["Lobby", "Classic"], picked, true) {
-            PREFS.change(|p| p.main = if to == 0 { Main::Lobby } else { Main::Classic });
+        let labels = ["Lobby", "Classic", "Minecraft"];
+        if let Some(to) = ui.segments(id("main menu"), rect, &labels, picked, true) {
+            PREFS.change(|p| p.main = MENUS[to]);
         }
         y += 52.0;
 

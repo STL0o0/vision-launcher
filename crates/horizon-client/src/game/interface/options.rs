@@ -1001,7 +1001,11 @@ impl Game<'_> {
                 .as_ref()
                 .is_some_and(|w| matches!(w.fullscreen(), Some(Fullscreen::Exclusive(_)))),
             now_ms: self.started.elapsed().as_millis() as i64,
-            latest_input_ms: self.last_input.duration_since(self.started).as_millis() as i64,
+            latest_input_ms: if self.vision_busy() {
+                self.started.elapsed().as_millis() as i64
+            } else {
+                self.last_input.duration_since(self.started).as_millis() as i64
+            },
             has_level: self.title.is_none(),
             has_screen: self.title.is_some() || self.screen != super::Screen::Playing,
             has_overlay: false,

@@ -130,6 +130,21 @@ fn recover_issues(dir: &Path) -> [Option<crate::save::DatIssue>; 2] {
 /// apart): the title's top.
 /// Multiplies the alpha of every vertex drawn since `from` by `alpha`
 /// (`Screen.fadeWidgets`' per-widget alpha, applied to the drawn quads).
+/// `LogoRenderer.extractRenderState`: the logo's top 44 of 64 rows, then the edition banner's top
+/// 14 of 16 rows overlapping its bottom by 7.
+fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
+    let middle = (w / 2.0).floor();
+    batch.texture_blit(
+        atlas,
+        "gui/title/minecraft",
+        [middle - 128.0, 30.0, 256.0, 44.0],
+        [0.0; 2],
+        [256.0, 64.0],
+    );
+    let edition = [middle - 64.0, 30.0 + 44.0 - 7.0, 128.0, 14.0];
+    batch.sprite_region(atlas, crate::title_edition::SPRITE, edition, 128.0, 16.0);
+}
+
 pub fn fade_vertices_since(batch: &mut HudBatch, from: usize, alpha: f32) {
     if alpha >= 1.0 {
         return;
@@ -532,6 +547,8 @@ pub struct Title {
     pub opening: Option<std::time::Instant>,
     /// The lobby stands in the main menu's place, whose own logo is there (`ui_theme::menu::Ends`).
     pub lobby: Option<[f32; 3]>,
+    /// The main menu is Minecraft's own: its logo, buttons and places.
+    pub plain: bool,
     /// The server the main menu has a button for, beside Multiplayer.
     pub rejoin: Option<String>,
     search: String,
@@ -695,7 +712,7 @@ impl Button {
         crate::ui::scrolling_text_around_at(
             batch,
             atlas,
-            &Text::literal(&self.label),
+            &crate::vision::lettered(Text::literal(&self.label), batch.scale),
             self.x + (self.w / 2.0).floor(),
             self.x + 2.0 + room,
             right,
@@ -1272,6 +1289,7 @@ impl Title {
             started: now,
             opening: None,
             lobby: None,
+            plain: false,
             rejoin: None,
             search: String::new(),
             search_focused: false,

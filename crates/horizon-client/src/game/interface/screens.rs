@@ -488,6 +488,14 @@ impl Game<'_> {
             key
         }
     }
+    /// Where Minecraft has the pause menu's controls: the action id and its box in GUI pixels.
+    pub(super) fn pause_places(&self, w: f32, h: f32) -> Vec<(u8, [f32; 4])> {
+        let layout = self.pause_layout(w, h);
+        let buttons = layout.buttons.iter().map(|&(x, y, wide, _, id, _)| (id, [x, y, wide, 20.0]));
+        let icons = ICON_IDS.iter().zip(&layout.icons);
+        let icons = icons.map(|(id, &(x, y, _))| (*id, [x, y, 20.0, 20.0]));
+        buttons.chain(icons).collect()
+    }
     /// The pause menu's controls in their order, whatever draws them: the action id
     /// (`execute_pause_action`), the label, whether it can be pressed, and what a hint says.
     pub(super) fn pause_controls(&self, w: f32, h: f32) -> Vec<(u8, String, bool, String)> {
@@ -539,6 +547,14 @@ impl Game<'_> {
     }
 
     pub(super) fn draw_pause_menu(&mut self, batch: &mut HudBatch) {
+        if super::vision_menus::plain_pause() {
+            horizon_client::vision::plainly(|| self.draw_own_pause_menu(batch));
+        } else {
+            self.draw_own_pause_menu(batch);
+        }
+    }
+
+    fn draw_own_pause_menu(&mut self, batch: &mut HudBatch) {
         if super::vision_hub::with(|v| v.shows()) == Some(vision_client::screens::Which::Pause) {
             self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
             widgets::begin_screen(|| {
@@ -555,7 +571,9 @@ impl Game<'_> {
         let (w, h) = (batch.width, batch.height);
         ui::menu_background(batch, atlas, 0.0, 0.0, w, h, true);
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
-        let title = Text::translate("menu.game", &[]);
+        let scale = batch.scale;
+        let lettered = |text| horizon_client::vision::lettered(text, scale);
+        let title = lettered(Text::translate("menu.game", &[]));
         widgets::begin_screen(|| ScreenInfo::new("pause", title.plain()));
         let tw = atlas.font.width_text(&title);
         let additions = self.pause_screen_additions();
@@ -572,9 +590,14 @@ impl Game<'_> {
         let (first, last) = ys.fold((h, 0.0f32), |(a, b), y| (a.min(y), b.max(y)));
         let left = ((w - 204.0) / 2.0).floor() - 14.0;
         let card = [left, first - 32.0, 232.0, last - first + 66.0];
-        horizon_client::vision::card(batch, atlas, card, u32::MAX);
         let title_x = ((w - tw) / 2.0).floor();
-        batch.text_styled(atlas, &title, title_x, first - 20.0, u32::MAX, true);
+        let title_y = if horizon_client::vision::is_plain() {
+            40.0
+        } else {
+            horizon_client::vision::card(batch, atlas, card, u32::MAX);
+            first - 20.0
+        };
+        batch.text_styled(atlas, &title, title_x, title_y, u32::MAX, true);
         let mut tooltip = None;
         for &(x, y, bw, key, id, active) in &layout.buttons {
             let key = self.pause_button_key(key);
@@ -587,6 +610,7 @@ impl Game<'_> {
                 (14, Some((label, _))) => label.clone(),
                 _ => Text::translate(key, &[]),
             };
+            let label = lettered(label);
             let agent_id = pause_button_agent_id(key, id);
             let action = match id {
                 0 => Some(horizon_client::widgets::Action::Back),

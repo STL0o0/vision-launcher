@@ -922,6 +922,10 @@ fn rows() -> Vec<Row> {
         (1, "Options", "cog", Kind::Plain),
         (9, "World options", "globe", Kind::Plain),
         (10, "Friends", "person", Kind::Plain),
+        (15, "Other players", "eye-off", Kind::More),
+        (12, "Report bugs", "alert-circle", Kind::More),
+        (13, "Give feedback", "chat", Kind::More),
+        (30, "Start recording", "camera", Kind::Plain),
         (2, "Save and quit to title", "close", Kind::Quit),
     ]
     .into_iter()
@@ -932,6 +936,20 @@ fn rows() -> Vec<Row> {
         on: id != 9,
         tip: String::new(),
         kind,
+        // As the game has them in a window of 1920 by 1080.
+        at: match id {
+            0 => Some([138.0, 76.0, 204.0, 20.0]),
+            4 => Some([138.0, 100.0, 98.0, 20.0]),
+            3 => Some([244.0, 100.0, 98.0, 20.0]),
+            10 => Some([194.0, 124.0, 20.0, 20.0]),
+            15 => Some([218.0, 124.0, 20.0, 20.0]),
+            12 => Some([242.0, 124.0, 20.0, 20.0]),
+            13 => Some([266.0, 124.0, 20.0, 20.0]),
+            1 => Some([138.0, 148.0, 98.0, 20.0]),
+            9 => Some([244.0, 148.0, 98.0, 20.0]),
+            2 => Some([138.0, 172.0, 204.0, 20.0]),
+            _ => None,
+        },
     })
     .collect()
 }
@@ -1008,6 +1026,7 @@ fn screens(p: &mut Preview) {
         (PauseStyle::Full, "pause_full"),
         (PauseStyle::Spotlight, "pause_spotlight"),
         (PauseStyle::Compact, "pause_compact"),
+        (PauseStyle::Classic, "pause_classic"),
     ] {
         PREFS.change(|p| {
             p.pause_style = style;

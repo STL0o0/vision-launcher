@@ -121,8 +121,10 @@ pub fn throttle_reason(c: FrameContext) -> ThrottleReason {
 pub fn framerate_limit(option_limit: i32, c: FrameContext) -> i32 {
     match throttle_reason(c) {
         ThrottleReason::None => option_limit,
-        ThrottleReason::WindowIconified | ThrottleReason::LongAfk => 10,
-        ThrottleReason::ShortAfk => option_limit.min(30),
+        ThrottleReason::WindowIconified => 10,
+        // Minecraft goes down to 10 after ten minutes, where the game looks broken to whoever
+        // comes back to it or only watches.
+        ThrottleReason::ShortAfk | ThrottleReason::LongAfk => option_limit.min(30),
         ThrottleReason::OutOfLevelMenu => 60,
     }
 }

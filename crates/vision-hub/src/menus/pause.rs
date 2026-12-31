@@ -1,15 +1,15 @@
 //! The pause screen: the player, where they are, and what the game's own pause menu offers.
 use super::{
     Ask, Facts, Kind, Menus, Row,
-    kit::{GAP, LOGO, MARGIN, NAV, PANEL, Turn},
+    kit::{GAP, HERO, LOGO, MARGIN, NAV, PANEL, Turn},
     lasted,
     lobby::elsewhere,
 };
 use crate::{
-    canvas::{Align, LABEL, Rect, SMALL},
+    canvas::{Align, LABEL, Rect, SMALL, Type},
     prefs::{PauseStyle, Prefs},
     theme::fade,
-    ui::{Request, Ui, id},
+    ui::{Request, Sound, Touch, Ui, id},
     widgets::Look,
 };
 
@@ -36,6 +36,7 @@ impl Menus {
         }
         let all @ [_, _, w, h] = ui.bounds;
         let compact = prefs.pause_style == PauseStyle::Compact;
+        let classic = prefs.pause_style == PauseStyle::Classic;
         if prefs.pause_style == PauseStyle::Spotlight {
             // The world is the picture: only the side with the menu is dark.
             let ink = ui.t.night();
@@ -48,7 +49,9 @@ impl Menus {
         ui.faded(shown, |ui| {
             self.pause_nav(ui, facts);
             let side = 340.0f32.min(w * 0.3);
-            if compact {
+            if classic {
+                Self::classic(ui, facts, (1.0 - shown) * 10.0);
+            } else if compact {
                 self.compact(ui, facts);
             } else {
                 if prefs.pause_style == PauseStyle::Full {
@@ -67,7 +70,7 @@ impl Menus {
                 self.column(ui, facts, (1.0 - shown) * 28.0);
             }
             // Beside the compact menu only where that leaves room for them.
-            if !compact || (w - GRID) / 2.0 - side > 2.0 * MARGIN + PANEL {
+            if !(compact || classic) || (w - GRID) / 2.0 - side > 2.0 * MARGIN + PANEL {
                 let room = [MARGIN, NAV + GAP, side, h - NAV - GAP - MARGIN];
                 self.draw_cards(ui, facts, prefs, room, false, false);
             }
@@ -218,6 +221,102 @@ impl Menus {
         }
     }
 
+    /// Minecraft's buttons where Minecraft has them, `drop` lower while they come in.
+    fn classic(ui: &mut Ui, facts: &Facts, drop: f32) {
+        let place = ui.c.place;
+        let to = |[x, y, w, h]: Rect| {
+            let (left, top) = place.to_design((x, y));
+            [left, top + drop, w / place.scale, h / place.scale]
+        };
+        let mut all: Vec<(&Row, Rect)> = Vec::new();
+        all.extend(facts.rows.iter().filter_map(|row| Some((row, to(row.at?)))));
+        let edges = |rects: &[(&Row, Rect)]| {
+            let first = rects.first()?.1;
+            let start = [first[0], first[1], first[0] + first[2], first[1] + first[3]];
+            Some(rects.iter().fold(start, |a, (_, r)| {
+                [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[0] + r[2]), a[3].max(r[1] + r[3])]
+            }))
+        };
+        let Some([left, top, right, bottom]) = edges(&all) else {
+            return;
+        };
+        // What Vision adds, like the recording's buttons, goes under them two by two.
+        let more: Vec<&Row> = facts.rows.iter().filter(|r| r.at.is_none()).collect();
+        let (high, apart) = (20.0 / place.scale, 4.0 / place.scale);
+        let half = (right - left - 2.0 * apart) / 2.0;
+        for (i, row) in more.iter().enumerate() {
+            let alone = i % 2 == 0 && i + 1 == more.len();
+            let x = left + (i % 2) as f32 * (half + 2.0 * apart);
+            let y = bottom + 2.0 * apart + (i / 2) as f32 * (high + apart);
+            let wide = if alone { right - left } else { half };
+            all.push((row, [x, y, wide, high]));
+        }
+        ui.mark("rows", [left, top, right - left, bottom - top]);
+        // The place's name stands where Minecraft writes "Game Menu".
+        let middle = (left + right) / 2.0;
+        let name = ui.c.fit(&facts.place.name, (right - left) * 1.4, HERO);
+        ui.text(&name, (middle, top - 34.0), HERO, Align::Centre, ui.t.bright());
+        let mut words = facts.place.kind.clone();
+        if !facts.place.detail.is_empty() {
+            words += &format!("  ·  {}", facts.place.detail);
+        }
+        ui.text(&words, (middle, top - 66.0), SMALL, Align::Centre, ui.t.soft());
+        for (row, rect) in all {
+            Self::tile(ui, row, rect);
+        }
+    }
+
+    /// One of its buttons: a picture and a name, or the picture alone where there is no room.
+    fn tile(ui: &mut Ui, row: &Row, rect: Rect) {
+        const ROUND: f32 = 9.0;
+        let [x, y, w, h] = rect;
+        let of = id(("tile", row.id));
+        let touch = if row.on { ui.touch(of, rect) } else { Touch::default() };
+        let lit = ui.flag(id((of, "lit")), touch.over);
+        let (main, quit) = (row.kind == Kind::Resume, row.kind == Kind::Quit);
+        let seen = if row.on { 1.0 } else { 0.4 };
+        ui.c.blur(rect, ROUND, 12.0);
+        let (glass, edge) = ui.t.glass();
+        ui.c.rect(rect, ROUND, if main { fade(ui.t.accent, 0.92 + 0.08 * lit) } else { glass });
+        let ink = match () {
+            () if main => ui.t.on_accent,
+            () if quit => ui.t.danger,
+            () => ui.t.bright(),
+        };
+        ui.c.rect(rect, ROUND, fade(ink, 0.1 * lit));
+        let edge = if main || quit || lit > 0.0 { fade(if quit { ink } else { ui.t.accent }, 0.25 + 0.6 * lit) } else { edge };
+        ui.c.border(rect, ROUND, edge);
+        let ink = fade(ink, seen);
+        let mid = y + h / 2.0;
+        if w < h * 2.0 {
+            ui.c.icon(row.icon, (x + w / 2.0, mid), h * 0.45, ink);
+        } else {
+            // As big for its button as Minecraft's own letters are.
+            let kind = Type { size: (h * 0.27).clamp(13.0, 30.0), ..LABEL };
+            let icon = h * 0.36;
+            let gap = h * 0.15;
+            let label = ui.c.fit(&row.label, w - icon - gap - 24.0, kind);
+            let wide = ui.c.width(&label, kind);
+            let from = x + (w - icon - gap - wide) / 2.0;
+            ui.c.icon(row.icon, (from + icon / 2.0, mid), icon, ink);
+            ui.text(&label, (from + icon + gap, mid), kind, Align::Left, ink);
+        }
+        let tip = if !row.tip.is_empty() {
+            row.tip.as_str()
+        } else if w < h * 2.0 {
+            row.label.as_str()
+        } else {
+            ""
+        };
+        if !tip.is_empty() {
+            ui.tip(rect, tip);
+        }
+        if touch.clicked {
+            ui.mem.sound(Sound::Click);
+            ui.mem.requests.push(Request::Menu(Ask::Row(row.id)));
+        }
+    }
+
     fn compact(&mut self, ui: &mut Ui, facts: &Facts) {
         let [_, _, w, h] = ui.bounds;
         let places = grid(facts.rows);
@@ -313,6 +412,7 @@ mod tests {
             on: true,
             tip: String::new(),
             kind: *kind,
+            at: None,
         };
         kinds.iter().enumerate().map(row).collect()
     }

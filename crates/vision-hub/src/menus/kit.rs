@@ -13,7 +13,7 @@ pub const GAP: f32 = 16.0;
 pub const NAV: f32 = 64.0;
 pub const LOGO: f32 = 22.0;
 pub const PANEL: f32 = 20.0;
-const HERO: Type = Type {
+pub const HERO: Type = Type {
     size: 21.0,
     weight: Weight::Medium,
 };

@@ -30,6 +30,7 @@ choice! {
     pub enum Main {
         Lobby "lobby" "Lobby",
         Classic "classic" "Classic",
+        Minecraft "minecraft" "Minecraft's own",
     }
 }
 
@@ -39,6 +40,7 @@ choice! {
         Spotlight "spotlight" "Spotlight",
         Compact "compact" "Compact",
         Classic "classic" "Classic",
+        Minecraft "minecraft" "Minecraft's own",
     }
 }
 
@@ -144,7 +146,7 @@ settings! {
             Opt::button("Make it feel the same here", "Convert").about("Sets your sensitivity to what turns you as fast as the old one did.").at("General", "Mouse"),
 
         main: Main = Main::Lobby =>
-            Opt::radio("Main menu", Main::CHOICES).about("The lobby has you standing in a place from your worlds. Classic is a list of buttons over the panorama.").at("Main menu", "Menu"),
+            Opt::radio("Main menu", Main::CHOICES).about("The lobby has you standing in a place from your worlds. Classic is a list of buttons over the panorama. Minecraft's own turns Vision's off.").at("Main menu", "Menu"),
         lobby_music: bool = true =>
             Opt::switch("Music").about("Minecraft's music on the main menu.").at("Main menu", "Menu"),
         planets: bool = true =>
@@ -163,7 +165,7 @@ settings! {
             Opt::slider("Places to keep", 0.0, 50.0).step(1.0).about("Older ones the game saved by itself are deleted, but never your favourites or the ones you saved. 0 keeps them all.").at("Main menu", "Scene"),
 
         pause_style: PauseStyle = PauseStyle::Full =>
-            Opt::radio("Style", PauseStyle::CHOICES).about("Spotlight turns the camera to you. Classic is the small list.").at("Pause menu", "Menu"),
+            Opt::radio("Style", PauseStyle::CHOICES).about("Spotlight turns the camera to you. Classic has Minecraft's buttons in the same places. Minecraft's own turns Vision's off.").at("Pause menu", "Menu"),
         card_scene: bool = true =>
             Opt::switch("Save this place").at("Pause menu", "Cards"),
         card_clock: bool = true =>

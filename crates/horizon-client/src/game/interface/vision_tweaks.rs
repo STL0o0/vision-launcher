@@ -38,6 +38,9 @@ impl Game<'_> {
             self.numerals_seen = Some(version);
             let texts = numerals::texts();
             horizon_client::lang::set_mod_entries(NUMERALS, "en_us", &texts);
+            let afk = "Limits the FPS to 30 when you haven't pressed anything or moved the mouse for a minute. A minimized game has 10.";
+            let texts = [("options.inactivityFpsLimit.afk.tooltip".to_owned(), afk.to_owned())];
+            horizon_client::lang::set_mod_entries("vision_texts", "en_us", &texts);
         }
         // The window's sound follows whether it has the keyboard.
         self.audio.master = self.settings.master_volume * fps_limiter::volume(self.focused);
@@ -85,6 +88,12 @@ impl Game<'_> {
             _ => Kind::Passive,
         };
         entity_limits::limits().hides(kind, distance_squared) || self.vision_hypixel_hides(mob)
+    }
+
+    /// Whether somebody is there without a new press or a move of the mouse: a button is held, to
+    /// mine for minutes say, or a replay is watched.
+    pub(super) fn vision_busy(&self) -> bool {
+        self.replay.playing() || self.focused && !self.physical_buttons.is_empty()
     }
 
     /// The frame rate Vision has for now in place of the options'.
@@ -170,7 +179,7 @@ impl Game<'_> {
     /// Vision's own pause menus ask by themselves.
     pub(super) fn vision_stays(&mut self) -> bool {
         const SOON: std::time::Duration = std::time::Duration::from_secs(5);
-        let classic = PREFERENCES.get().pause_style == PauseStyle::Classic;
+        let classic = PREFERENCES.get().pause_style == PauseStyle::Minecraft;
         if !classic || !vision_client::mods::confirm_disconnect::asks(self.integrated.is_some()) {
             return false;
         }

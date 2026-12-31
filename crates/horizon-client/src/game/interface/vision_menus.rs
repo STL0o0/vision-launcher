@@ -90,7 +90,12 @@ pub(in crate::game) fn view() -> Option<(f32, f32)> {
 
 /// Whether Vision's pause screen stands in for the game's.
 pub(super) fn pauses() -> bool {
-    PREFERENCES.get().pause_style != PauseStyle::Classic
+    PREFERENCES.get().pause_style != PauseStyle::Minecraft
+}
+
+/// Whether the pause screen is Minecraft's own, down to its buttons.
+pub(super) fn plain_pause() -> bool {
+    !pauses()
 }
 
 /// Whether the title's own music may play.
@@ -385,8 +390,8 @@ fn title_shows(title: &mut Title, prefs: &Prefs, screen: (f32, f32), gui: f32) -
     note_trouble(title);
     let lobby = prefs.main == Main::Lobby;
     title.lobby = lobby.then(|| logo_place(screen, gui));
-    title.rejoin = prefs
-        .rejoin
+    title.plain = prefs.main == Main::Minecraft;
+    title.rejoin = (prefs.rejoin && !title.plain)
         .then(|| prefs.last_server.clone())
         .filter(|s| !s.is_empty());
     if title.preparing() {
@@ -804,6 +809,7 @@ impl Game<'_> {
     }
 
     fn vision_rows(&self, w: f32, h: f32) -> Vec<Row> {
+        let places = self.pause_places(w, h);
         let mut rows: Vec<Row> = self
             .pause_controls(w, h)
             .into_iter()
@@ -819,6 +825,7 @@ impl Game<'_> {
                 label,
                 on,
                 tip,
+                at: places.iter().find(|(of, _)| *of == id).map(|(_, at)| *at),
             })
             .collect();
         rows.extend(self.vision_recording_rows());

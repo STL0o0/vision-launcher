@@ -424,6 +424,7 @@ impl Game<'_> {
             icon,
             on: true,
             tip: String::new(),
+            at: None,
             kind: screens::Kind::Plain,
         };
         match self.vision_recording() {

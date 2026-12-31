@@ -110,6 +110,8 @@ pub struct Row {
     /// Why it is off, or what it is.
     pub tip: String,
     pub kind: Kind,
+    /// Where Minecraft's own menu has it, in GUI pixels.
+    pub at: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,7 +368,7 @@ impl Menus {
             Which::Lobby => self.draw_lobby(ui, facts, &prefs),
             Which::Pause => {
                 let shown = ui.ease_from(id("menu in"), 0.0, 1.0, SLOW);
-                if prefs.pause_style != PauseStyle::Classic {
+                if prefs.pause_style != PauseStyle::Minecraft {
                     self.draw_pause(ui, facts, &prefs, shown);
                 }
             }

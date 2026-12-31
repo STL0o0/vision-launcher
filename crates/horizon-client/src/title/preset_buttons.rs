@@ -26,7 +26,8 @@ pub(super) fn main_column(w: f32, h: f32, extra: f32) -> (f32, f32) {
 impl Title {
     /// How far the opening animation has turned into the menu.
     pub(super) fn morph(&self) -> menu::Morph {
-        menu::Morph::new(self.opening)
+        // Minecraft's own menu is there at once.
+        menu::Morph::new(self.opening.filter(|_| !self.plain))
     }
     /// Whether the menu is all there, for whoever takes it over from the loading screen.
     pub fn settled(&self) -> bool {
@@ -43,11 +44,18 @@ impl Title {
 
     /// What is behind the main menu.
     pub(super) fn draw_main(&self, atlas: &HudAtlas, batch: &mut HudBatch) {
+        if self.plain {
+            return;
+        }
         let clock = self.started.elapsed().as_secs_f32();
         menu::backdrop(atlas, batch, self.morph(), clock, self.lobby.is_some());
     }
     /// The wordmark over the buttons.
     pub(super) fn draw_main_word(&self, atlas: &HudAtlas, batch: &mut HudBatch, w: f32, h: f32) {
+        if self.plain {
+            draw_logo(atlas, batch, w);
+            return;
+        }
         if let Some(logo) = self.lobby {
             // The lobby has it from there.
             if !self.morph().settled() {
@@ -58,6 +66,48 @@ impl Title {
         let extra = self.added_buttons().len() as f32;
         let (word, _) = main_layout(w, h, extra);
         menu::wordmark(atlas, batch, self.morph(), menu::Ends::Over(word));
+    }
+    /// The yellow words beside Minecraft's logo (`SplashRenderer`).
+    pub(super) fn draw_splash(&self, atlas: &HudAtlas, batch: &mut HudBatch, w: f32, splash: &str) {
+        let splash = crate::vision::lettered(Text::literal(splash), batch.scale);
+        let tw = atlas.font.width_text(&splash);
+        let start = batch.vertices.len();
+        let left = -(tw / 2.0).floor();
+        batch.text_styled(atlas, &splash, left, -8.0, rgba(255, 255, 0, 255), true);
+        let beat = (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU).sin().abs();
+        let scale = (1.8 - beat * 0.1) * 100.0 / (tw + 32.0);
+        let (sin, cos) = (-20.0f32).to_radians().sin_cos();
+        for v in &mut batch.vertices[start..] {
+            let [x, y] = v.pos;
+            v.pos = [
+                w / 2.0 + 123.0 + scale * (x * cos - y * sin),
+                69.0 + scale * (x * sin + y * cos),
+            ];
+        }
+    }
+    /// Puts the main menu's buttons where Minecraft has them.
+    fn as_minecraft(buttons: &mut [Button], w: f32, h: f32, added: &[u8]) {
+        let middle = (w / 2.0).floor();
+        let shift = added.len() as f32 * 24.0;
+        let mut y = (h / 4.0).floor() + 48.0;
+        if !added.is_empty() {
+            // Higher on short screens, so that the last ones stay clear of the small print.
+            y = y.min(h - 128.0 - shift);
+        }
+        for b in buttons {
+            let row = added.iter().position(|id| *id == b.id);
+            let (x, down, wide) = match (b.id, row) {
+                (_, Some(row)) => (-100.0, 72.0 + row as f32 * 24.0, 200.0),
+                (1, _) => (-100.0, 0.0, 200.0),
+                (4, _) => (-100.0, 24.0, 200.0),
+                (8, _) => (-100.0, 48.0, 200.0),
+                (5..=7, _) => (-34.0 + f32::from(b.id - 5) * 24.0, 72.0 + shift, 20.0),
+                (3, _) => (-100.0, 96.0 + shift, 98.0),
+                (2, _) => (2.0, 96.0 + shift, 98.0),
+                _ => continue,
+            };
+            (b.x, b.y, b.w) = (middle + x, y + down, wide);
+        }
     }
     /// One of the main menu's buttons, `lit` while it is pointed at or focused.
     pub(super) fn draw_main_button(
@@ -136,6 +186,7 @@ impl Title {
             Mode::Main if self.lobby.is_some() => Vec::new(),
             Mode::Main => {
                 let added = self.added_buttons();
+                let own: Vec<u8> = added.iter().map(|(id, _)| *id).collect();
                 let extra = added.len() as f32;
                 let (x, y) = main_column(w, h, extra);
                 let shift = extra * 24.0;
@@ -262,6 +313,9 @@ impl Title {
                     .key(key);
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
+                }
+                if self.plain {
+                    Self::as_minecraft(&mut buttons, w, h, &own);
                 }
                 buttons
             }

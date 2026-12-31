@@ -299,13 +299,15 @@ impl Title {
             && cursor.1 >= rect[1]
             && cursor.1 < rect[1] + rect[3];
         crate::widgets::widget_cursor(inside, true);
-        let mut text = Text::literal(notice);
-        let mut color = SMALL_PRINT;
+        let mut text = crate::vision::lettered(Text::literal(notice), batch.scale);
+        let plain = crate::vision::is_plain();
+        let mut color = if plain { u32::MAX } else { SMALL_PRINT };
         if inside {
             text = text.underlined();
             color = u32::MAX;
         }
-        batch.text_styled(atlas, &text, rect[0], rect[1], color, false);
+        let left = if plain { w - atlas.font.width_text(&text).ceil() - 2.0 } else { rect[0] };
+        batch.text_styled(atlas, &text, left, rect[1], color, plain);
     }
 
     /// The notice as plain text over a mod screen replacing the title main
@@ -347,11 +349,25 @@ impl Title {
         items: Option<&crate::item_render::ItemRenderer>,
         batch: &mut HudBatch,
         cursor: (f32, f32),
-        _hide_splash: bool,
+        hide_splash: bool,
         hide_server_address: bool,
         phases: &mut dyn FnMut(crate::screen_draw::RenderPhase, &mut HudBatch),
         decorate_server_row: Option<&mut crate::multiplayer::DecorateServerRow<'_>>,
     ) {
+        if self.plain && matches!(self.mode, Mode::Main) && !crate::vision::is_plain() {
+            return crate::vision::plainly(|| {
+                self.draw_with_items(
+                    atlas,
+                    items,
+                    batch,
+                    cursor,
+                    hide_splash,
+                    hide_server_address,
+                    phases,
+                    decorate_server_row,
+                );
+            });
+        }
         let (w, h) = (batch.width.ceil(), batch.height.ceil());
         if self.rules.borrow().is_some() {
             self.rules
@@ -413,9 +429,14 @@ impl Title {
                     self.credits_button.set([0.0; 4]);
                     return;
                 }
+                if let Some(splash) = self.splash_text(hide_splash).filter(|_| self.plain) {
+                    self.draw_splash(atlas, batch, w, splash);
+                }
                 let small_print = batch.vertices.len();
                 let version = format!("Vision {}", horizon_core::VANILLA_VERSION);
-                batch.text(atlas, &version, 2.0, h - 10.0, SMALL_PRINT, false);
+                let version = crate::vision::lettered(Text::literal(version), batch.scale);
+                let ink = if self.plain { u32::MAX } else { SMALL_PRINT };
+                batch.text_styled(atlas, &version, 2.0, h - 10.0, ink, self.plain);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
                 if let Some(nightly) = horizon_core::release::nightly_label() {
@@ -1008,7 +1029,7 @@ impl Title {
             }
             let is_focused = self.focused_button == Some(b.id);
             let hover = b.enabled && (inside || is_focused);
-            if matches!(self.mode, Mode::Main) {
+            if matches!(self.mode, Mode::Main) && !self.plain {
                 self.draw_main_button(atlas, batch, (w, h), &b, hover);
                 continue;
             }
