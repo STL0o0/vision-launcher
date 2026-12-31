@@ -51,21 +51,33 @@ h1{font-size:clamp(2.5rem,7vw,5rem);letter-spacing:-.025em;max-width:13ch;text-s
 section{padding-block:clamp(64px,10vw,120px)}
 h2{font-size:clamp(1.75rem,3.6vw,2.6rem);letter-spacing:-.015em}
 .lead{color:var(--quiet);max-width:60ch;margin-top:14px}
-.shots{display:grid;gap:clamp(48px,8vw,88px);margin-top:48px}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(40px,6vw,72px) clamp(24px,3vw,40px);margin-top:48px}
+figure.wide{grid-column:1/-1}
 figure img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
-figcaption{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px 32px;margin-top:20px}
+figcaption{margin-top:18px}
+.wide figcaption{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px 32px}
 figcaption h3{font-size:1.25rem}
-figcaption p{color:var(--quiet)}
+figcaption p{color:var(--quiet);margin-top:6px}.wide figcaption p{margin-top:0}
 .mods{background:var(--raised)}
-.mods ul{list-style:none;columns:4 200px;column-gap:28px;margin-top:36px}
-.mods li{padding:7px 0;border-bottom:1px solid var(--line);break-inside:avoid;font-size:.95rem}
+.try{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,3vw,40px);align-items:start;margin-top:40px}
+.stage{position:sticky;top:24px}
+.screen{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--page);border:1px solid var(--line)}
+.screen video{display:block;width:100%;height:100%;object-fit:cover}
+.screen p{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-weight:600;font-size:clamp(1.3rem,3vw,2.2rem);background:var(--part)}
+.stage h3{font-size:1.4rem;margin-top:18px}
+.stage [data-what]{color:var(--quiet);margin-top:6px;min-height:3.2em}
+.try ul{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px}
+.try button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:6px 12px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;font-size:.93rem;line-height:1.25;text-align:left;cursor:pointer}
+.try button:hover{background:var(--part)}
+.try button[aria-pressed=true]{background:var(--accent);color:#fff}
+.pick h3{margin:28px 12px 8px;font-size:1rem;color:var(--quiet)}
 .know{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px;margin-top:40px}
 .know h3{font-size:1.1rem}.know p{color:var(--quiet);margin-top:8px}
 .know a:hover,.foot a:hover{color:#fff}
 code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;color:var(--text)}
 .foot{border-top:1px solid var(--line);padding-block:32px 48px;color:var(--quiet);font-size:.9rem}
 .foot p+p{margin-top:8px}
-@media(max-width:700px){figcaption,.know{grid-template-columns:minmax(0,1fr)}.button{width:100%;justify-content:center}#hint{top:78px}.mods ul{columns:2;column-gap:20px}.mods li{font-size:.88rem}}
+@media(max-width:700px){.shots,.wide figcaption,.know,.try{grid-template-columns:minmax(0,1fr)}.button{width:100%;justify-content:center}#hint{top:78px}.stage{top:0;z-index:1;background:var(--raised);padding-block:10px;border-bottom:1px solid var(--line)}.stage h3{font-size:1.15rem;margin-top:10px}.stage [data-what]{font-size:.88rem}.try button{font-size:.88rem}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#lids{display:none}}
 </style>
 </head>
@@ -99,18 +111,94 @@ code{font:400 .82rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;
   <h2>What it looks like</h2>
   <p class="lead">These pictures were taken in Vision itself.</p>
   <div class="shots">
-    <figure><img src="img/mods.jpg" width="1600" height="900" alt="Vision's mods menu open over a world, with mods as tiles" loading="lazy">
-      <figcaption><h3>Mods without the setup</h3><p>Every mod is part of the game, so there is nothing to install or match to a version. Nearly all of them start switched off. Press Right Shift in a world to open the menu.</p></figcaption></figure>
-    <figure><img src="img/hud.jpg" width="1600" height="900" alt="A cherry grove by a lake, with coordinates, a compass, armour and keystrokes on screen" loading="lazy">
-      <figcaption><h3>Your own HUD</h3><p>Drag widgets where you want them. There are 45, from a minimap, coordinates, keystrokes and armour to what is playing on Spotify.</p></figcaption></figure>
-    <figure><img src="img/skin.jpg" width="1600" height="900" alt="The skin editor with a skin being painted" loading="lazy">
+    <figure class="wide"><img src="img/launcher.webp" width="1600" height="1000" alt="Vision&#x27;s launcher at sunset, with worlds hanging as photos on a rope" loading="lazy">
+      <figcaption><h3>Your worlds on a rope</h3><p>The launcher hangs every world up as a photo. Pick one and press Play, or pick one of 15 Horizon versions instead.</p></figcaption></figure>
+    <figure class="wide"><img src="img/lobby.webp" width="1600" height="900" alt="The main menu: a player with a crown at a camp by the fire, under cherry trees" loading="lazy">
+      <figcaption><h3>A lobby in place of a main menu</h3><p>You stand at a camp in your own skin while you choose what to play. Any place in your worlds can be the lobby. If you'd rather have Minecraft's own menu, that is one setting away.</p></figcaption></figure>
+    <figure><img src="img/hud.webp" width="1600" height="900" alt="A village by a mountain, with a minimap, compass, coordinates and keystrokes on screen" loading="lazy">
+      <figcaption><h3>Your own HUD</h3><p>Drag widgets where you want them. There are 46, from a minimap, coordinates and keystrokes to what is playing on Spotify.</p></figcaption></figure>
+    <figure><img src="img/pause.webp" width="1280" height="720" alt="The pause menu, with Minecraft&#x27;s buttons in their usual places" loading="lazy">
+      <figcaption><h3>A pause menu you already know</h3><p>Minecraft's buttons in the same places, only better looking. There are four other styles, and one of them is the original.</p></figcaption></figure>
+    <figure><img src="img/mods.webp" width="1520" height="855" alt="Vision&#x27;s mods menu open over a world, with mods as tiles" loading="lazy">
+      <figcaption><h3>Mods without the setup</h3><p>Every mod is part of the game, so there is nothing to install or match to a version. Press Right Shift in a world to open the menu.</p></figcaption></figure>
+    <figure><img src="img/skin.webp" width="1520" height="855" alt="The skin editor with a skin being painted" loading="lazy">
       <figcaption><h3>Change your skin mid-game</h3><p>Paint a skin or find one, and put it on without leaving your world. Capes can be animated GIFs. Capes show only on your screen; other players see your new skin after you rejoin.</p></figcaption></figure>
   </div>
 </div></section>
 
 <section class="mods"><div class="wrap">
-  <h2>The mods</h2>
-  <ul><li>3D Skins</li><li>Apple Skin</li><li>Auto Text</li><li>Better Chat</li><li>Better Screens</li><li>Black Bar</li><li>Block Overlay</li><li>Camera Views</li><li>Chat Emoji</li><li>Chat Tweaks</li><li>Color Saturation</li><li>Confirm Disconnect</li><li>Crash Screen</li><li>Crosshair</li><li>Crystal Optimizer</li><li>Damage Tint</li><li>Dropped Items</li><li>Enchantment Glint</li><li>Entity Limits</li><li>Exploit Preventer</li><li>FOV Changer</li><li>FPS Limiter</li><li>Full Bright</li><li>Hand View</li><li>Hitboxes</li><li>Horse Info</li><li>Hotbar Scrolling</li><li>HUD Style</li><li>Hypixel</li><li>Inventory Snow</li><li>Low Latency</li><li>Minecraft's HUD</li><li>Motion Blur</li><li>Mount Opacity</li><li>Name Tags</li><li>Nick Hider</li><li>Numerical Enchantments</li><li>Old Animations</li><li>Overlays</li><li>Render Tweaks</li><li>Replay</li><li>Schematics</li><li>Shield Fixes</li><li>Slow Mod Finder</li><li>Smart Search</li><li>Sound Volumes</li><li>Steady View</li><li>Team Colors</li><li>Time Changer</li><li>Toggle Sprint</li><li>Trails</li><li>Wardrobe</li><li>Watermark</li><li>Wavy Capes</li><li>Weather Changer</li><li>Zoom</li></ul>
+  <h2>See the mods in action</h2>
+  <p class="lead">Open a mod to watch what it does.</p>
+  <div class="try">
+    <div class="stage" id="stage">
+      <div class="screen"><video muted loop playsinline preload="none" width="1280" height="720"></video><p hidden></p></div>
+      <div aria-live="polite"><h3></h3><p data-what></p></div>
+    </div>
+    <div class="pick">
+    <ul>
+    <li><button type="button" id="hud" data-clip data-about="Your frame rate, ping, coordinates, clicks, keys, armour, effects and more, each in the corner you like.">HUD</button></li>
+    <li><button type="button" id="auto-text" data-clip data-about="Sends a message or a command of yours when you press a key, or writes it in the chat first.">Auto Text</button></li>
+    <li><button type="button" id="black-bar" data-clip data-about="A flat bar in place of the hotbar&#x27;s picture, with numbers or keys on its slots.">Black Bar</button></li>
+    <li><button type="button" id="block-overlay" data-clip data-about="Your own outline and overlay on the block you aim at.">Block Overlay</button></li>
+    <li><button type="button" id="camera-views" data-clip data-about="Look behind you or at your face with a key of its own, gliding there.">Camera Views</button></li>
+    <li><button type="button" id="chat-emoji" data-clip data-about="Shows :sob: and emoji characters as pictures in the chat, and helps you type them.">Chat Emoji</button></li>
+    <li><button type="button" id="chat-tweaks" data-clip data-about="Repeated messages become one, the chat is kept, times, pictures behind links, long commands and more.">Chat Tweaks</button></li>
+    <li><button type="button" id="color-saturation" data-clip data-about="Make the world more colourful, or less: saturation, contrast, brightness and hue.">Color Saturation</button></li>
+    <li><button type="button" id="crosshair" data-clip data-about="Draw your own crosshair, with others for friends and enemies.">Crosshair</button></li>
+    <li><button type="button" id="entity-limits" data-clip data-about="Leaves out what you don&#x27;t need to see, or don&#x27;t need to see from afar. Fewer things to draw, more frames.">Entity Limits</button></li>
+    <li><button type="button" id="fov-changer" data-clip data-about="Choose how much sprinting, flying, bows and effects change your field of view.">FOV Changer</button></li>
+    <li><button type="button" id="fps-limiter" data-clip data-about="Any limit for the frame rate, and lower ones for the main menu and while you do something else.">FPS Limiter</button></li>
+    <li><button type="button" id="full-bright" data-clip data-about="See in the dark: caves and nights are lit without a torch.">Full Bright</button></li>
+    <li><button type="button" id="hand-view" data-clip data-about="Your hand and what it holds: always bright, and with its own field of view.">Hand View</button></li>
+    <li><button type="button" id="hitboxes" data-clip data-about="Hitboxes for each kind of entity with your own colours, widths, styles and shapes.">Hitboxes</button></li>
+    <li><button type="button" id="hotbar-scrolling" data-clip data-about="Turns the hotbar&#x27;s scrolling off or round, or stops it at the ends.">Hotbar Scrolling</button></li>
+    <li><button type="button" id="inventory-snow" data-clip data-about="Snow that drifts behind your inventory and chests, and moves with your cursor.">Inventory Snow</button></li>
+    <li><button type="button" id="minecraft-hud" data-clip data-about="Move, turn, size and hide the hotbar, hearts, scoreboard, player list and the rest of the game&#x27;s own HUD.">Minecraft's HUD</button></li>
+    <li><button type="button" id="mount-opacity" data-clip data-about="Makes the animal you ride see-through, so that you see what is before you.">Mount Opacity</button></li>
+    <li><button type="button" id="name-tags" data-clip data-about="Change how name tags look, see your own, and show everyone&#x27;s ping.">Name Tags</button></li>
+    <li><button type="button" id="numerical-enchantments" data-clip data-about="Shows the levels of enchantments and effects as numbers instead of Roman numerals.">Numerical Enchantments</button></li>
+    <li><button type="button" id="overlays" data-clip data-about="Lowers the fire on your screen, or leaves out the fire and the water.">Overlays</button></li>
+    <li><button type="button" id="render-tweaks" data-clip data-about="Leaves out lightning bolts, the fishing line, projectiles in your face or the shadow under text.">Render Tweaks</button></li>
+    <li><button type="button" id="sound-volumes" data-clip data-about="Gives every single sound a volume of its own, up to 200%.">Sound Volumes</button></li>
+    <li><button type="button" id="time-changer" data-clip data-about="Pick the time of day you see. The world&#x27;s own time stays as it is.">Time Changer</button></li>
+    <li><button type="button" id="toggle-sprint" data-clip data-about="Sprint and sneak with a single press, faster creative flight, and a HUD that says what is on.">Toggle Sprint</button></li>
+    <li><button type="button" id="trails" data-clip data-about="Leaves a trail of particles behind you when you walk. Only you see it.">Trails</button></li>
+    <li><button type="button" id="weather-changer" data-clip data-about="Pick the weather you see. It falls in every biome, and the world&#x27;s own stays as it is.">Weather Changer</button></li>
+    <li><button type="button" id="zoom" data-clip data-about="Look closer at something far away, with your scroll wheel for how close.">Zoom</button></li>
+    </ul>
+    <h3>Also built in</h3>
+    <ul>
+    <li><button type="button" id="3d-skins" data-about="Gives the hat, jacket, sleeves and trousers of a skin a thickness of their own.">3D Skins</button></li>
+    <li><button type="button" id="apple-skin" data-about="Shows your hidden saturation under the hunger bar, and what a food gives you before you eat it.">Apple Skin</button></li>
+    <li><button type="button" id="better-chat" data-about="Heads next to messages, tabs, search, copying, smooth messages, rounded corners and a key to look back while you play.">Better Chat</button></li>
+    <li><button type="button" id="better-screens" data-about="Your inventory and chests: how big, how dark behind them, and closed by a click beside them.">Better Screens</button></li>
+    <li><button type="button" id="confirm-disconnect" data-about="Asks once more before you leave, so that a wrong click doesn&#x27;t throw you out of a server.">Confirm Disconnect</button></li>
+    <li><button type="button" id="crash-screen" data-about="Says what went wrong after a crash or a lost connection, and brings you back.">Crash Screen</button></li>
+    <li><button type="button" id="crystal-optimizer" data-about="An end crystal you hit is gone at once instead of after your ping. Some servers don&#x27;t allow it, so read their rules first.">Crystal Optimizer</button></li>
+    <li><button type="button" id="damage-tint" data-about="Change the red flash of what was just hurt: its colour, how it mixes and how it fades.">Damage Tint</button></li>
+    <li><button type="button" id="dropped-items" data-about="Dropped items that lie still, don&#x27;t turn, or show as fewer than they are.">Dropped Items</button></li>
+    <li><button type="button" id="enchantment-glint" data-about="Your own colours, speed and pattern for the shimmer of enchanted items.">Enchantment Glint</button></li>
+    <li><button type="button" id="exploit-preventer" data-about="Stops servers from reading your mods and keys, looking around your home network, or linking your accounts.">Exploit Preventer</button></li>
+    <li><button type="button" id="horse-info" data-about="Look at a horse, donkey, mule or camel to see how fast it is, how high it jumps and its health.">Horse Info</button></li>
+    <li><button type="button" id="hud-style" data-about="The look of every HUD at once. A HUD you have styled yourself keeps what you changed.">HUD Style</button></li>
+    <li><button type="button" id="hypixel" data-about="Auto GG and other messages, a tidier chat, and helpers for its games. Works on Hypixel only.">Hypixel</button></li>
+    <li><button type="button" id="low-latency" data-about="The mouse and keys feel quicker: each frame begins as late as it can.">Low Latency</button></li>
+    <li><button type="button" id="motion-blur" data-about="Smooths out how the picture moves: a trail of the last frames, or a blur along the camera&#x27;s movement.">Motion Blur</button></li>
+    <li><button type="button" id="nick-hider" data-about="Shows your real name instead of your nick, and hides the names of other players.">Nick Hider</button></li>
+    <li><button type="button" id="old-animations" data-about="Brings back how Minecraft 1.7 and 1.8 looked: held items, block hitting, sneaking and more.">Old Animations</button></li>
+    <li><button type="button" id="replay" data-about="Records what you play, keeps the last seconds at hand and turns both into videos.">Replay</button></li>
+    <li><button type="button" id="schematics" data-about="Shows .litematic and .schem builds in the world and helps you build them. Rustematica by Unknownday, after Litematica by masa.">Schematics</button></li>
+    <li><button type="button" id="shield-fixes" data-about="Shows another player&#x27;s shield only when it really blocks, and plays the block sound when it stops a hit.">Shield Fixes</button></li>
+    <li><button type="button" id="slow-mod-finder" data-about="Finds out which of your mods costs FPS, by trying them in halves.">Slow Mod Finder</button></li>
+    <li><button type="button" id="smart-search" data-about="Finds what you mean in the mods menu, even when you use other words than the option does.">Smart Search</button></li>
+    <li><button type="button" id="steady-view" data-about="Keeps the view still while you walk, but not your hand; or a map you hold.">Steady View</button></li>
+    <li><button type="button" id="team-colors" data-about="Name tags and hitboxes in the colour of the team.">Team Colors</button></li>
+    <li><button type="button" id="wardrobe" data-about="Your own capes, moving ones too, and skins. Open its page in the menu&#x27;s side bar.">Wardrobe</button></li>
+    <li><button type="button" id="watermark" data-about="Vision&#x27;s logo on your inventory and chests, for videos and pictures.">Watermark</button></li>
+    <li><button type="button" id="wavy-capes" data-about="Capes swing and bend with how a player moves, instead of being a stiff board.">Wavy Capes</button></li>
+    </ul>
+    </div>
+  </div>
 </div></section>
 
 <section id="know"><div class="wrap">
@@ -145,6 +233,31 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   };
   step(start); requestAnimationFrame(step);
 } else document.getElementById('lids').remove();
+
+// The mods: the one that is picked plays its video
+{
+  const stage = document.getElementById('stage'), video = stage.querySelector('video'), none = stage.querySelector('.screen p');
+  const mods = [...document.querySelectorAll('.try button')], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let seen = false, open;
+  const play = () => { if (seen && !calm && !video.hidden) video.play().catch(() => {}); };
+  const show = mod => {
+    if (open === mod) return play();
+    open = mod;
+    for (const other of mods) other.setAttribute('aria-pressed', other === mod);
+    const name = mod.textContent, clip = 'clip' in mod.dataset;
+    stage.querySelector('h3').textContent = name; stage.querySelector('[data-what]').textContent = mod.dataset.about;
+    video.hidden = !clip; none.hidden = clip; none.textContent = name;
+    if (clip) { video.src = `mods/${mod.id}.mp4`; video.setAttribute('aria-label', `${name} in the game, without it and with it`); play(); }
+    else { video.pause(); video.removeAttribute('src'); video.load(); }
+  };
+  for (const mod of mods) mod.addEventListener('click', () => { show(mod); history.replaceState(null, '', '#' + mod.id); });
+  const named = () => mods.find(m => m.id === location.hash.slice(1));
+  addEventListener('hashchange', () => { const mod = named(); if (mod) show(mod); });
+  if (calm) { video.controls = true; video.preload = 'metadata'; }
+  show(named() || document.getElementById('color-saturation'));
+  // Nothing is downloaded before the player is on screen
+  new IntersectionObserver(e => { seen = e[0].isIntersecting; if (seen) play(); else video.pause(); }, { threshold: .2 }).observe(stage);
+}
 
 // Version, size and checksum of the newest release, straight from GitHub
 fetch('https://api.github.com/repositories/1516826832/releases/latest').then(r => r.status === 404 ? {} : r.ok ? r.json() : null).then(release => {
