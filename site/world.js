@@ -33,47 +33,83 @@ function land() {
       if (d < 4) put(x + dx, z + dz, g + tall - d * 2 - (d ? 1 : 0), 4);
     }
   }
-  // A bank close by, with a cabin whose windows are lit at night
+  // A bank close by for the house, a path to its door and trees around it
   const set = (x, z, h, kind) => { const i = (z * N + x) * 4; px[i] = h; px[i + 1] = kind; };
-  for (let z = 14; z < 44; z++) for (let x = 132; x < 176; x++) {
-    const d = Math.hypot((x - 154) / 21, (z - 29) / 14) + (at(x >> 1, z >> 1) - .5) * .16;
-    if (d < 1.12) set(x, z, d > 1 ? WATER : d > .86 ? WATER + 1 : d > .62 ? WATER + 2 : WATER + 3, d > .86 ? 1 : 0);
+  for (let z = 18; z < 54; z++) for (let x = 120; x < 168; x++) {
+    const d = Math.hypot((x - 144) / 19, (z - 36) / 14) + (at(x >> 1, z >> 1) - .5) * .16;
+    if (d < 1.12) set(x, z, d > 1 ? WATER : d > .86 ? WATER + 1 : d > .7 ? WATER + 2 : WATER + 3, d > .86 ? 1 : 0);
   }
   const g = WATER + 3;
-  for (let dz = 0; dz < 8; dz++) for (let dx = 0; dx < 9; dx++) set(144 + dx, 25 + dz, g + 5 + Math.min(dx, 8 - dx), 5);
-  for (const [x, z, tall] of [[158, 24, 9], [140, 33, 8], [156, 35, 11], [163, 31, 10], [149, 37, 9], [139, 26, 6]])
+  for (let z = 26; z < 30; z++) for (let x = 143; x < 145; x++) set(x, z, top(x, z), 6);
+  // Only its height, for the shadows: house() has the walls and the roof
+  for (let dz = 0; dz < 8; dz++) for (let dx = 0; dx < 9; dx++) set(139 + dx, 30 + dz, g + 6 + Math.min(dx, 8 - dx), 5);
+  set(146, 34, g + 13, 5);
+  for (const [x, z, tall] of [[153, 37, 11], [134, 40, 9], [156, 32, 8], [137, 45, 12], [148, 44, 13], [130, 35, 7]])
     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = Math.abs(dx) + Math.abs(dz); if (d < 4) put(x + dx, z + dz, g + tall - d * 2 - (d ? 1 : 0), 4); }
   return px;
 }
 
-// The blocks' textures, 16 by 16 and painted here: these are not Minecraft's own files
-const [TOP, SIDE, DIRT, SAND, STONE, SNOW, SNOWY, LEAVES, PLANKS, ROOF, WINDOW, WAVES] = Array(12).keys();
-function paint() {
-  const px = new Uint8Array(12 * 16 * 16 * 4);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = list => list[Math.floor(rnd() * list.length)];
-  const put = (t, x, y, c, k = 1) => { const i = (t * 256 + (y & 15) * 16 + (x & 15)) * 4; for (let j = 0; j < 3; j++) px[i + j] = Math.min(255, c[j] * k); px[i + 3] = 255; };
-  const each = f => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) f(x, y); };
-  const earth = [[134, 96, 67], [121, 85, 58], [150, 108, 74], [104, 73, 50], [134, 96, 67], [121, 85, 58]], green = [[104, 152, 62], [92, 138, 54], [116, 166, 70], [82, 124, 48], [98, 146, 58]];
-  const ice = [[245, 250, 252], [236, 244, 250], [250, 253, 254], [228, 238, 246]];
-  const soil = t => { each((x, y) => put(t, x, y, pick(earth))); for (let k = 0; k < 5; k++) put(t, rnd() * 16 | 0, rnd() * 16 | 0, [138, 134, 130]); };
-  // Short strokes of one shade, as in stone and leaves
-  const strokes = (t, shades, count, long) => { for (let k = 0; k < count; k++) { const x = rnd() * 16 | 0, y = rnd() * 16 | 0, c = pick(shades), n = 1 + rnd() * long | 0; for (let i = 0; i < n; i++) put(t, x + i, y, c); } };
-  const cap = (t, shades) => { soil(t); for (let x = 0; x < 16; x++) { const n = 2 + (rnd() * 3 | 0); for (let y = 0; y < n; y++) put(t, x, y, pick(shades), y === n - 1 ? .82 : 1); } };
-  each((x, y) => put(TOP, x, y, pick(green)));
-  cap(SIDE, green); soil(DIRT); cap(SNOWY, ice);
-  each((x, y) => put(SAND, x, y, pick([[219, 207, 163], [212, 199, 153], [226, 215, 174], [203, 189, 142], [219, 207, 163]])));
-  each((x, y) => put(STONE, x, y, [126, 126, 127])); strokes(STONE, [[112, 112, 113], [137, 137, 138], [118, 118, 119], [104, 104, 106]], 46, 5);
-  each((x, y) => put(SNOW, x, y, pick(ice)));
-  each((x, y) => put(LEAVES, x, y, pick([[58, 92, 58], [48, 78, 49], [68, 106, 67], [38, 62, 40]]))); strokes(LEAVES, [[18, 32, 22], [24, 42, 28], [78, 118, 75]], 34, 3);
-  const boards = (t, a) => each((x, y) => {
-    const row = y >> 2, seam = (y & 3) === 3, joint = x === [7, 15, 3, 11][row];
-    put(t, x, y, a, seam ? .62 : joint ? .7 : [1, .93, 1.07, .97][(x * 3 + row * 5 + (rnd() * 2 | 0)) >> 2 & 3]);
-  });
-  boards(PLANKS, [162, 130, 78]); boards(ROOF, [96, 66, 40]);
-  boards(WINDOW, [162, 130, 78]);
-  for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) { const bar = x === 2 || y === 2 || x === 13 || y === 13 || x === 7 || y === 7; put(WINDOW, x, y, bar ? [92, 64, 40] : x + y === 9 || x + y === 20 ? [190, 216, 226] : [128, 164, 184]); if (!bar) px[(WINDOW * 256 + y * 16 + x) * 4 + 3] = 0; }
-  each((x, y) => put(WAVES, x, y, [128, 128, 128])); strokes(WAVES, [[168, 168, 168], [104, 104, 104], [150, 150, 150], [198, 198, 198]], 26, 7);
-  return px;
+// The blocks of img/blocks.png from top to bottom: Pixel Perfection by XSSheep and its community,
+// CC BY-SA 4.0. The column beside them says what shines at night.
+const [TOP, SIDE, DIRT, SAND, STONE, SNOW, SNOWY, LEAVES, WALL, ROOF, WINDOW, WAVES, LOG, RINGS, COBBLE, DOOR, DOOR_TOP, BRICK, LAMP, PLANKS] = Array(20).keys(), TILES = 20;
+function blocks(sheet) {
+  const c = document.createElement('canvas'); c.width = 32; c.height = TILES * 16;
+  const pen = c.getContext('2d', { willReadFrequently: true }); pen.drawImage(sheet, 0, 0);
+  const px = pen.getImageData(0, 0, 16, TILES * 16).data, lit = pen.getImageData(16, 0, 16, TILES * 16).data;
+  for (let i = 0; i < px.length; i += 4) px[i + 3] = 255 - lit[i];
+  return new Uint8Array(px.buffer);
+}
+
+// The house and what is around it, of boxes: each has a block for its sides, its top and its front
+function house() {
+  const out = [], g = WATER + 3;
+  const quad = (n, tile, ...v) => { for (const i of [0, 1, 2, 0, 2, 3]) out.push(...v[i], n + 8 * (tile + 1)); };
+  const box = (x, y, z, X, Y, Z, side, top = side, front = side) => {
+    quad(3, front, [x, y, z], [x, Y, z], [X, Y, z], [X, y, z]);
+    quad(1, side, [x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z]);
+    quad(2, side, [X, y, z], [X, Y, z], [X, Y, Z], [X, y, Z]);
+    quad(0, top, [x, Y, z], [x, Y, Z], [X, Y, Z], [X, Y, z]);
+    quad(4, top, [x, y, z], [X, y, z], [X, y, Z], [x, y, Z]);
+  };
+  // Walls on cobblestone, up to the ridge
+  box(138.9, g - 1, 29.9, 148.1, g + 1, 38.1, COBBLE);
+  box(139, g + 1, 30, 148, g + 5, 38, WALL);
+  for (let i = 0; i < 4; i++) box(140 + i, g + 5 + i, 30, 147 - i, g + 6 + i, 38, WALL);
+  // A frame of logs
+  for (const [x, z] of [[138.85, 29.85], [147.15, 29.85], [138.85, 37.15]]) box(x, g + 1, z, x + 1, g + 5, z + 1, LOG, RINGS);
+  box(138.8, g + 4.6, 29.8, 148.2, g + 5, 30, LOG); box(138.8, g + 4.6, 30, 139, g + 5, 38, LOG);
+  // The roof, a step beyond the walls on every side, with a lighter edge
+  for (let i = 0; i < 5; i++) for (const x of i < 4 ? [138 + i, 148 - i] : [142, 143, 144]) {
+    const y = i < 4 ? g + 4 + i : x === 143 ? g + 9 : g + 8;
+    box(x, y, 29, x + 1, y + 1, 39, ROOF); box(x, y, 28.9, x + 1, y + 1, 29, PLANKS);
+  }
+  // Chimney
+  box(146, g + 5, 34, 147, g + 12.6, 35, BRICK); box(145.85, g + 12.6, 33.85, 147.15, g + 13, 35.15, COBBLE);
+  // Windows with shutters and a box of plants under them
+  for (const x of [141, 145]) {
+    box(x, g + 2, 29.92, x + 1, g + 4, 30, WINDOW);
+    box(x - .45, g + 2, 29.84, x - .02, g + 4, 30, ROOF); box(x + 1.02, g + 2, 29.84, x + 1.45, g + 4, 30, ROOF);
+    box(x - .3, g + 1.55, 29.45, x + 1.3, g + 1.95, 30, PLANKS); box(x - .2, g + 1.95, 29.52, x + 1.2, g + 2.3, 29.95, LEAVES);
+  }
+  for (const z of [32, 35]) { box(138.92, g + 2, z, 139, g + 4, z + 1, WINDOW); box(138.84, g + 2, z - .45, 139, g + 4, z - .02, ROOF); box(138.84, g + 2, z + 1.02, 139, g + 4, z + 1.45, ROOF); }
+  box(143, g + 6, 29.92, 144, g + 7, 30, WINDOW);
+  // Door, step and a lamp on either side
+  box(143, g + 1, 29.88, 144, g + 2, 30, DOOR); box(143, g + 2, 29.88, 144, g + 3, 30, DOOR_TOP);
+  box(142.8, g + 1, 29.84, 143, g + 3.2, 30, LOG); box(144, g + 1, 29.84, 144.2, g + 3.2, 30, LOG); box(142.8, g + 3, 29.82, 144.2, g + 3.25, 30, LOG);
+  box(142.5, g, 29, 144.5, g + .5, 30, COBBLE); box(142.5, g + .5, 29.5, 144.5, g + 1, 30, COBBLE);
+  for (const x of [142.35, 144.35]) { box(x, g + 2.5, 29.6, x + .3, g + 2.9, 29.9, LAMP); box(x - .05, g + 2.9, 29.55, x + .35, g + 3, 30, LOG); }
+  // Firewood by the wall
+  for (const [x, y] of [[149, 0], [149.8, 0], [150.6, 0], [149.4, .8], [150.2, .8]]) box(x, g + y, 31, x + .8, g + y + .8, 33, LOG, LOG, RINGS);
+  // A fence with a gap for the path
+  for (const [from, to] of [[133, 141], [147, 153]]) {
+    for (let x = from; x <= to; x += 2) box(x, g - 3, 27, x + .3, g + 1.1, 27.3, LOG, RINGS);
+    for (const y of [.35, .8]) box(from, g + y, 27.07, to + .3, g + y + .15, 27.23, ROOF);
+  }
+  // The landing in the water, with a lamp at its end
+  box(142.5, WATER + .9, 17, 145.5, WATER + 1.15, 26, PLANKS);
+  for (const z of [17, 20.5, 24]) for (const x of [142.3, 145.4]) box(x, WATER - 2, z, x + .35, WATER + 1.7, z + .35, LOG, RINGS);
+  box(145.35, WATER + 1.7, 16.95, 145.8, WATER + 2.2, 17.4, LAMP);
+  return new Float32Array(out);
 }
 
 // Only the faces the camera can ever see: it stays where it is and looks along z
@@ -82,10 +118,10 @@ function faces(px) {
   const quad = (n, a, b, c, d) => { for (const v of [a, b, c, a, c, d]) out.push(v[0], v[1], v[2], n); };
   const low = WATER - 1;
   for (let z = 8; z < N; z++) for (let x = 0; x < N; x++) {
-    const y = h(x, z); if (y <= low || Math.abs(x - 128) > (z - 7) * 1.7 + 12) continue;
+    const y = h(x, z); if (px[(z * N + x) * 4 + 1] === 5 || y <= low || Math.abs(x - 128) > (z - 7) * 1.7 + 12) continue;
     // A row of equal tops is one face
-    if (x === 0 || h(x - 1, z) !== y || Math.abs(x - 129) > (z - 7) * 1.7 + 12) {
-      let e = x + 1; while (e < N && h(e, z) === y) e++;
+    if (x === 0 || h(x - 1, z) !== y || px[(z * N + x - 1) * 4 + 1] === 5 || Math.abs(x - 129) > (z - 7) * 1.7 + 12) {
+      let e = x + 1; while (e < N && h(e, z) === y && px[(z * N + e) * 4 + 1] !== 5) e++;
       quad(0, [x, y, z], [x, y, z + 1], [e, y, z + 1], [e, y, z]);
     }
     const front = Math.max(h(x, z - 1), low), left = Math.max(h(x - 1, z), low), right = Math.max(h(x + 1, z), low);
@@ -137,22 +173,25 @@ const programs = {
     vec2 at=gl_FragCoord.xy*.5,way=normalize(sun.xz);float slope=sun.y/length(sun.xz),top=0.,s=.5;
     for(int i=0;i<60;i++){top=max(top,cell(ivec2(floor(at+way*s))).x-s*slope);s+=.8+s*.02;}
     color=vec4(floor(top)/255.,fract(top),0,1);}`],
-  land: [shared + place + `layout(location=0)in vec4 a;out vec3 p;flat out vec3 n;
-    void main(){p=a.xyz;n=a.w<.5?vec3(0,1,0):a.w<1.5?vec3(-1,0,0):a.w<2.5?vec3(1,0,0):vec3(0,0,-1);
-    gl_Position=onto(vec3(p.x,flip>0.?2.*L-p.y:p.y,p.z));}`, look + stuffHere() + `in vec3 p;flat in vec3 n;
+  land: [shared + place + `layout(location=0)in vec4 a;out vec3 p;flat out vec3 n;flat out float block;
+    void main(){p=a.xyz;float w=mod(a.w,8.);block=floor(a.w/8.)-1.;n=w<.5?vec3(0,1,0):w<1.5?vec3(-1,0,0):w<2.5?vec3(1,0,0):w<3.5?vec3(0,0,-1):vec3(0,-1,0);
+    gl_Position=onto(vec3(p.x,flip>0.?2.*L-p.y:p.y,p.z));}`, look + stuffHere() + `in vec3 p;flat in vec3 n;flat in float block;
     void main(){
       if(flip>0.&&p.y<L)discard;
       float t=distance(p,eye),a=day(),s=max(dot(n,sun),0.),k=cell(ivec2(floor((p-n*.01).xz))).y;
       if(s>0.){vec2 h=texelFetch(shade,clamp(ivec2((p.xz+n.xz*.26)*2.),ivec2(0),ivec2(N*2-1)),0).rg;if(h.x*255.+h.y>p.y+.06)s=0.;}
-      vec4 m=stuff(p,n,k,t);
+      vec4 m=stuff(p,n,k,t,block);
       // Darker in the corners
       float hide=0.;if(n.y>.5&&t<120.){ivec2 i=ivec2(floor(p.xz));vec2 f=fract(p.xz);
         hide+=step(p.y+.5,cell(i+ivec2(1,0)).x)*f.x*f.x+step(p.y+.5,cell(i-ivec2(1,0)).x)*(1.-f.x)*(1.-f.x);
         hide+=step(p.y+.5,cell(i+ivec2(0,1)).x)*f.y*f.y+step(p.y+.5,cell(i-ivec2(0,1)).x)*(1.-f.y)*(1.-f.y);}
       vec3 warm=mix(vec3(1.,.95,.86),vec3(1.,.55,.28),dusk());
-      vec3 around=mix(vec3(.10,.14,.27),vec3(.72,.78,.88),a)*(.74+.26*n.y+.12*abs(n.x));
+      vec3 around=mix(vec3(.10,.14,.27),vec3(.98,1.02,1.08),a)*(.74+.26*n.y+.12*abs(n.x));
       vec3 r=m.rgb*(around*(1.-.45*min(hide,1.))+warm*s*1.15*smoothstep(-.02,.12,sun.y));
-      r=mix(r,vec3(1.,.72,.34),(1.-m.a)*(1.-a*.85));
+      // The lamps by the door light up what is near them
+      vec3 lamp=vec3(143.5,17.4,28.6)-p;float away=length(lamp);
+      r+=m.rgb*vec3(1.,.58,.26)*2.2*(1.-a)*max(dot(n,lamp/away)*.8+.2,0.)/(1.+away*away*.09)*smoothstep(20.,8.,away);
+      r=mix(r,vec3(1.,.74,.38)*(.75+.5*m.g),(1.-m.a)*(1.-a*.9));
       vec3 d=(p-eye)/t;r=mix(r,sky(normalize(vec3(d.x,max(d.y,0.),d.z)),false),1.-exp(-pow(t/235.,2.2)));
       color=flip>0.?vec4(r,1):done(r);}`],
   water: [shared + place + `out vec3 p;void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1);p=vec3(mix(-700.,960.,c.x),L,mix(7.,700.,c.y));gl_Position=onto(p);}`,
@@ -168,18 +207,18 @@ const programs = {
     vec3 c=sky(flip>0.?vec3(d.x,abs(d.y),d.z):d,true);color=flip>0.?vec4(c,1):done(c);}`],
 };
 function stuffHere() { return `// The block's texture at a spot, blurred with distance; a window's panes have no alpha
-vec4 stuff(vec3 p,vec3 n,float k,float t){
+vec4 stuff(vec3 p,vec3 n,float k,float t,float block){
   vec3 q=p-n*.01;float top=cell(ivec2(floor(q.xz))).x,first=step(top-1.,floor(q.y));
-  vec2 uv=n.y>.5?fract(p.xz):vec2(fract(abs(n.x)>.5?p.z:p.x),1.-fract(q.y));float tile;
-  if(k<.5)tile=n.y>.5?0.:first>.5?1.:2.;
+  vec2 uv=abs(n.y)>.5?fract(p.xz):vec2(fract(abs(n.x)>.5?p.z:p.x),1.-fract(q.y));float tile;
+  if(block>=0.)tile=block;
+  else if(k<.5)tile=n.y>.5?0.:first>.5?1.:2.;
   else if(k<1.5)tile=3.;
   else if(k<2.5)tile=4.;
   else if(k<3.5)tile=n.y>.5?5.:first>.5?6.:4.;
   else if(k<4.5)tile=7.;
-  else{tile=n.y>.5||floor(q.y)>=W+8.?9.:8.;
-    if(n.y<.5&&floor(q.y)==W+5.&&mod(floor(p.x*abs(n.z)+p.z*abs(n.x)),3.)<.5)tile=10.;}
+  else tile=n.y>.5?14.:first>.5?14.:2.;
   vec4 c=textureLod(tiles,vec3(uv,tile),max(0.,log2(t*32./(size.y*zoom))-.35));
-  return vec4(pow(c.rgb,vec3(1.18))*1.12*(.94+.12*hash(floor(q))),c.a);}
+  return vec4(pow(c.rgb,vec3(1.12))*1.2*(block<0.?.95+.1*hash(floor(q)):1.),c.a);}
 `; }
 
 const plain = () => canvas.parentElement.classList.add('flat');
@@ -193,6 +232,8 @@ if (!gl) plain(); else {
   const bad = Object.values(made).filter(m => !gl.getProgramParameter(m.program, gl.LINK_STATUS));
   if (bad.length) { console.warn(bad.flatMap(m => m.parts.map(s => gl.getShaderInfoLog(s))).join('\n')); plain(); }
   else {
+    const sheet = new Image(); sheet.onerror = plain; sheet.src = 'img/blocks.png';
+    sheet.onload = () => {
     for (const m of Object.values(made)) {
       gl.useProgram(m.program); m.at = {};
       for (const n of ['size', 'eye', 'sun', 'cam', 'time', 'zoom', 'flip']) m.at[n] = gl.getUniformLocation(m.program, n);
@@ -203,7 +244,7 @@ if (!gl) plain(); else {
     const world = land();
     texture(0, gl.TEXTURE_2D, flat(gl.NEAREST)); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, world);
     texture(1, gl.TEXTURE_2D_ARRAY, [[gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]);
-    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 16, 16, 12, 0, gl.RGBA, gl.UNSIGNED_BYTE, paint()); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 16, 16, TILES, 0, gl.RGBA, gl.UNSIGNED_BYTE, blocks(sheet)); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     const target = (unit, filter) => { const t = texture(unit, gl.TEXTURE_2D, flat(filter)), f = gl.createFramebuffer(); return { t, f, unit }; };
     const sized = (o, w, h, deep) => {
       gl.activeTexture(gl.TEXTURE0 + o.unit); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -214,6 +255,9 @@ if (!gl) plain(); else {
     const mesh = faces(world), count = mesh.length / 4, box = gl.createVertexArray(), none = gl.createVertexArray();
     gl.bindVertexArray(box); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, false, 0, 0);
+    const built = house(), home = gl.createVertexArray();
+    gl.bindVertexArray(home); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, built, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
     gl.enable(gl.CULL_FACE); gl.depthFunc(gl.LEQUAL);
 
     const zoom = 1.55; let goal = [.42, .40], now = [.42, -.25], held = -1e9, share = 1, seen = true, last = 0, slow = 0, frames = 0, falls = 0, shaded = [0, 0, 0], asked = false;
@@ -239,7 +283,7 @@ if (!gl) plain(); else {
       // Left alone, the sun goes its own slow way
       if (!still && ms - held > 9000) { const a = time / 14; goal = [Math.cos(a) * wide * .55 + wide * .2, .22 + Math.sin(a) * .42]; }
       const pace = still ? 1 : 1 - Math.exp(-dt / 160); now = now.map((v, i) => v + (goal[i] - v) * pace);
-      const sway = still ? 0 : Math.sin(time / 17) * 5, eye = [128 + sway, WATER + 9.5, 7], look = [-sway * .012, .035, 1];
+      const sway = still ? 0 : Math.sin(time / 17) * 5, eye = [128 + sway, WATER + 9.5, 7], look = [-sway * .012 + Math.max(0, 1.3 - wide) * .72, .035 - Math.max(0, 1.3 - wide) * .52, 1];
       const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
       const f = norm(look), r = norm(cross([0, 1, 0], f)), up = cross(f, r);
       const sun = norm([0, 1, 2].map(i => r[i] * now[0] + up[i] * now[1] + f[i] * zoom));
@@ -257,6 +301,7 @@ if (!gl) plain(); else {
       const scene = (into, sw, sh, flip) => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.viewport(0, 0, sw, sh); gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.frontFace(flip ? gl.CCW : gl.CW); use('land', sw, sh, flip); gl.bindVertexArray(box); gl.drawArrays(gl.TRIANGLES, 0, count);
+        gl.bindVertexArray(home); gl.drawArrays(gl.TRIANGLES, 0, built.length / 4);
         gl.disable(gl.CULL_FACE);
         if (!flip) { use('water', sw, sh, 0); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
         use('sky', sw, sh, flip); full(); gl.enable(gl.CULL_FACE);
@@ -264,6 +309,7 @@ if (!gl) plain(); else {
       empty(3, true); scene(mirror.f, w >> 1 || 1, h >> 1 || 1, 1); empty(3, false); scene(null, w, h, 0);
       if (!still) next();
     }
+    };
   }
 }
 }
