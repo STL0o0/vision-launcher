@@ -675,7 +675,7 @@ fn row_icon(id: u8) -> &'static str {
         11 => "external-link",
         12 => "alert-circle",
         13 | 14 => "chat",
-        15 => "eye-off",
+        15 => "profiles",
         30 => "grid",
         _ => "settings",
     }

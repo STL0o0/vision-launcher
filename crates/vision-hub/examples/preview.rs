@@ -626,6 +626,8 @@ fn main() {
     p.shot("themes");
     p.hub.go(Page::Preferences);
     p.shot("preferences");
+    p.click(546.0, 102.0, Mouse::Left);
+    p.shot("preferences_pause");
     p.hub.go(Page::Credits);
     p.shot("credits");
     p.click(120.0, 88.0, Mouse::Left);

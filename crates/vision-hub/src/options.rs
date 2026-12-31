@@ -126,6 +126,12 @@ fn control_width(ui: &Ui, option: &Opt) -> f32 {
         Kind::Keys => 190.0,
         Kind::Info(_) => 0.0,
         k if entries(k, None).is_some() => 0.0,
+        // Wide enough that no choice's name is cut.
+        Kind::Radio(choices) if choices.len() <= 5 => {
+            let widest = choices.iter().map(|c| ui.c.width(c.1, SMALL));
+            let each = widest.fold(0.0, f32::max) + 18.0;
+            (each * choices.len() as f32 + 6.0).max(CONTROL)
+        }
         _ => CONTROL,
     }
 }
@@ -133,7 +139,9 @@ fn control_width(ui: &Ui, option: &Opt) -> f32 {
 /// Whether a card this narrow has the control under the title and not beside it.
 fn goes_under(ui: &Ui, option: &Opt, w: f32) -> bool {
     let side = control_width(ui, option);
-    w < 480.0 && side > 60.0 && ui.c.width(option.title, HEADING) + 60.0 + side > w - 2.0 * PAD_X
+    (w < 480.0 || side > CONTROL)
+        && side > 60.0
+        && ui.c.width(option.title, HEADING) + 60.0 + side > w - 2.0 * PAD_X
 }
 
 fn found(option: &Opt, words: &str) -> bool {
