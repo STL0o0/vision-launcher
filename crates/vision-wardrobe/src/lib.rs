@@ -37,6 +37,8 @@ settings! {
         still: bool = false => Opt::switch("Hold moving capes still").at("General", "Capes").needs("enabled"),
         laby: bool = false => Opt::switch("Search laby.net").at("General", "Internet")
             .about("Lets the wardrobe ask laby.net for capes and skins while its page is open."),
+        hidden: Vec<String> = vec![] => Opt::texts("Hidden capes and skins").at("General", "Internet").needs("laby")
+            .about("The ones you hid with a right click. Remove one to see it again."),
     }
 }
 

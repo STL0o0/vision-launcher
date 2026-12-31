@@ -37,8 +37,8 @@ const FRESH: Duration = Duration::from_secs(1800);
 const PAGE: usize = 24;
 /// Typing settles for this long before it is searched for.
 const SETTLE: Duration = Duration::from_millis(400);
-/// The versions whose texture packs work here.
-const VERSIONS: [&str; 5] = [VERSION_ID, "26.4", "26.3", "26.2", "26.1"];
+/// The versions whose texture packs fit this one: older ones miss pictures or show wrong ones.
+const VERSIONS: [&str; 2] = [VERSION_ID, "26.4"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {

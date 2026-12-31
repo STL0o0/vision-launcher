@@ -47,6 +47,8 @@ pub enum Do {
     Leave,
     Take(Found),
     Link(String),
+    /// Never shows this one of laby.net's again.
+    Hide(String),
 }
 
 /// What the page keeps.
@@ -392,7 +394,7 @@ impl Hub {
         let foot = 22.0;
         let list = [list[0], list[1], list[2], list[3] - foot];
         let under = (x, list[1] + list[3] + foot / 2.0 + 1.0);
-        let credit = "From laby.net. Click one to wear it, right click for its page.";
+        let credit = "From laby.net. Click one to wear it, right click to hide it or see its page.";
         ui.text(credit, under, CAPTION, Align::Left, ui.t.muted);
         if with(|w| w.is_getting()).unwrap_or(false) {
             let at = (x + w, under.1);
@@ -450,6 +452,11 @@ impl Hub {
                                 "external-link",
                                 "Open on laby.net",
                                 Act::Wardrobe(Do::Link(one.page())),
+                            ),
+                            Item::new(
+                                "eye-off",
+                                "Never show this one",
+                                Act::Wardrobe(Do::Hide(one.hash.clone())),
                             ),
                         ],
                     });
@@ -1135,6 +1142,7 @@ impl Hub {
                 ui.mem.sound(Sound::Click);
                 wardrobe(|w| w.take(&found));
             }
+            Do::Hide(hash) => wardrobe(|w| w.search.hide(&hash)),
             Do::Link(page) => ui.mem.requests.push(Request::OpenLink(page)),
         }
     }
