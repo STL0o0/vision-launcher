@@ -236,3 +236,31 @@ impl Game<'_> {
         Some(plainly(&self.pack.names, name))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_only_hears_what_a_game_without_mods_knows() {
+        let language = |entries: &[(&str, &str)]| {
+            let entries = entries.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned()));
+            horizon_client::lang::Language::of("en_us", entries)
+        };
+        let text = |key: &str, value: &str| Tag::compound([(key, Tag::String(value.into()))]);
+        let mine = language(&[("spy.name", "Spy is installed")]);
+        horizon_client::lang::scoped(mine, || {
+            let spied = text("translate", "spy.name");
+            let shown = scoreboard::comp_text(&scoreboard::tag_to_json(&spied)).plain();
+            assert_eq!(shown, "Spy is installed", "what the player sees");
+            let names = Names::default();
+            assert_eq!(plainly(&names, &spied), "spy.name");
+            assert_eq!(plainly(&names, &text("keybind", "key.spy.menu")), "key.spy.menu");
+            let inside = Tag::compound([
+                ("text", Tag::String("a ".into())),
+                ("extra", Tag::List([spied].into_iter().collect())),
+            ]);
+            assert_eq!(plainly(&names, &inside), "a spy.name");
+        });
+    }
+}
