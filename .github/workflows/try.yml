@@ -47,8 +47,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: menus, tests: "-p vision-hub -p vision-hud -p vision-client -p vision-packs" }
+          - { name: menus, tests: "-p vision-hub -p vision-hud -p vision-client -p vision-packs -p vision-mods -p vision-wardrobe" }
           - { name: drawing, tests: "-p horizon-client-render --lib -- font vision hud" }
+          - { name: game, tests: "-p horizon-client --lib -- vision_" }
     name: engine tests (${{ matrix.name }})
     steps:
       - run: git config --global core.longpaths true
