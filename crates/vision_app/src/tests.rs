@@ -3,6 +3,8 @@ use iced_test::simulator::{self, Simulator};
 
 use super::*;
 
+const SIZE: [f32; 2] = [1280.0, 800.0];
+
 fn app() -> App {
     static START: std::sync::Once = std::sync::Once::new();
     START.call_once(|| {
@@ -27,7 +29,7 @@ fn screen(app: &App) -> Simulator<'_, Message> {
         fonts: FONTS.iter().map(|font| (*font).into()).collect(),
         ..iced::Settings::default()
     };
-    simulator::Simulator::with_size(settings, [1200.0, 800.0], app.view())
+    simulator::Simulator::with_size(settings, SIZE, app.view())
 }
 
 fn click(app: &mut App, label: &str) {
@@ -37,6 +39,23 @@ fn click(app: &mut App, label: &str) {
         screen.into_messages().collect()
     };
     assert!(!messages.is_empty(), "{label} did nothing");
+    settle(app, messages);
+}
+
+/// Presses the photo of a world on the rope, or of the main menu
+fn press(app: &mut App, pick: Option<&str>) {
+    let at = rope::middle(app, pick, SIZE[0]).unwrap_or_else(|| panic!("no photo of {pick:?}"));
+    let messages: Vec<_> = {
+        let mut screen = screen(app);
+        screen.point_at(at);
+        let _ = screen.simulate(simulator::click());
+        screen.into_messages().collect()
+    };
+    assert!(!messages.is_empty(), "the photo of {pick:?} did nothing");
+    settle(app, messages);
+}
+
+fn settle(app: &mut App, messages: Vec<Message>) {
     for message in messages {
         let _ = app.update(message);
     }
@@ -155,7 +174,7 @@ fn a_launch_shows_progress_and_ends_with_its_error() {
     let player = account("Steve");
     let _ = app.update(Message::AccountsLoaded(vec![player.clone()], Some(player.id)));
     shot(&app, "home-ready");
-    click(&mut app, "Launch");
+    click(&mut app, "Play");
     assert_eq!(app.stage, Some(LaunchStage::Checking));
 
     let _ = app.update(Message::Activity(Activity {
@@ -237,7 +256,7 @@ fn a_picked_world_is_the_one_that_launches() {
     ];
     assert!(app.picked().is_none());
     shot(&app, "home-worlds");
-    click(&mut app, "Long Way Home");
+    press(&mut app, Some("Long Way Home"));
     assert_eq!(app.picked().map(|world| world.folder.as_str()), Some("Long Way Home"));
     shot(&app, "home-world-picked");
 
@@ -249,8 +268,8 @@ fn a_picked_world_is_the_one_that_launches() {
 
     app.page = Page::Versions;
     shot(&app, "versions");
-    // The version's card, back to the title screen
-    let _ = app.update(Message::Pick(None));
+    app.page = Page::Home;
+    press(&mut app, None);
     assert!(app.picked().is_none());
 
     // A world deleted in the game is no longer picked
@@ -260,16 +279,21 @@ fn a_picked_world_is_the_one_that_launches() {
 }
 
 #[test]
-fn the_top_bar_leads_everywhere() {
+fn every_page_has_a_way_to_the_others() {
     let mut app = app();
-    for page in [Page::Versions, Page::Worlds, Page::Screenshots, Page::Home] {
-        click(&mut app, page.label());
+    for (label, page) in [
+        ("Versions", Page::Versions),
+        ("All worlds", Page::Worlds),
+        ("Pictures", Page::Screenshots),
+        ("Home", Page::Home),
+    ] {
+        click(&mut app, label);
         assert_eq!(app.page, page);
     }
     app.page = Page::Screenshots;
     shot(&app, "screenshots");
     let _ = app.update(Message::Open(Page::Settings(Tab::Java)));
-    click(&mut app, "Back to Screenshots");
+    click(&mut app, "Back to Pictures");
     assert_eq!(app.page, Page::Screenshots);
 }
 
@@ -370,4 +394,41 @@ fn pages_glide_in_and_then_nothing_moves() {
     let _ = app.update(Message::Open(Page::Home));
     assert_eq!(app.coming.page, Cue::Rest);
     assert_eq!(app.coming.scene, Cue::Rest);
+}
+
+#[test]
+fn a_version_is_picked_on_the_front_page() {
+    let mut app = app();
+    let version = |tag, installed| {
+        let mut version = Version::named(tag, "26.4.1", installed);
+        version.size = 91_400_000;
+        version
+    };
+    app.versions = vec![
+        version("nightly-2026-12-30-aaaaaaa", false),
+        version("nightly-2026-12-26-bbbbbbb", true),
+    ];
+    app.picking = true;
+    shot(&app, "home-versions");
+    click(&mut app, "Horizon, 26 December 2026");
+    assert_eq!(app.horizon(), Some("nightly-2026-12-26-bbbbbbb"));
+    assert!(!app.picking);
+    assert!(screen(&app).find("Minecraft 26.4.1").is_ok());
+    shot(&app, "home-horizon");
+    app.picking = true;
+    let _ = app.update(Message::UseVersion(None));
+    assert_eq!(app.horizon(), None);
+}
+
+#[test]
+fn a_chosen_world_always_has_its_photo() {
+    let mut app = app();
+    app.worlds = (0..12).map(|at| world(&format!("World {at}"), worlds::GameMode::Survival)).collect();
+    app.pick = Some("World 11".to_owned());
+    shot(&app, "home-many-worlds");
+    for width in [960.0, 1280.0, 1920.0] {
+        assert!(rope::middle(&app, Some("World 11"), width).is_some(), "{width}");
+    }
+    app.pick = None;
+    assert!(rope::middle(&app, None, 960.0).is_some());
 }

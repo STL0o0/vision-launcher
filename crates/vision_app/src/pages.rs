@@ -5,16 +5,16 @@ use iced::widget::{button, column, container, grid, image, row, scrollable, spac
 use iced::{Border, Center, Color, ContentFit, Element, Fill, Padding};
 use vision_engine::worlds::{GameMode, World};
 
-use crate::chrome::{empty, picture_card};
+use crate::chrome::{DOCK, empty, picture_card};
 use crate::ui::{
-    text, Colors, Icon, Kind, medium, regular, semibold, border, button_style, fade, icon, notice, search_input,
+    text, Colors, Icon, Kind, medium, regular, semibold, border, button_style, fade, grand, icon, notice, search_input,
 };
 use crate::{App, Folder, Message, Page, Tab, WorldFilter, art, home, motion};
 
 const INK: Color = Color::WHITE;
 
 /// "3 days ago", from milliseconds since 1970
-fn ago(then: i64) -> String {
+pub fn ago(then: i64) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |now| i64::try_from(now.as_millis()).unwrap_or(i64::MAX));
@@ -42,13 +42,13 @@ fn page<'a>(app: &'a App, content: Element<'a, Message>) -> Element<'a, Message>
     if let Some(error) = &app.error {
         page = page.push(notice(c, error, c.danger));
     }
-    let page = page.push(content).padding(Padding::from([0, 28]).bottom(28)).height(Fill);
+    let page = page.push(content).padding(Padding::from([0, 28]).bottom(DOCK - 10.0)).height(Fill);
     motion::rise(c, seen, page)
 }
 
 fn heading<'a>(c: Colors, title: &'a str, about: &'a str) -> Element<'a, Message> {
     column![
-        text(title).size(32).font(semibold()).color(c.text),
+        text(title).size(32).font(grand()).color(c.text),
         text(about).size(13).color(c.muted),
     ]
     .spacing(6)
@@ -197,7 +197,7 @@ fn details<'a>(
     );
     let panel = container(column![
         picture,
-        container(scrollable(list).height(Fill)).padding([8, 21]).height(Fill),
+        container(scrollable(list).spacing(12).height(Fill)).padding([8, 21]).height(Fill),
         container(foot).padding(Padding::from([14, 21]).bottom(21)),
     ])
     .width(360)
@@ -227,39 +227,37 @@ fn cards<'a>(cards: Vec<Element<'a, Message>>, height: iced::Length) -> Element<
 
 pub fn versions(app: &App) -> Element<'_, Message> {
     let (c, _) = app.coming(app.coming.page, 0);
-    let version = vision_engine::horizon::minecraft_version()
-        .map_or_else(|| "Newest".to_owned(), |version| version.to_string());
+    let version = home::minecraft(app).unwrap_or_else(|| "Newest".to_owned());
     let left = column![
-        heading(c, "Versions", "The Minecraft versions that Vision plays."),
+        heading(c, "Versions", home::ABOUT_VERSIONS),
         line(c.border),
-        cards(
-            vec![card(
-                c,
-                art::game(),
-                &version,
-                "Vision".to_owned(),
-                app.pick.is_none(),
-                None,
-            )],
-            Fill
-        ),
+        scrollable(container(home::version_rows(app, c)).padding(Padding::ZERO.right(12)))
+            .height(Fill),
     ]
     .spacing(14)
     .width(Fill);
+    let ours = app.horizon().is_none();
     let right = details(
         app,
         art::game(),
-        "Vision",
-        home::game_title(),
-        "Starts at the title screen".to_owned(),
+        if ours { "Vision" } else { "Horizon" },
+        home::version_title(app),
+        app.picked().map_or_else(
+            || "Starts at the main menu".to_owned(),
+            |world| format!("Starts in {}", world.name),
+        ),
         vec![
             ("Minecraft", version),
-            ("Engine", "Vision".to_owned()),
             ("Worlds", app.worlds.len().to_string()),
             ("Last played", app.worlds.first().map_or_else(|| ago(0), |world| ago(world.last_played))),
         ],
-        "Minecraft on Vision's own engine, written in Rust. Your worlds, servers and account work \
-         as they do in the original game.",
+        if ours {
+            "Minecraft on Vision's own engine, written in Rust, with the camp lobby and every mod \
+             of Vision."
+        } else {
+            "Horizon as its makers built it that day, checked against their signature. The first \
+             start downloads it and gets its files ready."
+        },
         Folder::Game,
     );
     page(app, row![left, right].spacing(24).into())
@@ -276,7 +274,7 @@ pub fn worlds(app: &App) -> Element<'_, Message> {
         .filter(|world| world.name.to_lowercase().contains(&query))
         .collect();
     let list = if app.worlds.is_empty() {
-        empty(c, Icon::Globe, "No worlds yet", "Launch the game and create one. It shows up here.")
+        empty(c, Icon::Globe, "No worlds yet", "Play and create one. It shows up here.")
     } else if shown.is_empty() {
         empty(c, Icon::Search, "No matches", "No world matches your search.")
     } else {
@@ -320,8 +318,8 @@ pub fn worlds(app: &App) -> Element<'_, Message> {
                 ("Last played", ago(world.last_played)),
                 ("Folder", world.folder.clone()),
             ],
-            "Launch starts the game in this world. To begin at the title screen instead, pick a \
-             version.",
+            "Play starts the game right inside this world. To begin in the lobby instead, pick it \
+             on the front page.",
             Folder::World,
         ));
     }
@@ -331,7 +329,7 @@ pub fn worlds(app: &App) -> Element<'_, Message> {
 pub fn screenshots(app: &App) -> Element<'_, Message> {
     let (c, _) = app.coming(app.coming.page, 0);
     let list = if app.shots.is_empty() {
-        empty(c, Icon::Eye, "No screenshots yet", "Press F2 in the game to take one.")
+        empty(c, Icon::Eye, "No pictures yet", "Press F2 in the game to take one.")
     } else {
         cards(
             app.shots
@@ -365,7 +363,7 @@ pub fn screenshots(app: &App) -> Element<'_, Message> {
         app,
         column![
             row![
-                container(heading(c, "Screenshots", "The newest pictures you took in the game."))
+                container(heading(c, "Pictures", "The newest pictures you took in the game."))
                     .width(Fill),
                 folder,
             ]

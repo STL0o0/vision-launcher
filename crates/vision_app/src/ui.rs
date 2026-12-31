@@ -48,7 +48,7 @@ fn weights_of(name: &str) -> Vec<u16> {
 }
 
 /// A weight the font doesn't have would be written in another font, so the nearest is taken
-fn cut(weight: font::Weight) -> Font {
+pub fn cut(weight: font::Weight) -> Font {
     use font::Weight::{Black, Bold, ExtraBold, ExtraLight, Light, Medium, Normal, Semibold, Thin};
     const ALL: [font::Weight; 9] =
         [Thin, ExtraLight, Light, Normal, Medium, Semibold, Bold, ExtraBold, Black];
@@ -82,6 +82,13 @@ pub fn medium() -> Font {
 
 pub fn semibold() -> Font {
     cut(font::Weight::Semibold)
+}
+
+/// The font of the big words of the launcher's own pages: blocks, unless another one is chosen
+pub fn grand() -> Font {
+    let own = FAMILY.read().unwrap_or_else(PoisonError::into_inner).name == "Poppins";
+    let weight = font::Weight::Semibold;
+    if own { Font { weight, ..Font::with_name("Pixelify Sans") } } else { cut(weight) }
 }
 
 /// Every text, so that another font reaches all of them at once
@@ -134,6 +141,26 @@ impl Colors {
             light: palette.light,
             pixel: palette.pixel,
             round: look.round,
+        }
+    }
+
+    /// The colors of the launcher's own pages: a camp at sunset, until a theme is chosen
+    pub fn camp(look: &Look, motion: bool) -> Self {
+        let own = Self::of(look, motion);
+        let first = Look::default();
+        if look.palette.id != first.palette.id || look.accent.is_some() {
+            return own;
+        }
+        Self {
+            page: argb(0xFF14_1C22),
+            elevated: argb(0xFF14_1C22),
+            component: argb(0xFF29_363F),
+            border: argb(0x1AFF_FFFF),
+            text: argb(0xFFFF_FFFF),
+            muted: argb(0xFFC4_CED6),
+            accent: argb(0xFFF2_A7C8),
+            on_accent: argb(0xFF3A_1428),
+            ..own
         }
     }
 
@@ -254,7 +281,8 @@ icons! {
     Alert = "alert-triangle", Check = "check-circle", Close = "x",
     Cube = "cube-01",
     Minimize = "v-minimize", Expand = "v-expand", WindowClose = "v-close", Bell = "v-bell",
-    Back = "v-back", Search = "v-search", Tune = "v-tune", Grid = "v-grid",
+    Back = "v-back", Search = "v-search",
+    Play = "v-play", PlayFull = "v-play-full", Versions = "v-versions", Camera = "v-camera", Up = "v-up",
 }
 
 pub fn icon<'a>(c: Colors, icon: Icon, size: f32, color: Color) -> Element<'a, Message> {

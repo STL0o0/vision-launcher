@@ -33,6 +33,10 @@ impl std::fmt::Display for WhilePlaying {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// The build of Horizon to play, by its tag; empty is Vision
+    pub version: String,
+    /// The Minecraft version it plays
+    pub version_minecraft: String,
     pub start_maximized: bool,
     /// Looks for a newer Vision when the launcher opens, and installs it
     pub auto_update: bool,
@@ -52,6 +56,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            version: String::new(),
+            version_minecraft: String::new(),
             start_maximized: false,
             auto_update: true,
             animations: true,

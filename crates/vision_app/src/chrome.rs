@@ -2,24 +2,33 @@
 //! buttons, the notifications, and the edges that resize the window
 use iced::gradient::Linear;
 use iced::widget::{
-    button, center, column, container, image, mouse_area, opaque, row, space, stack,
+    button, center, column, container, image, mouse_area, opaque, responsive, row, space, stack,
 };
 use iced::window::Direction;
+use iced::alignment::Horizontal;
+use iced::font::Weight;
 use iced::{
-    Border, Center, Color, ContentFit, Degrees, Element, Fill, Padding, Right, Top, mouse,
+    Border, Bottom, Center, Color, ContentFit, Degrees, Element, Fill, Padding, Right, Top, mouse,
 };
 
-use crate::ui::{text, Colors, Icon, Kind, medium, regular, semibold, action, border, button_style, fade, icon};
-use crate::{App, Message, News, Page, Scene, Tab, WindowAction, art, motion};
+use crate::ui::{text, Colors, Icon, Kind, medium, semibold, action, border, button_style, fade, LOGO, icon, cut};
+use crate::{App, Message, News, Page, Scene, Tab, WindowAction, art, motion, rope};
 
 /// The space beside the page's content
-pub const SIDE: f32 = 40.0;
+pub const SIDE: f32 = 48.0;
 
-const TABS: [(&str, Page); 4] = [
-    ("Home", Page::Home),
-    ("Versions", Page::Versions),
-    ("Worlds", Page::Worlds),
-    ("Screenshots", Page::Screenshots),
+/// Under Play and the way to the pages
+pub const FOOT: f32 = 44.0;
+
+/// The room that the way to the pages takes from a page
+pub const DOCK: f32 = 132.0;
+
+const LINKS: [(&str, Icon, Page); 5] = [
+    ("Home", Icon::Play, Page::Home),
+    ("All worlds", Icon::Globe, Page::Worlds),
+    ("Pictures", Icon::Camera, Page::Screenshots),
+    ("Versions", Icon::Versions, Page::Versions),
+    ("Settings", Icon::Sliders, Page::Settings(Tab::Launcher)),
 ];
 
 fn shade<'a>(degrees: f32, stops: &[(f32, Color)]) -> Element<'a, Message> {
@@ -50,13 +59,19 @@ fn scene<'a>(app: &App, (home, world): &Scene, seen: f32) -> Element<'a, Message
         .width(Fill)
         .height(Fill);
     if *home {
-        let dark = |alpha| fade(Color::BLACK, alpha * seen);
+        // White is read on it in every theme
+        let ink = if c.light { Color::BLACK } else { Color { a: 1.0, ..c.page } };
+        let dark = |alpha| fade(ink, alpha * seen);
         return stack![
             picture,
-            shade(90.0, &[(0.0, dark(0.6)), (0.55, dark(0.0))]),
             shade(
                 180.0,
-                &[(0.0, dark(0.55)), (0.22, dark(0.05)), (0.6, dark(0.1)), (1.0, dark(0.65))]
+                &[
+                    (0.0, dark(0.6)),
+                    (0.2, dark(0.0)),
+                    (0.5, dark(0.0)),
+                    (1.0, dark(0.9)),
+                ]
             ),
         ]
         .into();
@@ -84,117 +99,145 @@ fn window_button<'a>(c: Colors, image: Icon, ink: Color, message: Message) -> bu
         })
 }
 
-fn face(app: &App) -> Element<'_, Message> {
+/// Who plays, and the way to the accounts
+fn who(app: &App) -> Element<'_, Message> {
     let c = app.colors();
-    let skin = app.active_account().and_then(|account| app.skins.get(&account.id));
+    let account = app.active_account();
+    let skin = account.and_then(|account| app.skins.get(&account.id));
     let face: Element<'_, Message> = match skin {
         Some(skin) => image(skin.face.clone())
-            .width(26)
-            .height(26)
-            .border_radius(c.corner(5.0))
+            .width(32)
+            .height(32)
+            .border_radius(c.corner(7.0))
             .into(),
-        None => container(icon(c, Icon::Users, 15.0, c.muted))
-            .center(26)
+        None => container(icon(c, Icon::Users, 17.0, c.muted))
+            .center(32)
             .style(move |_| container::Style {
                 background: Some(c.component.into()),
-                border: border(c.border, c.corner(5.0)),
+                border: Border::default().rounded(c.corner(7.0)),
                 ..container::Style::default()
             })
             .into(),
     };
-    let gear = container(
-        container(icon(c, Icon::Settings, 11.0, c.muted))
-            .padding(2)
-            .style(move |_| container::Style {
-                background: Some(c.page.into()),
-                border: Border::default().rounded(c.corner(8.0)),
-                ..container::Style::default()
-            }),
-    )
-    .align_right(Fill)
-    .align_bottom(Fill);
-    button(stack![container(face).padding(2), gear].width(32).height(32))
-        .padding(3)
-        .on_press(Message::Open(Page::Settings(Tab::Launcher)))
-        .style(|_, _| button::Style::default())
+    let name = account.map_or("Sign in", |account| account.username.as_str());
+    let name = text(name).size(15).font(cut(Weight::Medium)).color(c.text);
+    button(row![face, name].spacing(10).align_y(Center))
+        .padding(Padding::from([6, 6]).right(14))
+        .on_press(Message::Open(Page::Settings(Tab::Accounts)))
+        .style(move |_, status| panel_style(c, 12.0, status))
         .into()
+}
+
+/// A dark panel on the picture that can be pressed
+pub fn panel_style(c: Colors, radius: f32, status: button::Status) -> button::Style {
+    let fill = if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+        c.component
+    } else {
+        fade(c.elevated, 0.84)
+    };
+    button::Style {
+        background: Some(fill.into()),
+        text_color: c.text,
+        border: border(c.border, c.corner(radius)),
+        ..button::Style::default()
+    }
 }
 
 fn bar(app: &App) -> Element<'_, Message> {
     let c = app.colors();
-    // Home's picture is dark in both themes
-    let ink = if app.page == Page::Home { Color::WHITE } else { c.text };
+    // The front page's picture is dark in every theme
+    let ink = if app.page == Page::Home && c.light { Color::WHITE } else { c.text };
     let logo = row![
-        icon(c, Icon::Vision, 34.0, ink),
-        text("VISION").size(31).font(crate::ui::LOGO).color(ink),
+        icon(c, Icon::Vision, 38.0, ink),
+        text("VISION").size(23).font(LOGO).color(ink),
     ]
-    .spacing(18)
+    .spacing(12)
     .align_y(Center);
 
-    // Home's letters are white in every theme
-    let chip = if app.page == Page::Home && c.light { fade(Color::WHITE, 0.25) } else { fade(c.component, 0.85) };
-    let mut tabs = row![].spacing(4);
-    for (label, page) in TABS {
-        let on = app.page == page;
-        tabs = tabs.push(
-            button(
-                text(label)
-                    .size(16)
-                    .font(if on { medium() } else { regular() })
-                    .color(fade(ink, if on { 1.0 } else { 0.62 })),
-            )
-            .padding([7, 18])
-            .on_press(Message::Open(page))
-            .style(move |_, status| {
-                let lit = status == button::Status::Hovered;
-                button::Style {
-                    background: (lit && !on).then(|| fade(c.component, 0.4).into()),
-                    border: Border::default().rounded(c.corner(10.0)),
-                    ..button::Style::default()
-                }
-            }),
-        );
+    let mut end = row![].spacing(4).align_y(Center);
+    if matches!(app.news, News::Restart(_)) {
+        let ready = app.stage.is_none().then_some(Message::Restart);
+        end = end.push(action(c, "Update", Kind::Primary, ready)).push(space().width(6));
     }
-
-    let at = TABS.iter().position(|(_, page)| app.page == *page);
-    let tabs = motion::mark(c, at, chip, border(c.border, c.corner(10.0)), tabs);
-
-    let bell = window_button(c, Icon::Bell, ink, Message::ToggleBell);
-    let dot = container(space().width(7).height(7)).style(move |_| container::Style {
-        background: (app.unread).then(|| c.accent.into()),
-        border: Border::default().rounded(c.corner(4.0)),
-        ..container::Style::default()
-    });
-    let bell = stack![bell, container(dot).padding(6).align_right(Fill)];
-    let fresh = matches!(app.news, News::Restart(_)).then(|| {
-        action(c, "Update", Kind::Primary, app.stage.is_none().then_some(Message::Restart))
-    });
-    let people = window_button(c, Icon::Users, ink, Message::Open(Page::Settings(Tab::Accounts)));
+    // Only there when something was said
+    if !app.notes.is_empty() {
+        let bell = window_button(c, Icon::Bell, ink, Message::ToggleBell);
+        let dot = container(space().width(7).height(7)).style(move |_| container::Style {
+            background: app.unread.then(|| c.accent.into()),
+            border: Border::default().rounded(c.corner(4.0)),
+            ..container::Style::default()
+        });
+        end = end
+            .push(stack![bell, container(dot).padding(6).align_right(Fill)])
+            .push(space().width(4));
+    }
     let act = |action| Message::Window(action);
-    let end = row![
-        // The accounts are also one press away in the settings, and the bar has no room for both
-        fresh.unwrap_or(people.into()),
-        bell,
-        face(app),
-        window_button(c, Icon::Minimize, ink, act(WindowAction::Minimize)),
-        window_button(c, Icon::Expand, ink, act(WindowAction::Maximize)),
-        window_button(c, Icon::WindowClose, ink, act(WindowAction::Close)),
-    ]
-    .spacing(5)
-    .align_y(Center);
+    let end = end
+        .push(who(app))
+        .push(space().width(6))
+        .push(window_button(c, Icon::Minimize, ink, act(WindowAction::Minimize)))
+        .push(window_button(c, Icon::Expand, ink, act(WindowAction::Maximize)))
+        .push(window_button(c, Icon::WindowClose, ink, act(WindowAction::Close)));
 
     mouse_area(
-        row![
-            container(logo).width(Fill),
-            tabs,
-            container(end).width(Fill).align_x(Right),
-        ]
-        .align_y(Center)
-        .height(80)
-        .padding(Padding::ZERO.left(SIDE).right(SIDE - 8.0)),
+        row![container(logo).width(Fill), end]
+            .align_y(Center)
+            .height(72)
+            .padding(Padding::ZERO.left(32).right(20)),
     )
     .on_press(act(WindowAction::Drag))
     .on_double_click(act(WindowAction::Maximize))
+    .into()
+}
+
+/// The way to every page, in the corner of each
+fn nav(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let home = app.page == Page::Home;
+    responsive(move |size| {
+        // A narrow window has room for the pictures only, beside Play
+        let words = !home || size.width >= 1160.0;
+        let mut links = row![].spacing(6);
+        for (label, image, page) in LINKS {
+            // The front page has no use for a way to itself
+            if home && page == Page::Home {
+                continue;
+            }
+            let on = app.page == page;
+            let ink = if on { c.on_accent } else { c.text };
+            let mut face = row![icon(c, image, 19.0, ink)].spacing(10).align_y(Center);
+            if words {
+                face = face.push(text(label).size(14).font(cut(Weight::Medium)).color(ink));
+            }
+            links = links.push(
+                button(container(face).center_y(Fill))
+                    .padding([0, 16])
+                    .height(50)
+                    .on_press(Message::Open(page))
+                    .style(move |_, status| button::Style {
+                        background: match status {
+                            _ if on => Some(c.accent.into()),
+                            button::Status::Hovered | button::Status::Pressed => Some(c.component.into()),
+                            _ => None,
+                        },
+                        border: Border::default().rounded(c.corner(10.0)),
+                        ..button::Style::default()
+                    }),
+            );
+        }
+        let panel = container(links).padding(6).style(move |_| container::Style {
+            background: Some(fade(c.elevated, if home { 0.84 } else { 1.0 }).into()),
+            border: border(c.border, c.corner(14.0)),
+            ..container::Style::default()
+        });
+        container(opaque(panel))
+            .align_x(if home { Horizontal::Right } else { Horizontal::Center })
+            .align_y(Bottom)
+            .padding(Padding::from([0.0, SIDE]).bottom(FOOT))
+            .width(Fill)
+            .height(Fill)
+            .into()
+    })
     .into()
 }
 
@@ -226,7 +269,7 @@ fn notifications(app: &App) -> Element<'_, Message> {
         container(motion::fall(c, seen, opaque(panel)))
             .align_x(Right)
             .align_y(Top)
-            .padding(Padding::ZERO.top(72).right(SIDE + 60.0))
+            .padding(Padding::ZERO.top(68).right(SIDE + 120.0))
             .width(Fill)
             .height(Fill),
     )
@@ -266,7 +309,16 @@ fn edges<'a>() -> Element<'a, Message> {
 }
 
 pub fn frame<'a>(app: &'a App, page: Element<'a, Message>) -> Element<'a, Message> {
-    let mut layers = stack![backdrop(app), column![bar(app), page]].width(Fill).height(Fill);
+    let mut layers = stack![backdrop(app)].width(Fill).height(Fill);
+    if app.page == Page::Home {
+        layers = layers.push(rope::petals(app)).push(rope::view(app));
+    }
+    // The settings have their own way round and need the room
+    if !matches!(app.page, Page::Settings(_)) {
+        layers = layers.push(nav(app));
+    }
+    // Over the others, for the versions that open there
+    layers = layers.push(column![bar(app), page]);
     if app.bell_open {
         layers = layers.push(notifications(app));
     }

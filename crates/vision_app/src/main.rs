@@ -6,6 +6,7 @@ mod chrome;
 mod home;
 mod motion;
 mod pages;
+mod rope;
 mod settings_view;
 mod skin;
 mod ui;
@@ -25,6 +26,7 @@ use vision_engine::settings::WhilePlaying;
 use vision_engine::storage::{self, Usage};
 use vision_engine::worlds::{self, World};
 use vision_engine::update::{self, Update};
+use vision_engine::versions::{self, Version};
 use vision_engine::{Launcher, Settings};
 use vision_events::{EventReceiver, LaunchStage};
 use vision_java::JavaRuntime;
@@ -72,7 +74,7 @@ impl Page {
             Self::Home => "Home",
             Self::Versions => "Versions",
             Self::Worlds => "Worlds",
-            Self::Screenshots => "Screenshots",
+            Self::Screenshots => "Pictures",
             Self::Settings(_) => "Settings",
         }
     }
@@ -134,6 +136,11 @@ pub enum Message {
     /// The world to start in, by its folder, or the title screen
     Pick(Option<String>),
     Filter(WorldFilter),
+    /// Opens or closes the versions over the front page
+    ToggleVersions,
+    VersionsLoaded(Result<Vec<Version>, String>),
+    /// The version to play from now on, by its tag; nothing is Vision
+    UseVersion(Option<String>),
     SkinLoaded(Uuid, Option<(Vec<u8>, bool)>),
     SkinGrabbed,
     SkinMoved(Point),
@@ -220,6 +227,12 @@ pub struct App {
     worlds: Vec<World>,
     pick: Option<String>,
     filter: WorldFilter,
+    /// Every build of Horizon there is, the newest first
+    versions: Vec<Version>,
+    picking: bool,
+    /// Whether Vision's own engine is there, and the Minecraft version it plays
+    vision_there: bool,
+    last_vision: Option<String>,
     shots: Vec<(PathBuf, image::Handle)>,
 
     skins: HashMap<Uuid, Skin>,
@@ -249,6 +262,12 @@ pub struct App {
 
 impl App {
     fn new(launcher: Arc<Launcher>, settings: Settings) -> Self {
+        let mut app = Self::empty(launcher, settings);
+        app.use_version();
+        app
+    }
+
+    fn empty(launcher: Arc<Launcher>, settings: Settings) -> Self {
         Self {
             now: Instant::now(),
             coming: Coming::default(),
@@ -267,9 +286,13 @@ impl App {
             notes: Vec::new(),
             unread: false,
             bell_open: false,
-            worlds: worlds::worlds().unwrap_or_default(),
+            worlds: Vec::new(),
             pick: None,
             filter: WorldFilter::All,
+            versions: Vec::new(),
+            picking: false,
+            vision_there: false,
+            last_vision: None,
             shots: Vec::new(),
             skins: HashMap::new(),
             body: None,
@@ -291,7 +314,30 @@ impl App {
     }
 
     pub fn colors(&self) -> Colors {
-        Colors::of(&self.look, self.settings.animations)
+        if matches!(self.page, Page::Settings(_)) {
+            Colors::of(&self.look, self.settings.animations)
+        } else {
+            Colors::camp(&self.look, self.settings.animations)
+        }
+    }
+
+    /// The build of Horizon that is chosen; none is Vision
+    pub fn horizon(&self) -> Option<&str> {
+        Some(self.settings.version.as_str()).filter(|tag| !tag.is_empty())
+    }
+
+    fn look_at_versions(&mut self) {
+        self.versions = versions::known();
+        (self.vision_there, self.last_vision) = vision_engine::horizon::vision();
+    }
+
+    /// Shows the worlds of the version that is chosen, with the last one played on the front page
+    fn use_version(&mut self) {
+        let minecraft = self.settings.version_minecraft.clone();
+        vision_engine::use_instance(self.horizon().is_some().then_some(minecraft));
+        self.look_at_versions();
+        self.worlds = worlds::worlds().unwrap_or_default();
+        self.pick = self.worlds.first().map(|world| world.folder.clone());
     }
 
     /// The colors for the `order`th thing of a page that may be coming in, and how far it is
@@ -365,7 +411,6 @@ impl App {
         }))
     }
 
-    /// Reads the worlds and screenshots again
     /// Puts on what the game last saved
     fn wear(&mut self, look: Look) {
         ui::write_in(&look.font);
@@ -385,7 +430,9 @@ impl App {
         }
     }
 
+    /// Reads the worlds again, and which versions are there
     fn look_again(&mut self) {
+        self.look_at_versions();
         self.worlds = worlds::worlds().unwrap_or_default();
         if self.picked().is_none() {
             self.pick = None;
@@ -402,6 +449,14 @@ impl App {
                 (accounts, default.map(|account| account.id))
             },
             |(accounts, default)| Message::AccountsLoaded(accounts, default),
+        )
+    }
+
+    fn load_versions(&self) -> Task<Message> {
+        let launcher = self.launcher.clone();
+        Task::perform(
+            async move { launcher.versions().await.map_err(words) },
+            Message::VersionsLoaded,
         )
     }
 
@@ -467,6 +522,7 @@ impl App {
                 self.page = page;
                 self.search.clear();
                 self.grabbed = None;
+                self.picking = false;
                 match page {
                     Page::Home | Page::Versions | Page::Worlds => self.look_again(),
                     Page::Screenshots => {
@@ -481,6 +537,7 @@ impl App {
                 return match page {
                     Page::Settings(Tab::Java) => self.load_java(false),
                     Page::Settings(Tab::Storage) => measure(),
+                    Page::Versions => self.load_versions(),
                     _ => Task::none(),
                 };
             }
@@ -525,6 +582,31 @@ impl App {
             Message::Maximized(maximized) => self.maximized = maximized,
             Message::Pick(world) => self.pick = world,
             Message::Filter(filter) => self.filter = filter,
+            Message::ToggleVersions => {
+                self.picking = !self.picking;
+                if self.picking {
+                    return self.load_versions();
+                }
+            }
+            Message::VersionsLoaded(Ok(versions)) => self.versions = versions,
+            // The ones that are known already are still there
+            Message::VersionsLoaded(Err(err)) => tracing::warn!(%err, "no list of versions"),
+            Message::UseVersion(tag) => {
+                self.picking = false;
+                if self.stage.is_some() || self.horizon() == tag.as_deref() {
+                    return Task::none();
+                }
+                let minecraft = tag
+                    .as_ref()
+                    .and_then(|tag| self.versions.iter().find(|version| version.tag == *tag))
+                    .map(|version| version.minecraft.clone());
+                self.settings.version = tag.unwrap_or_default();
+                self.settings.version_minecraft = minecraft.unwrap_or_default();
+                if let Err(err) = self.settings.save() {
+                    self.fail(format!("Your settings could not be saved: {err}"));
+                }
+                self.use_version();
+            }
             Message::OpenShot(path) => {
                 if let Err(err) = open::that_detached(path) {
                     self.fail(words(err));
@@ -985,7 +1067,7 @@ fn main() -> iced::Result {
         .subscription(App::subscription)
         .default_font(ui::regular())
         .window(window::Settings {
-            size: iced::Size::new(1200.0, 800.0),
+            size: iced::Size::new(1280.0, 800.0),
             min_size: Some(iced::Size::new(960.0, 640.0)),
             maximized,
             decorations: false,

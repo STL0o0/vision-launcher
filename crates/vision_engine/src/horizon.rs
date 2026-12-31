@@ -22,7 +22,7 @@ use vision_common::paths;
 use vision_events::{EventBus, GroupedProgressChild, GroupedProgressSession, TaskCategory};
 use vision_net::{RequestClient, ResponseNotifyOptions, ResponseOptions};
 
-use crate::{EngineError, EngineResult, update};
+use crate::{EngineError, EngineResult, update, versions::Version};
 
 const NIGHTLY_RELEASE: &str =
     "https://api.github.com/repos/horizon-rust/horizon/releases/tags/nightly";
@@ -38,15 +38,15 @@ const RELEASE_KEYS: [&str; 2] = [
 const RECHECK: Duration = Duration::from_secs(6 * 60 * 60);
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-const ARCHIVE: Option<&str> = Some("horizon-windows-x64.zip");
+pub(crate) const ARCHIVE: Option<&str> = Some("horizon-windows-x64.zip");
 #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-const ARCHIVE: Option<&str> = Some("horizon-windows-arm64.zip");
+pub(crate) const ARCHIVE: Option<&str> = Some("horizon-windows-arm64.zip");
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const ARCHIVE: Option<&str> = Some("horizon-linux-x86_64.tar.gz");
+pub(crate) const ARCHIVE: Option<&str> = Some("horizon-linux-x86_64.tar.gz");
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-const ARCHIVE: Option<&str> = Some("horizon-macos-arm64.zip");
+pub(crate) const ARCHIVE: Option<&str> = Some("horizon-macos-arm64.zip");
 #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-const ARCHIVE: Option<&str> = Some("horizon-macos-x64.zip");
+pub(crate) const ARCHIVE: Option<&str> = Some("horizon-macos-x64.zip");
 #[cfg(not(any(
     all(
         target_os = "windows",
@@ -58,7 +58,7 @@ const ARCHIVE: Option<&str> = Some("horizon-macos-x64.zip");
         any(target_arch = "x86_64", target_arch = "aarch64")
     ),
 )))]
-const ARCHIVE: Option<&str> = None;
+pub(crate) const ARCHIVE: Option<&str> = None;
 
 /// The build with Vision's own interface, made from our copy of Horizon's source
 /// (`tools/install-engine.ps1`). While its folder exists it is the one played, and never updated
@@ -138,6 +138,18 @@ pub fn minecraft_version() -> Option<String> {
     read_current()?.minecraft
 }
 
+/// Whether Vision's own engine is installed, and the Minecraft version it played last
+#[must_use]
+pub fn vision() -> (bool, Option<String>) {
+    let there = builds_dir().is_ok_and(|builds| builds.join(VISION_BUILD).is_dir());
+    let current = read_current();
+    let played = current.and_then(|current| {
+        let ours = current.build == VISION_BUILD;
+        if ours { current.minecraft } else { current.vision }
+    });
+    (there, played)
+}
+
 /// The installed build's name, `None` before the first launch
 #[must_use]
 pub fn installed_build() -> Option<String> {
@@ -164,13 +176,18 @@ impl Build {
 }
 
 /// Installs or updates the build. This comes before any game download: nightlies move to new
-/// Minecraft versions, so only the build itself knows which files it needs
+/// Minecraft versions, so only the build itself knows which files it needs. `wanted` is a build of
+/// Horizon the player picked; without one it is Vision
 pub async fn install(
     requester: &RequestClient,
     events: &EventBus,
     progress: &GroupedProgressSession,
+    wanted: Option<&Version>,
 ) -> EngineResult<Build> {
-    let dir = ensure_build(requester, events, progress).await?;
+    let dir = match wanted {
+        Some(version) => ensure_version(requester, events, progress, version).await?,
+        None => ensure_build(requester, events, progress).await?,
+    };
     let api: LaunchApi =
         run_json(&find_program(&dir, "horizon-prepare")?, &["--launch-api"]).await?;
     remember_pin(&api);
@@ -187,7 +204,10 @@ pub fn old_builds() -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_string_lossy() != current.build)
+        .filter(|entry| {
+            let name = entry.file_name();
+            name != *current.build && name != *VISION_BUILD
+        })
         .map(|entry| entry.path())
         .collect()
 }
@@ -205,7 +225,12 @@ pub async fn prepare(
     let preparer = find_program(&build.dir, "horizon-prepare")?;
 
     let root = horizon_dir()?;
-    let resources = root.join("prepared");
+    // What one build prepared another one can't use: a picked Horizon keeps its own
+    let resources = if build.dir.join(OWN_RESOURCES).is_file() {
+        build.dir.join("prepared")
+    } else {
+        root.join("prepared")
+    };
     polyio::create_dir_all(&resources).await?;
 
     let check = quiet(&preparer)
@@ -466,11 +491,11 @@ fn quiet(program: &Path) -> Command {
     command
 }
 
-fn horizon(message: String) -> EngineError {
+pub(crate) fn horizon(message: String) -> EngineError {
     EngineError::Horizon(message)
 }
 
-fn horizon_dir() -> EngineResult<PathBuf> {
+pub(crate) fn horizon_dir() -> EngineResult<PathBuf> {
     Ok(paths::data_dir()?.join("metadata").join("horizon"))
 }
 
@@ -479,6 +504,9 @@ struct Current {
     build: String,
     checked_at: Option<DateTime<Utc>>,
     minecraft: Option<String>,
+    /// The Minecraft version of Vision while a build of Horizon is the one played
+    #[serde(default)]
+    vision: Option<String>,
 }
 
 fn read_current() -> Option<Current> {
@@ -549,6 +577,42 @@ pub(crate) fn builds_dir() -> EngineResult<PathBuf> {
     Ok(horizon_dir()?.join("builds"))
 }
 
+/// A mark in the folder of a build of Horizon that the player picked
+const OWN_RESOURCES: &str = "vision-picked";
+
+/// The folder of a build of Horizon, downloaded if it is not there yet
+async fn ensure_version(
+    requester: &RequestClient,
+    events: &EventBus,
+    progress: &GroupedProgressSession,
+    version: &Version,
+) -> EngineResult<PathBuf> {
+    let builds = builds_dir()?;
+    let dir = builds.join(&version.tag);
+    if find_program(&dir, "horizon-client").is_err() {
+        let archive = ARCHIVE.ok_or_else(|| horizon("no build for this computer".to_owned()))?;
+        let path = horizon_dir()?.join("downloads").join(archive);
+        fetch_archive(requester, events, progress, &version.url, version.size, &version.sha256, &path)
+            .await?;
+        let staging = builds.join(format!("{}.partial", version.tag));
+        unpack(&path, &staging).await?;
+        tokio::fs::write(staging.join(OWN_RESOURCES), b"").await?;
+        if dir.is_dir() {
+            polyio::remove_dir_all(&dir).await?;
+        }
+        tokio::fs::rename(&staging, &dir).await?;
+        let _ = polyio::remove_file(&path).await;
+        tracing::info!(build = %version.tag, "installed a picked Horizon");
+    }
+    write_current(&Current {
+        build: version.tag.clone(),
+        checked_at: None,
+        minecraft: Some(version.minecraft.clone()).filter(|minecraft| !minecraft.is_empty()),
+        vision: vision().1,
+    });
+    Ok(dir)
+}
+
 /// The installed build's folder, updated from the signed nightly at most every [`RECHECK`]
 async fn ensure_build(
     requester: &RequestClient,
@@ -570,7 +634,8 @@ async fn ensure_build(
         write_current(&Current {
             build: VISION_BUILD.to_owned(),
             checked_at: None,
-            minecraft: current.and_then(|current| current.minecraft),
+            minecraft: vision().1,
+            vision: None,
         });
         return Ok(ours);
     }
@@ -632,7 +697,11 @@ async fn ensure_build(
         {
             while let Ok(Some(entry)) = entries.next_entry().await {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name != build_name && &name != old {
+                // Only what this very function installed: a picked Horizon and Vision stay
+                let ours = name
+                    .strip_prefix("nightly-")
+                    .is_some_and(|id| id.bytes().all(|b| b.is_ascii_digit()));
+                if ours && name != build_name && &name != old {
                     let _ = polyio::remove_dir_all(entry.path()).await;
                 }
             }
@@ -643,6 +712,7 @@ async fn ensure_build(
         build: build_name,
         checked_at: Some(Utc::now()),
         minecraft: current.and_then(|current| current.minecraft),
+        vision: None,
     });
     Ok(build_dir)
 }
@@ -709,30 +779,28 @@ fn tar_program() -> PathBuf {
     PathBuf::from("tar")
 }
 
+/// Whether one of the `signatures`, in base64, is by a release key of Horizon's
+pub(crate) fn signed_by_horizon<'a>(
+    message: &[u8],
+    signatures: impl Iterator<Item = &'a str>,
+) -> bool {
+    let decode = |text: &str| base64::engine::general_purpose::STANDARD.decode(text.trim()).ok();
+    let keys: Vec<Vec<u8>> = RELEASE_KEYS.iter().filter_map(|key| decode(key)).collect();
+    signatures.filter_map(decode).any(|signature| {
+        keys.iter().any(|key| {
+            ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
+                .verify(message, &signature)
+                .is_ok()
+        })
+    })
+}
+
 /// Checks `SHA256SUMS.sig` against Horizon's keys and returns the archive's SHA-256
 fn verified_sum(sums: &[u8], signature: &[u8], archive: &str) -> EngineResult<String> {
     let mut message = b"horizon release nightly\n".to_vec();
     message.extend_from_slice(sums);
 
-    let keys: Vec<Vec<u8>> = RELEASE_KEYS
-        .iter()
-        .filter_map(|key| base64::engine::general_purpose::STANDARD.decode(key).ok())
-        .collect();
-    let signed = String::from_utf8_lossy(signature)
-        .lines()
-        .filter_map(|line| {
-            base64::engine::general_purpose::STANDARD
-                .decode(line.trim())
-                .ok()
-        })
-        .any(|sig| {
-            keys.iter().any(|key| {
-                ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
-                    .verify(&message, &sig)
-                    .is_ok()
-            })
-        });
-    if !signed {
+    if !signed_by_horizon(&message, String::from_utf8_lossy(signature).lines()) {
         return Err(horizon(
             "the nightly's checksums are not signed by Horizon's release key, so it was not installed".to_owned(),
         ));
@@ -794,7 +862,7 @@ async fn run_json<T: for<'de> Deserialize<'de>>(program: &Path, args: &[&str]) -
     Ok(serde_json::from_slice(&output.stdout)?)
 }
 
-async fn get_bytes(requester: &RequestClient, url: &str) -> EngineResult<bytes::Bytes> {
+pub(crate) async fn get_bytes(requester: &RequestClient, url: &str) -> EngineResult<bytes::Bytes> {
     let request = reqwest::Request::new(reqwest::Method::GET, url.parse()?);
     let response = requester.send(request).await?;
     let status = response.status();

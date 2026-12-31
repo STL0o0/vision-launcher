@@ -9,6 +9,7 @@ mod launch;
 pub mod settings;
 pub mod storage;
 pub mod update;
+pub mod versions;
 pub mod worlds;
 
 use std::sync::Arc;
@@ -21,7 +22,7 @@ use vision_java::JavaService;
 use vision_mc::{McCtx, MetadataStore};
 use vision_net::{NetConfig, RequestClient};
 
-pub use launch::{INSTANCE, instance_dir, log_file};
+pub use launch::{INSTANCE, instance_dir, log_file, use_instance, vision_dir};
 pub use settings::Settings;
 
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +33,8 @@ pub enum EngineError {
     SignedOut(String),
     #[error("Vision has no build for this computer.")]
     Unsupported,
+    #[error("Horizon no longer offers this version. Pick another one.")]
+    VersionGone,
     #[error("Vision: {0}")]
     Horizon(String),
     #[error("Updating Vision failed: {0}")]

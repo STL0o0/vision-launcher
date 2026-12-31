@@ -1,6 +1,7 @@
 //! Pressing Play: account, game files, Java for the preparation, Horizon, then the game itself
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::RwLock;
 
 use tokio::process::Command;
 use vision_common::{paths, process};
@@ -10,14 +11,44 @@ use vision_mc::{
     resolve_minecraft_version,
 };
 
+use crate::versions::{self, Version};
 use crate::{EngineError, EngineResult, Launcher, Settings, horizon, horizon_mods};
 
 /// The one instance's id on the event bus
 pub const INSTANCE: i64 = 1;
 
+/// The Minecraft version of the Horizon that is picked instead of Vision
+static PICKED: RwLock<Option<String>> = RwLock::new(None);
+
+/// Whose worlds, options and screenshots [`instance_dir`] is about: Vision's, or those of the
+/// builds of Horizon for `minecraft`. They are apart, so that an older game never opens and
+/// breaks a world of a newer one
+pub fn use_instance(minecraft: Option<String>) {
+    if let Ok(mut picked) = PICKED.write() {
+        *picked = minecraft;
+    }
+}
+
+/// Where Vision's own game keeps its things, whichever version is picked
+pub fn vision_dir() -> EngineResult<PathBuf> {
+    Ok(paths::data_dir()?.join("instances").join("Horizon"))
+}
+
 /// Worlds, options and screenshots
 pub fn instance_dir() -> EngineResult<PathBuf> {
-    Ok(paths::data_dir()?.join("instances").join("Horizon"))
+    let picked = PICKED.read().ok().and_then(|picked| picked.clone());
+    match picked {
+        Some(minecraft) => Ok(paths::data_dir()?.join("instances").join(folder_of(&minecraft))),
+        None => vision_dir(),
+    }
+}
+
+fn folder_of(minecraft: &str) -> String {
+    let safe: String = minecraft
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '-' })
+        .collect();
+    format!("Horizon {}", if safe.is_empty() { "other" } else { &safe })
 }
 
 pub fn log_file() -> EngineResult<PathBuf> {
@@ -52,7 +83,7 @@ impl Launcher {
 
         let progress = GroupedProgressSession::start(&self.events, "Getting Minecraft ready");
         stage(LaunchStage::Downloading);
-        let engine = self.prepare(&progress).await?;
+        let engine = self.prepare(&progress, &settings.version).await?;
         progress.finish();
 
         stage(LaunchStage::Launching);
@@ -139,12 +170,27 @@ impl Launcher {
         Ok(child.wait().await?)
     }
 
+    /// The build of Horizon named `tag`; none is Vision
+    async fn find_version(&self, tag: &str) -> EngineResult<Option<Version>> {
+        if tag.is_empty() {
+            return Ok(None);
+        }
+        if let Some(version) = versions::known().into_iter().find(|version| version.tag == tag) {
+            return Ok(Some(version));
+        }
+        let all = self.versions().await?;
+        let found = all.into_iter().find(|version| version.tag == tag);
+        found.map(Some).ok_or(EngineError::VersionGone)
+    }
+
     async fn prepare(
         &self,
         progress: &GroupedProgressSession,
+        version: &str,
     ) -> EngineResult<horizon::HorizonLaunch> {
         let ctx = self.mc();
-        let build = horizon::install(&self.net, &self.events, progress).await?;
+        let wanted = self.find_version(version).await?;
+        let build = horizon::install(&self.net, &self.events, progress, wanted.as_ref()).await?;
         let (info, updated) = {
             let mut metadata = self.metadata.lock().await;
             let (version, _, updated) =
@@ -311,6 +357,7 @@ mod tests {
 
     /// Downloads Minecraft and Horizon for real (over 1 GB) and prepares them, everything Play
     /// does before it needs an account:
+    /// (`VISION_VERSION` for a build of Horizon by its tag)
     /// `VISION_DATA_DIR=<folder> cargo test -p vision_engine -- --ignored --nocapture`
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "downloads the game"]
@@ -320,7 +367,10 @@ mod tests {
         let (launcher, mut events) = Launcher::load().await.unwrap();
         tokio::spawn(async move { while events.recv().await.is_some() {} });
         let progress = GroupedProgressSession::start(&launcher.events, "test");
-        let engine = launcher.prepare(&progress).await.unwrap();
+        let engine = launcher
+            .prepare(&progress, &std::env::var("VISION_VERSION").unwrap_or_default())
+            .await
+            .unwrap();
         assert!(engine.client.is_file());
         assert!(engine.resources.is_dir());
         println!("Vision {} is ready", engine.version);

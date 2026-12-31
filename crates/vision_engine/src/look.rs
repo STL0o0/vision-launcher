@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::{java_store::write_json, launch::instance_dir};
+use crate::{java_store::write_json, launch::vision_dir};
 
 /// The launcher's version of one of the game's themes. Colours are `0xAARRGGBB`
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,7 +186,7 @@ fn fonts_in(folder: &Path) -> Vec<Vec<u8>> {
 }
 
 fn folder() -> std::io::Result<PathBuf> {
-    Ok(instance_dir().map_err(std::io::Error::other)?.join("vision"))
+    Ok(vision_dir().map_err(std::io::Error::other)?.join("vision"))
 }
 
 fn file(vision: &Path) -> PathBuf {

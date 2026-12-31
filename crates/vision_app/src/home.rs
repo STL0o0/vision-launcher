@@ -1,32 +1,62 @@
-use iced::widget::{button, column, container, row, space};
-use iced::{Border, Center, Color, Element, Fill, Padding};
+use iced::font::Weight;
+use iced::widget::text::{LineHeight, Wrapping};
+use iced::widget::{
+    button, column, container, opaque, responsive, row, scrollable, space, stack,
+};
+use iced::{Border, Bottom, Center, Color, Element, Fill, Padding};
+use vision_engine::versions;
 use vision_events::LaunchStage;
 
-use crate::chrome::{SIDE, picture_card};
-use crate::ui::{text, Icon, Kind, medium, semibold, bar, button_style, fade, icon, notice};
+use crate::chrome::{FOOT, SIDE, panel_style};
+use crate::ui::{
+    text, Icon, Kind, medium, bar, border, button_style, fade, grand, icon, mix, notice, cut,
+};
 use crate::ui::Colors;
-use crate::{App, Message, Page, Tab, art, motion};
+use crate::{App, Message, Page, Tab, motion, pages};
 
-const INK: Color = Color::from_rgb8(0xE3, 0xE7, 0xFF);
-const SOFT: Color = Color::from_rgba8(0xE3, 0xE7, 0xFF, 0.72);
-
-pub fn game_title() -> String {
-    vision_engine::horizon::minecraft_version()
-        .map_or_else(|| "Minecraft".to_owned(), |version| format!("{version} Vision"))
+/// "Horizon, 30 December 2026"
+fn horizon_title(tag: &str) -> String {
+    format!("Horizon, {}", versions::date(tag).unwrap_or_else(|| tag.to_owned()))
 }
 
-/// Starts what is chosen, or leads to signing in when nobody is
-pub fn launch_button(app: &App, c: Colors, wide: bool) -> Element<'_, Message> {
-    let (label, message) = match (app.stage, app.active_account()) {
+/// The version that is chosen
+pub fn version_title(app: &App) -> String {
+    app.horizon().map_or_else(|| "Vision, newest".to_owned(), horizon_title)
+}
+
+/// The Minecraft version it plays, once that is known
+pub fn minecraft(app: &App) -> Option<String> {
+    let vision = || app.last_vision.clone();
+    let horizon = |_| Some(app.settings.version_minecraft.clone()).filter(|v| !v.is_empty());
+    app.horizon().map_or_else(vision, horizon)
+}
+
+fn minecraft_words(version: Option<&str>) -> String {
+    version.map_or_else(|| "Not installed yet".to_owned(), |version| format!("Minecraft {version}"))
+}
+
+/// What Play does when no world is chosen
+fn start_words(app: &App) -> (&'static str, &'static str) {
+    if app.horizon().is_some() { ("Horizon", "Opens the main menu") } else { ("Vision", "Opens your lobby") }
+}
+
+/// What Play starts, and what it says while it can't
+fn launch_state(app: &App) -> (&'static str, Option<Message>) {
+    match (app.stage, app.active_account()) {
         (Some(LaunchStage::Running), _) => ("Playing", None),
         (Some(_), _) => ("Starting…", None),
         (None, _) if app.updating => ("Updating…", None),
-        (None, Some(account)) if !account.needs_sign_in() => ("Launch", Some(Message::Play)),
+        (None, Some(account)) if !account.needs_sign_in() => ("Play", Some(Message::Play)),
         (None, _) => (
             "Sign in to play",
             Some(Message::Open(Page::Settings(Tab::Accounts))),
         ),
-    };
+    }
+}
+
+/// Starts what is chosen, or leads to signing in when nobody is
+pub fn launch_button(app: &App, c: Colors, wide: bool) -> Element<'_, Message> {
+    let (label, message) = launch_state(app);
     let ready = message.is_some();
     let label = text(label).size(16).font(medium());
     let button = button(if wide { label.width(Fill).align_x(Center) } else { label })
@@ -62,97 +92,255 @@ pub fn progress(app: &App, c: Colors, ink: Color) -> Option<Element<'_, Message>
     }
 }
 
+/// The big button of the front page
+fn play(app: &App, c: Colors) -> Element<'_, Message> {
+    let (label, message) = launch_state(app);
+    let ready = message.is_some();
+    let ink = if ready { c.on_accent } else { fade(c.text, 0.6) };
+    let mut words = row![].spacing(12).align_y(Center);
+    if label == "Play" {
+        words = words.push(icon(c, Icon::PlayFull, 22.0, ink));
+    }
+    let words = words.push(text(label).size(20).font(cut(Weight::Semibold)).color(ink));
+    let button = button(container(words).center_y(Fill))
+        .padding(Padding::from([0, 34]).right(if label == "Play" { 44.0 } else { 34.0 }))
+        .height(62)
+        .on_press_maybe(message)
+        .style(move |_, status| button::Style {
+            background: Some(
+                match status {
+                    _ if !ready => c.elevated,
+                    button::Status::Hovered => mix(c.accent, Color { a: c.alpha, ..Color::WHITE }, 0.22),
+                    button::Status::Pressed => mix(c.accent, c.page, 0.15),
+                    _ => c.accent,
+                }
+                .into(),
+            ),
+            border: Border::default().rounded(c.corner(14.0)),
+            ..button::Style::default()
+        });
+    motion::grow(Colors { motion: c.motion && ready, ..c }, button)
+}
+
+/// The version beside Play, which opens the others
+fn version_button(app: &App, c: Colors) -> Element<'_, Message> {
+    let words = column![
+        text(version_title(app)).size(16).font(cut(Weight::Semibold)).color(c.text),
+        text(minecraft_words(minecraft(app).as_deref()))
+            .size(13)
+            .font(cut(Weight::Normal))
+            .color(c.muted),
+    ]
+    .spacing(3);
+    let content = row![words, icon(c, Icon::Up, 20.0, c.text)].spacing(18).align_y(Center);
+    button(container(content).center_y(Fill))
+        .padding([0, 20])
+        .height(62)
+        .on_press_maybe(app.stage.is_none().then_some(Message::ToggleVersions))
+        .style(move |_, status| panel_style(c, 14.0, status))
+        .into()
+}
+
+/// One of the versions there are: its tag, name, Minecraft version, and what is at its end
+fn version_row<'a>(
+    c: Colors,
+    on: bool,
+    title: String,
+    about: String,
+    (state, lit): (String, bool),
+    message: Message,
+) -> Element<'a, Message> {
+    let mark = container(space().width(14).height(14)).style(move |_| container::Style {
+        background: on.then(|| c.accent.into()),
+        border: Border {
+            color: if on { c.accent } else { fade(c.muted, 0.7) },
+            width: 2.0,
+            radius: c.corner(4.0).into(),
+        },
+        ..container::Style::default()
+    });
+    let words = column![
+        text(title).size(16).font(cut(Weight::Semibold)).color(c.text),
+        text(about).size(13).font(cut(Weight::Normal)).color(c.muted),
+    ]
+    .spacing(3)
+    .width(Fill);
+    let state = text(state)
+        .size(13)
+        .font(cut(Weight::Medium))
+        .color(if lit { c.accent } else { c.muted });
+    button(row![mark, words, state].spacing(20).align_y(Center))
+        .padding([11, 14])
+        .width(Fill)
+        .on_press(message)
+        .style(move |_, status| button::Style {
+            background: match status {
+                _ if on => Some(c.component.into()),
+                button::Status::Hovered | button::Status::Pressed => {
+                    Some(fade(c.component, 0.6).into())
+                }
+                _ => None,
+            },
+            border: Border::default().rounded(c.corner(12.0)),
+            ..button::Style::default()
+        })
+        .into()
+}
+
+/// Vision and every build of Horizon
+pub fn version_rows(app: &App, c: Colors) -> Element<'_, Message> {
+    let installed = |there: bool, size: u64| {
+        if there {
+            ("Installed".to_owned(), false)
+        } else if size == 0 {
+            ("Download".to_owned(), true)
+        } else {
+            (format!("Download, {} MB", size.div_ceil(1_000_000)), true)
+        }
+    };
+    let mut list = column![version_row(
+        c,
+        app.horizon().is_none(),
+        "Vision, newest".to_owned(),
+        minecraft_words(app.last_vision.as_deref()),
+        installed(app.vision_there, 0),
+        Message::UseVersion(None),
+    )]
+    .spacing(4);
+    for version in &app.versions {
+        let minecraft = Some(version.minecraft.as_str()).filter(|minecraft| !minecraft.is_empty());
+        list = list.push(version_row(
+            c,
+            app.horizon() == Some(&version.tag),
+            horizon_title(&version.tag),
+            minecraft_words(minecraft),
+            installed(version.installed, version.size),
+            Message::UseVersion(Some(version.tag.clone())),
+        ));
+    }
+    if app.versions.is_empty() {
+        let words = "The versions of Horizon show up here once you are online.";
+        list = list.push(
+            container(text(words).size(13).font(cut(Weight::Normal)).color(c.muted)).padding(14),
+        );
+    }
+    list.into()
+}
+
+pub const ABOUT_VERSIONS: &str = "Horizon versions open with Horizon's own menus and keep their own \
+     worlds. The camp lobby and Vision's mods need the Vision version.";
+
+/// The versions over the front page
+fn picker(app: &App) -> Element<'_, Message> {
+    let c = app.colors();
+    let panel = Color { a: 1.0, ..mix(c.elevated, c.component, 0.42) };
+    responsive(move |size| {
+        let close = button(icon(c, Icon::WindowClose, 20.0, c.text))
+            .padding(12)
+            .on_press(Message::ToggleVersions)
+            .style(move |_, status| button_style(c, Kind::Ghost, status));
+        let head = row![
+            text("Pick a version").size(24).font(grand()).color(c.text).width(Fill),
+            close,
+        ]
+        .align_y(Center);
+        let most = (size.height - FOOT - 76.0 - 190.0).clamp(120.0, 330.0);
+        let rows = container(version_rows(app, c)).padding(Padding::ZERO.right(10));
+        let sheet = column![
+            head,
+            container(scrollable(rows)).max_height(most),
+            text(ABOUT_VERSIONS)
+                .size(13)
+                .font(cut(Weight::Normal))
+                .line_height(LineHeight::Relative(1.5))
+                .color(c.muted),
+        ]
+        .spacing(12);
+        let sheet = container(sheet).padding(20).width(560).style(move |_| container::Style {
+            background: Some(panel.into()),
+            border: border(c.border, c.corner(20.0)),
+            shadow: iced::Shadow {
+                color: fade(Color::BLACK, 0.5),
+                offset: iced::Vector::new(0.0, 24.0),
+                blur_radius: 60.0,
+            },
+            ..container::Style::default()
+        });
+        container(opaque(sheet))
+            .align_y(Bottom)
+            .padding(Padding::ZERO.left(SIDE).bottom(FOOT + 76.0))
+            .width(Fill)
+            .height(Fill)
+            .into()
+    })
+    .into()
+}
+
+/// A world's name in blocks, with a hard shadow
+fn title<'a>(name: String, size: f32, ink: Color, under: Color) -> Element<'a, Message> {
+    let deep = (size / 15.0).round();
+    let words = move |color| {
+        text(name.clone())
+            .size(size)
+            .font(grand())
+            .line_height(LineHeight::Relative(1.0))
+            .wrapping(Wrapping::WordOrGlyph)
+            .color(color)
+    };
+    stack![
+        container(words(under)).padding(Padding::ZERO.top(deep).left(deep)),
+        container(words(ink)).padding(Padding::ZERO.bottom(deep).right(deep)),
+    ]
+    .into()
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
-    // The words change with the world, the cards only come in with the page
+    // The words change with the world, the rest only comes in with the page
     let words = if app.coming.page == motion::Cue::Rest { app.coming.scene } else { app.coming.page };
     let (c, seen) = app.coming(words, 0);
-    let (ink, soft) = (fade(INK, seen), fade(SOFT, seen));
-    let coming = |order| app.coming(app.coming.page, order);
+    let (page, _) = app.coming(app.coming.page, 1);
+    // On the picture white is read in every theme
+    let ink = if c.light { fade(Color::WHITE, seen) } else { c.text };
+    let (start, opens) = start_words(app);
     let world = app.picked();
-    let title = world.map_or_else(game_title, |world| world.name.clone());
+    let title = world.map_or_else(|| start.to_owned(), |world| world.name.clone());
     let about = world.map_or_else(
-        || "Vision · Every world and server".to_owned(),
-        |world| format!("{} · {}", world.mode.label(), world.version),
+        || opens.to_owned(),
+        |world| match pages::ago(world.last_played).as_str() {
+            "Never" => world.mode.label().to_owned(),
+            ago => format!("{}, last played {}", world.mode.label(), ago.to_lowercase()),
+        },
     );
-    let tune = button(icon(c, Icon::Tune, 20.0, ink))
-        .padding(10)
-        .on_press(Message::Open(Page::Settings(Tab::Minecraft)))
-        .style(move |_, status| button_style(c, Kind::Ghost, status));
-    let mut play = row![launch_button(app, c, false), tune].spacing(10).align_y(Center);
-    if let Some(progress) = progress(app, c, ink) {
-        play = play.push(container(progress).width(340));
+    // A long name still has room for all of it
+    let size = match title.chars().count() {
+        0..=14 => 74.0,
+        15..=22 => 56.0,
+        _ => 40.0,
+    };
+    let cream = fade(Color::from_rgb8(0xFF, 0xF3, 0xE2), seen);
+    let shadow = Color { a: seen, ..mix(c.accent, Color::from_rgb8(0x12, 0x08, 0x10), 0.62) };
+    let mut left = column![
+        self::title(title, size, cream, shadow),
+        text(about).size(16).font(cut(Weight::Normal)).color(ink),
+    ]
+    .spacing(10);
+    if let Some(progress) = progress(app, page, if c.light { Color::WHITE } else { page.text }) {
+        left = left.push(container(progress).width(480).padding(Padding::ZERO.top(4)));
     }
+    let left = left
+        .push(space().height(4))
+        .push(row![play(app, page), version_button(app, page)].spacing(10));
 
-    // Three cards share the whole width; fewer keep their shape instead of growing over it
-    let width = if app.worlds.len() < 2 { 315.into() } else { Fill };
-    let shaped = |card| container(card).width(width);
-    let (card, up) = coming(1);
-    let mut cards = row![shaped(motion::rise(card, up, picture_card(
-        card,
-        art::game(),
-        text(game_title()).size(27).font(semibold()).color(fade(INK, up)).into(),
-        210.0,
-        world.is_none(),
-        Message::Pick(None),
-    )))]
-    .spacing(22);
-    for (order, world) in app.worlds.iter().take(2).enumerate() {
-        let (card, up) = coming(order + 2);
-        cards = cards.push(shaped(motion::rise(card, up, picture_card(
-            card,
-            art::world(&world.folder),
-            text(&world.name)
-                .size(27)
-                .font(semibold())
-                .color(fade(INK, up))
-                .wrapping(iced::widget::text::Wrapping::None)
-                .into(),
-            210.0,
-            app.pick.as_ref() == Some(&world.folder),
-            Message::Pick(Some(world.folder.clone())),
-        ))));
-    }
-    let (card, up) = coming(app.worlds.len().min(2) + 2);
-    cards = cards.push(motion::rise(card, up, motion::lift(
-        card,
-        button(container(icon(c, Icon::Grid, 44.0, fade(INK, up))).center(Fill))
-            .width(97)
-            .height(210)
-            .on_press(Message::Open(Page::Worlds))
-            .style(move |_, status| button::Style {
-                background: Some(
-                    fade(
-                        Color::WHITE,
-                        up * if status == button::Status::Hovered { 0.3 } else { 0.18 },
-                    )
-                    .into(),
-                ),
-                border: Border {
-                    color: fade(Color::WHITE, 0.14 * up),
-                    width: 1.0,
-                    radius: c.corner(14.0).into(),
-                },
-                ..button::Style::default()
-            }),
-    )));
-
-    let mut page = column![].spacing(0);
+    let mut front = column![];
     if let Some(error) = &app.error {
-        page = page.push(notice(c, error, c.danger));
+        front = front.push(notice(app.colors(), error, app.colors().danger));
     }
-    page.push(space::vertical())
-        .push(motion::rise(
-            c,
-            seen,
-            column![
-                text(title).size(56).font(semibold()).color(ink),
-                text(about).size(15).font(semibold()).color(soft),
-                space().height(14),
-                play,
-            ],
-        ))
+    let front = front
         .push(space::vertical())
-        .push(cards)
-        .padding(Padding::from([0.0, SIDE + 7.0]).bottom(47))
-        .into()
+        .push(motion::rise(c, seen, left))
+        .padding(Padding::from([0.0, SIDE]).bottom(FOOT));
+    if app.picking {
+        return stack![front, picker(app)].into();
+    }
+    front.into()
 }

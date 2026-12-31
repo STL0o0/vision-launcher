@@ -268,7 +268,7 @@ fn launcher(app: &App) -> Vec<Row<'_>> {
     let build = vision_engine::horizon::installed_build();
     let ours = build.as_deref() == Some(vision_engine::horizon::VISION_BUILD);
     let engine = build.map_or_else(
-        || "Installed the first time you press Launch.".to_owned(),
+        || "Installed the first time you press Play.".to_owned(),
         |build| {
             if ours {
                 return format!(
