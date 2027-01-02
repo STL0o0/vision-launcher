@@ -8,4 +8,5 @@ What Vision changed (January 2027):
   first: until it is turned on it opens no microphone and sends nothing.
 - Its messages from the server come from Vision's own place for them, so that no other packet costs anything.
 - The pause menu and the card in Vision's mods menu open its menu, and the engine says in a line how it is (`status`).
+- The meter of the microphone is empty, not full, while there is no connection.
 - Its language file is left out: every text is in the code.

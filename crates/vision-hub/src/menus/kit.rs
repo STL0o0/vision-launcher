@@ -90,9 +90,6 @@ impl Ui<'_> {
         *right -= w + 10.0;
         self.text(&name, (*right, NAV / 2.0), LABEL, Align::Left, self.t.bright());
         *right -= 10.0;
-        if can {
-            self.tip(whole, "Play as someone else");
-        }
         if touch.clicked {
             self.mem.sound(Sound::Click);
         }

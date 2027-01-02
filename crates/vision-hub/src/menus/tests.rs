@@ -199,6 +199,9 @@ fn another_account_is_a_press_away_and_a_world_is_not_left_unasked() {
     // The one who plays is no choice.
     assert_eq!(room.click("this account"), []);
     assert_eq!(room.click("other account"), [bea.clone()]);
+    room.switching = Switching::Failed("No answer.".into());
+    room.frame(Vec::new());
+    assert_eq!(room.key("escape"), [Request::Menu(Ask::NoAccount)]);
     // One at a time: a room keeps the settings to itself.
     drop(room);
 

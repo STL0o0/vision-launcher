@@ -56,7 +56,11 @@ impl Menus {
         let end = *right;
         let can = !facts.accounts.is_empty();
         let pressed = ui.who(right, room, can);
-        ui.mark("account", [*right, 12.0, end - *right, NAV - 22.0]);
+        let at = [*right, 12.0, end - *right, NAV - 22.0];
+        ui.mark("account", at);
+        if can && !self.accounts.open {
+            ui.tip(at, "Play as someone else");
+        }
         if pressed {
             self.accounts = Accounts { open: !self.accounts.open, ..Accounts::default() };
             if self.accounts.open {

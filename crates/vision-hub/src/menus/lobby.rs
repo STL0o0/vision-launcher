@@ -163,7 +163,8 @@ impl Menus {
         if ui.take_key("key.keyboard.f1", 0) {
             self.lobby.hidden = !self.lobby.hidden;
         }
-        if ui.take_key("key.keyboard.escape", 0) {
+        // The card under the name closes first, by itself.
+        if !self.accounts.is_open() && ui.take_key("key.keyboard.escape", 0) {
             let l = &mut self.lobby;
             if l.deleting.take().is_some() || l.renaming.take().is_some() {
                 return;

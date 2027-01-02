@@ -651,7 +651,8 @@ impl Voice {
         ui::View {
             status: self.status_line(),
             settings: self.settings.clone(),
-            level_db: self.shared.level(),
+            // Without a connection nobody listens to the microphone, whatever was measured last.
+            level_db: if connected { self.shared.level() } else { f32::NEG_INFINITY },
             connected,
             groups_enabled: session.and_then(|s| s.secret.as_ref()).is_some_and(|s| s.groups),
             groups,

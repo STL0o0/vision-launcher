@@ -758,6 +758,9 @@ impl Game<'_> {
         let which = self.vision_shows((batch.width, batch.height), batch.scale);
         let before = with(|v| v.shows());
         with(|v| v.show(which, which.map_or(&[], tour)));
+        if before != which {
+            super::vision_accounts::another_menu();
+        }
         if which == Some(Which::Pause) && before != which {
             self.vision_scene_by_itself();
         }

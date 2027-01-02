@@ -136,6 +136,15 @@ pub(super) fn shown() -> (Vec<Account>, Switching) {
     })
 }
 
+/// Another menu shows: what went wrong in the last one was read there.
+pub(super) fn another_menu() {
+    state(|s| {
+        if matches!(s.switching, Switching::Failed(_)) {
+            s.switching = Switching::No;
+        }
+    });
+}
+
 /// Does what the menus ask about accounts. Whether it was about them.
 pub(super) fn asked(ask: &Ask) -> bool {
     match ask {
