@@ -7,6 +7,7 @@ use std::sync::{
 };
 
 static REFUSED: RwLock<&'static [&'static str]> = RwLock::new(&[]);
+static RISKY: RwLock<&'static [&'static str]> = RwLock::new(&[]);
 /// Goes up with every change: odd while something is refused.
 static TURN: AtomicU64 = AtomicU64::new(0);
 static CHANGE: Mutex<()> = Mutex::new(());
@@ -26,6 +27,15 @@ pub fn refuse(ids: &'static [&'static str]) {
 pub fn refused(id: &str) -> bool {
     TURN.load(Ordering::Acquire) % 2 == 1
         && REFUSED.read().unwrap_or_else(|e| e.into_inner()).contains(&id)
+}
+
+/// These work, but the server the player is on may not want them.
+pub fn warn(ids: &'static [&'static str]) {
+    *RISKY.write().unwrap_or_else(|e| e.into_inner()) = ids;
+}
+
+pub fn risky(id: &str) -> bool {
+    RISKY.read().unwrap_or_else(|e| e.into_inner()).contains(&id)
 }
 
 /// A number that changes when what is refused does.

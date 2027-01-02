@@ -23,7 +23,7 @@ pub use colour::Colour;
 pub use keybind::Keybind;
 pub use module::{About, Category, Document, Live, Module, Settings};
 pub use option::{Kind, Opt};
-pub use refused::{refuse, refused};
+pub use refused::{refuse, refused, risky, warn};
 pub use store::Store;
 pub use value::{Field, Value};
 

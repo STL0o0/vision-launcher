@@ -235,6 +235,11 @@ impl Hub {
             ui.tip(rect, NOT_HERE);
         }
 
+        if vision_config::risky(about.id) {
+            ui.c.icon("alert-circle", (x + w - 20.0, y + 20.0), 16.0, ui.t.warning);
+            ui.tip(rect, vision_mods::WARNING);
+        }
+
         // The corners' buttons come before the card itself, which they lie on.
         let star = [x + 8.0, y + 8.0, 24.0, 24.0];
         let hide = [x + 32.0, y + 8.0, 24.0, 24.0];
@@ -333,6 +338,9 @@ impl Hub {
             } else if let Some(key) = about.toggle.filter(|_| ui.over(foot)) {
                 if m.set(key, Value::Bool(!on)) {
                     ui.mem.sound(if on { Sound::Off } else { Sound::On });
+                    if !on && vision_config::risky(about.id) {
+                        self.toasts.say(about.name, vision_mods::WARNING);
+                    }
                 } else {
                     self.toasts.say(about.name, NOT_HERE);
                 }

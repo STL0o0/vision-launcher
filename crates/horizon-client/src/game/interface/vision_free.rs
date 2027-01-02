@@ -16,6 +16,7 @@ struct Free {
     last: Option<Instant>,
     /// Where it took off: another world ends it.
     level: Option<horizon_core::LevelKey>,
+    hypixel: bool,
 }
 
 thread_local! {
@@ -40,8 +41,13 @@ impl Game<'_> {
         let hypixel = self.vision_hypixel() || self.hypixel.connected;
         // Before anything of this frame asks whether they are on.
         vision_client::vision_config::refuse(if hypixel { vision_client::mods::NOT_ON_HYPIXEL } else { &[] });
+        vision_client::vision_config::warn(if hypixel { vision_client::mods::UNSURE_ON_HYPIXEL } else { &[] });
         if inventory_move::server(hypixel) {
             super::vision_hub::with(|v| v.tell("Inventory Move", inventory_move::REFUSED));
+        }
+        let joined = FREE.with_borrow_mut(|free| !std::mem::replace(&mut free.hypixel, hypixel) && hypixel);
+        if joined && vision_client::mods::tnt_counter::TNT_COUNTER.get().enabled {
+            super::vision_hub::with(|v| v.tell("TNT Counter", vision_client::mods::WARNING));
         }
         let here = self.player.is_some()
             && self.title.is_none()

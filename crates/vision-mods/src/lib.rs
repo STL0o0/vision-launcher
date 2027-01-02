@@ -68,11 +68,15 @@ pub const NOT_ON_HYPIXEL: &[&str] = &[
     "freecam",
     "inventory_move",
     "crystal_optimizer",
-    "tnt_counter",
     "horse_info",
     "schematics",
     "minimap",
 ];
+
+/// What may not be allowed on Hypixel either: the player decides, and is told.
+pub const UNSURE_ON_HYPIXEL: &[&str] = &["tnt_counter"];
+
+pub const WARNING: &str = "Hypixel may not allow this. Use it there at your own risk.";
 
 /// Every mod with settings here, in the order the list has them.
 pub fn modules() -> Vec<&'static dyn Module> {
