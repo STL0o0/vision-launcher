@@ -2,12 +2,13 @@
 use super::{Ask, Facts, Menus, lasted, scenes::Making};
 use crate::{
     canvas::{Align, CAPTION, LABEL, Rect, SMALL, Type, blend, inside},
-    prefs::Prefs,
+    prefs::{PREFS, Prefs},
     theme::fade,
     ui::{Request, SLOW, Sound, Ui, id},
 };
 use horizon_client_render::vision::Weight;
 use std::collections::VecDeque;
+use vision_hud::{cover::fitted, photo::Photo};
 use vision_media::Command;
 
 /// Every card: its id, its name and its icon.
@@ -54,6 +55,12 @@ impl Frames {
             self.shown = (now, 1.0 / mean, 1.0 / slow);
         }
     }
+}
+
+/// The song's picture, whole and in the middle of `area`.
+fn art_box(ui: &mut Ui, area: Rect, picture: Option<&Photo>) {
+    let area = picture.map_or(area, |p| fitted((p.width, p.height), area));
+    ui.icon_box(area, picture, "music");
 }
 
 /// A card's height; none when it has nothing to show.
@@ -123,14 +130,28 @@ impl Menus {
         let cover = self.covers.get(song.art.as_ref(), 0.16);
         let side = h - 24.0;
         let art = [x + 12.0, y + 12.0, side, side];
-        ui.icon_box(art, cover.as_ref().map(|c| &c.photo), "music");
+        let soft = ui.motion && PREFS.get().song_turns;
+        let now_cover = cover.as_ref().map(|c| c.photo.clone());
+        let (old, come) = self.picture.look(&now_cover, ui.now, soft);
+        if let Some(old) = old {
+            ui.faded(1.0 - come, |ui| art_box(ui, art, old.as_ref()));
+        }
+        ui.faded(come, |ui| art_box(ui, art, now_cover.as_ref()));
         let accent = cover
             .as_ref()
             .map_or(ui.t.accent, |c| c.vivid | 0xFF00_0000);
         let left = art[0] + side + 14.0;
         let room = x + w - 14.0 - left;
-        ui.text_in(&song.title, (left, y + 21.0), room, LABEL, ui.t.bright());
-        ui.quiet(&song.artist, (left, y + 40.0), room);
+        let names = (song.title.clone(), song.artist.clone());
+        let (old, come) = self.names.look(&names, ui.now, soft);
+        let write = |ui: &mut Ui, (title, artist): &(String, String), down: f32| {
+            ui.text_in(title, (left, y + 21.0 + down), room, LABEL, ui.t.bright());
+            ui.quiet(artist, (left, y + 40.0 + down), room);
+        };
+        if let Some(old) = old {
+            ui.faded(1.0 - come, |ui| write(ui, old, -6.0 * come));
+        }
+        ui.faded(come, |ui| write(ui, &names, 6.0 * (1.0 - come)));
         // The buttons, and where it is.
         let mid = y + 63.0;
         let can = song.can;

@@ -416,34 +416,9 @@ impl Hub {
         let all = [0.0, 0.0, WIDTH, HEIGHT];
         ui.c.rect(all, LG, ui.t.page);
         if glows {
-            let drift = |speed: f64, phase: f64| {
-                if ui.motion {
-                    ((ui.now * speed + phase).sin() * 46.0) as f32
-                } else {
-                    0.0
-                }
-            };
-            let lean = if ui.motion {
-                (
-                    (ui.mouse.0 / WIDTH - 0.5).clamp(-1.0, 1.0) * 26.0,
-                    (ui.mouse.1 / HEIGHT - 0.5).clamp(-1.0, 1.0) * 18.0,
-                )
-            } else {
-                (0.0, 0.0)
-            };
-            let strength = if ui.t.light { 0.16 } else { 0.2 };
-            let spots = [
-                (147.0 + drift(0.13, 0.0), -199.0 + drift(0.11, 1.4)),
-                (893.0 + drift(0.09, 2.1), 736.0 + drift(0.12, 0.3)),
-                (1330.0 + drift(0.1, 4.0), 110.0 + drift(0.08, 3.2)),
-            ];
-            let accent = fade(ui.t.accent, strength);
-            let draw = |ui: &mut Ui| {
-                for (i, (x, y)) in spots.into_iter().enumerate() {
-                    let deep = 0.6 + 0.4 * i as f32;
-                    ui.c.glow((x + lean.0 * deep, y + lean.1 * deep), 560.0, accent);
-                }
-            };
+            // Where the mouse is in this very frame: nothing eases or trails it.
+            let accent = fade(ui.t.accent, if ui.t.light { 0.16 } else { 0.2 });
+            let draw = |ui: &mut Ui| ui.c.glow(ui.mouse, 560.0, accent);
             // The panel's corners are round: line by line there.
             ui.clip([0.0, LG, WIDTH, HEIGHT - 2.0 * LG], draw);
             for line in 0..LG as usize {

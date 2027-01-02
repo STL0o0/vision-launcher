@@ -46,14 +46,14 @@ impl Game<'_> {
     }
 }
 
-/// The window's name before anything splitscreen adds: a mod's, else "Horizon". One for the
+/// The window's name before anything splitscreen adds: a mod's, else Vision's. One for the
 /// process, as vanilla's one window is: splitscreen's players share it.
 pub(super) fn window_title() -> String {
     MOD_TITLE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
-        .unwrap_or_else(|| format!("Vision - Minecraft {}", horizon_protocol::GAME_VERSION))
+        .unwrap_or_else(|| "Minecraft - Vision".to_owned())
 }
 
 #[cfg(test)]

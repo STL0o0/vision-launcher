@@ -582,7 +582,7 @@ impl<'a> Split<'a> {
                             }
                         }
                     }
-                    .with_title("Vision")
+                    .with_title("Minecraft - Vision")
                 }
             };
             let made = event_loop

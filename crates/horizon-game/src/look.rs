@@ -12,6 +12,14 @@ use horizon_theme as theme;
 /// vanilla's own surfaces (`docs/ui-kit.md`, "Its look").
 const STYLE_VAR: &str = "HORIZON_MENU_STYLE";
 
+/// Minecraft's own icon, which the launcher fetched from Mojang for this player: it is in no
+/// download of Vision's.
+fn minecraft_icon() -> Option<&'static [u8]> {
+    let file = std::fs::read(std::env::var_os("VISION_WINDOW_ICON")?).ok()?;
+    horizon_client::window::decode_icon(&file)?;
+    Some(file.leak())
+}
+
 /// Give the engine Horizon's menu look; call it once, before the first window opens.
 pub(crate) fn give_menus() {
     if std::env::var(STYLE_VAR).is_ok_and(|v| v.eq_ignore_ascii_case("vanilla")) {
@@ -19,7 +27,7 @@ pub(crate) fn give_menus() {
     }
     let blocks = theme::BLOCKS_DARK;
     vision::install_font();
-    crate::set_icon_png(include_bytes!("../../../packaging/icons/vision.png"));
+    crate::set_icon_png(minecraft_icon().unwrap_or(include_bytes!("../../../packaging/icons/vision.png")));
     horizon_client::menu_style::install(MenuStyle {
         settings: SettingsColours {
             page: vision::PAGE,

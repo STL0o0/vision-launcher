@@ -24,6 +24,12 @@ pub fn get(url: &str) -> Option<Vec<u8>> {
     body(url, agent().get(url).call())
 }
 
+/// What is at `url`, for something that is of no use later than `seconds` from now.
+pub fn within(url: &str, seconds: u64) -> Option<Vec<u8>> {
+    let asked = agent().get(url).timeout(Duration::from_secs(seconds)).call();
+    body(url, asked)
+}
+
 /// A file of up to `most` bytes, for something the player turned on. It may take its time.
 pub fn download(url: &str, most: u64) -> Option<Vec<u8>> {
     let agent = ureq::AgentBuilder::new()
@@ -183,6 +189,8 @@ struct Kept<T> {
     of: String,
     last: Option<T>,
     busy: bool,
+    /// Which question this is: the answer to an older one is thrown away, and nobody waits for it.
+    turn: u64,
     next: Option<Instant>,
     wait: Duration,
 }
@@ -200,6 +208,7 @@ impl<T> Default for Wire<T> {
                 of: String::new(),
                 last: None,
                 busy: false,
+                turn: 0,
                 next: None,
                 wait: Duration::ZERO,
             })),
@@ -223,18 +232,20 @@ impl<T: Clone + Send + 'static> Wire<T> {
             kept.last = None;
             kept.next = None;
             kept.wait = Duration::ZERO;
+            kept.busy = false;
+            kept.turn += 1;
         }
         let due = kept.next.is_none_or(|next| Instant::now() >= next);
         if due && !kept.busy {
             kept.busy = true;
-            let (slot, of) = (self.kept.clone(), of.to_owned());
+            let (slot, turn) = (self.kept.clone(), kept.turn);
             let run = move || {
                 let answer = ask();
                 let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
-                kept.busy = false;
-                if kept.of != of {
+                if kept.turn != turn {
                     return;
                 }
+                kept.busy = false;
                 kept.wait = match answer {
                     Some(answer) => {
                         kept.last = Some(answer);
@@ -257,6 +268,12 @@ impl<T: Clone + Send + 'static> Wire<T> {
             }
         }
         kept.last.clone()
+    }
+
+    /// Whether what was asked last was answered, and with nothing.
+    pub fn is_empty(&self) -> bool {
+        let kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        kept.last.is_none() && !kept.busy && kept.next.is_some()
     }
 }
 
@@ -318,5 +335,23 @@ mod tests {
         assert_eq!(wait("a", Some(1)), Some(1));
         assert_eq!(wait("a", Some(2)), Some(1));
         assert_eq!(wait("b", Some(3)), Some(3));
+    }
+
+    #[test]
+    fn a_slow_answer_to_an_old_question_is_thrown_away() {
+        let wire = Wire::<u32>::default();
+        let long = Duration::from_secs(60);
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(120));
+            Some(1)
+        };
+        assert_eq!(wire.poll("old", long, long, slow), None);
+        assert_eq!(wire.poll("new", long, long, || None), None);
+        // The new one does not wait for the old one.
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(wire.is_empty());
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(wire.poll("new", long, long, || Some(9)), None);
+        assert!(wire.is_empty());
     }
 }

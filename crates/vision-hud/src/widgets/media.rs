@@ -2,11 +2,14 @@
 use crate::{
     Facts, Paper,
     canvas::{Place, Ruler, fade},
-    card::{ACCENT, Bar, Card, Inks, SIGN, Seek, Song, slid},
+    card::{ACCENT, Bar, Card, Change, Inks, SIGN, Seek, Song, slid},
     cover::{Backdrop, Covers, adjusted},
     kind::{Content, Group, Kind, Pen, Set, Widget},
     look::Look,
-    lyrics, rows,
+    lyrics,
+    photo::Photo,
+    rows,
+    turn::Turn,
 };
 use std::sync::Arc;
 use vision_config::{Keybind, Opt, option::Choices};
@@ -37,6 +40,7 @@ pub static MEDIA: Kind = Kind::new(
             "cover": Opt::switch("Album cover") => true,
             "concentric": Opt::switch("Cover's corners follow the background's").needs("cover") => true,
             "round": Opt::slider("Cover's corner radius", 0.0, 19.0).step(1.0).unit(" px").needs("cover").only_without("concentric") => 6.0,
+            "turns": Opt::switch("Songs change softly").about("The cover and the names fade from one song to the next.") => true,
             "slide": Opt::dropdown("Long titles", &[("loop", "Go round"), ("back", "Go back and forth")]) => "loop",
             "buttons": Opt::dropdown("Buttons", &[("classic", "Classic"), ("material", "With circles behind them")]) => "classic",
             "cutout": Opt::switch("See-through play sign").about("The background shows through the sign on the play button.") => false,
@@ -136,6 +140,7 @@ struct Drawn {
     size: f32,
     /// Where its seek bar starts and how long it is.
     bar: (f32, f32),
+    change: Change,
 }
 
 #[derive(Default)]
@@ -145,6 +150,8 @@ struct Player {
     pop: Popped,
     /// The title and since when it is there.
     title: (String, f64),
+    words: Turn<(String, String)>,
+    picture: Turn<Option<Photo>>,
     drawn: Option<Drawn>,
 }
 
@@ -262,12 +269,24 @@ impl Widget for Player {
             (card.high() + 2.0 * INSET) * k,
         );
         let bar = (0.0, 0.0);
+        let soft = set.on("turns") && !facts.example;
+        let names = (song.title.clone(), song.artist.clone());
+        let (words, words_in) = self.words.look(&names, facts.now, soft);
+        let words = words.cloned();
+        let (cover, cover_in) = self.picture.look(&song.cover, facts.now, soft);
+        let change = Change {
+            words,
+            words_in,
+            cover: cover.cloned(),
+            cover_in,
+        };
         self.drawn = Some(Drawn {
             card,
             song,
             text,
             size: k,
             bar,
+            change,
         });
         Content::Own(size.0, size.1)
     }
@@ -302,7 +321,7 @@ impl Widget for Player {
         );
         let slid = slid(wide, text, facts.now - self.title.1, back);
         drawn.bar = card.bar(&paper.canvas.ruler(), paper.look, song, text);
-        card.draw(paper, song, text, (slid, back), mouse);
+        card.draw(paper, song, text, (slid, back), mouse, &drawn.change);
     }
 
     fn entered(&self) -> f32 {

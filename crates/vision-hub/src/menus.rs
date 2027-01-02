@@ -21,7 +21,7 @@ use crate::{
     ui::{Event, Memory, Mouse, Request, SLOW, Ui, id},
 };
 use scenes::Scene;
-use vision_hud::{cover::Covers, photo::Photo};
+use vision_hud::{cover::Covers, photo::Photo, turn::Turn as Fade};
 use vision_media::Now;
 
 pub use customize::Change;
@@ -203,6 +203,9 @@ pub struct Menus {
     pub(crate) pause: Pause,
     pub(crate) crash: crash::Crash,
     pub(crate) covers: Covers,
+    /// The names and the cover on their way from one song to the next.
+    pub(crate) names: Fade<(String, String)>,
+    pub(crate) picture: Fade<Option<Photo>>,
     pub(crate) frames: widgets::Frames,
     which: Option<Which>,
     /// Which of the last frame's things to press the keys are on.
@@ -219,6 +222,8 @@ impl Default for Menus {
             pause: Pause::default(),
             crash: crash::Crash::default(),
             covers: Covers::default(),
+            names: Fade::default(),
+            picture: Fade::default(),
             frames: widgets::Frames::default(),
             which: None,
             focus: None,

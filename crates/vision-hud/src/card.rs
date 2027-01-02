@@ -4,6 +4,7 @@ use crate::{
     Paper,
     canvas::{Align, Canvas, Rect, Ruler, blend, fade, inside},
     look::Look,
+    cover::fitted,
     photo::Photo,
 };
 use std::f32::consts::{PI, TAU};
@@ -29,6 +30,16 @@ pub struct Song {
     pub length: f64,
     pub can: Can,
     pub cover: Option<Photo>,
+}
+
+/// What was there before the song, and how far that one has come in, 0 to 1.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Change {
+    /// The title and the singer.
+    pub words: Option<(String, String)>,
+    pub words_in: f32,
+    pub cover: Option<Option<Photo>>,
+    pub cover_in: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -227,16 +238,38 @@ impl Card {
         text: f32,
         (slid, back): (f32, bool),
         mouse: Option<(f32, f32)>,
+        change: &Change,
     ) {
         let (left, top) = (self.text_at(), self.top());
         if self.cover {
-            self.draw_cover(paper, song, top);
+            if let Some(before) = &change.cover {
+                self.draw_cover(paper, before.as_ref(), top, 1.0 - change.cover_in);
+                self.draw_cover(paper, song.cover.as_ref(), top, change.cover_in);
+            } else {
+                self.draw_cover(paper, song.cover.as_ref(), top, 1.0);
+            }
         }
+        // The names of the song before leave upwards, and these follow them.
+        let arrived = match &change.words {
+            Some((title, artist)) => {
+                let (room, gone, up) = (text, 1.0 - change.words_in, -4.0 * change.words_in);
+                for (words, y, size, ink) in [
+                    (title, 4.2, TITLE, self.inks.title),
+                    (artist, 13.6, ARTIST, self.inks.artist),
+                ] {
+                    let words = paper.canvas.fit(&paper.look.cased(words), room, cut(paper.look, size));
+                    write(paper, &words, (left, top + y + up), size, fade(ink, gone));
+                }
+                change.words_in
+            }
+            None => 1.0,
+        };
+        let down = 4.0 * (1.0 - arrived);
         let look = paper.look;
         let title = look.cased(&song.title).into_owned();
         let wide = paper.canvas.width(&title, cut(look, TITLE));
         let line = |paper: &mut Paper, x: f32| {
-            write(paper, &title, (x, top + 4.2), TITLE, self.inks.title)
+            write(paper, &title, (x, top + 4.2 + down), TITLE, fade(self.inks.title, arrived))
         };
         if wide <= text {
             line(paper, left);
@@ -252,7 +285,7 @@ impl Card {
             let artist = paper
                 .canvas
                 .fit(&look.cased(&song.artist), text, cut(look, ARTIST));
-            write(paper, &artist, (left, top + 13.6), ARTIST, self.inks.artist);
+            write(paper, &artist, (left, top + 13.6 + down), ARTIST, fade(self.inks.artist, arrived));
         }
         for (i, command) in BUTTONS.into_iter().enumerate() {
             let on = able(song.can, command);
@@ -270,10 +303,12 @@ impl Card {
         }
     }
 
-    fn draw_cover(&self, paper: &mut Paper, song: &Song, top: f32) {
-        let (rect, ink) = ([0.0, top, COVER, COVER], self.inks.title);
-        if let Some(cover) = &song.cover {
-            return paper.canvas.photo(cover, [0.0, 0.0, 1.0, 1.0], rect, !0);
+    fn draw_cover(&self, paper: &mut Paper, cover: Option<&Photo>, top: f32, alpha: f32) {
+        let (rect, ink) = ([0.0, top, COVER, COVER], fade(self.inks.title, alpha));
+        if let Some(cover) = cover {
+            // A video's picture is wide: all of it shows, as big as there is room.
+            let rect = fitted((cover.width, cover.height), rect);
+            return paper.canvas.photo(cover, [0.0, 0.0, 1.0, 1.0], rect, fade(!0, alpha));
         }
         paper.canvas.rect(rect, self.round, fade(ink, 0.12));
         // A note.

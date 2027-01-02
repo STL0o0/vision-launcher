@@ -71,6 +71,7 @@ pub struct Found {
 choice! {
     /// The sites lyrics are asked of.
     pub enum Site {
+        Lrcred "lrcred" "lrc.red",
         Lrclib "lrclib" "LRCLIB",
         Netease "netease" "NetEase",
         Kugou "kugou" "KuGou",
@@ -291,7 +292,7 @@ fn read_lyrics_file(file: &str) -> Option<Lyrics> {
 }
 
 /// What players and uploaders write round a song's name.
-const EXTRAS: [&str; 21] = [
+const EXTRAS: [&str; 20] = [
     "official",
     "video",
     "audio",
@@ -311,7 +312,6 @@ const EXTRAS: [&str; 21] = [
     "prod",
     "with ",
     "from ",
-    "live at",
     "full version",
 ];
 
@@ -392,8 +392,55 @@ fn fits(script: Script, text: &str) -> bool {
     }
 }
 
+/// A site has this many seconds to answer: the next one is asked then.
+const PATIENCE: u64 = 6;
+
+fn answer(url: &str) -> Option<Json> {
+    serde_json::from_slice(&net::within(url, PATIENCE)?).ok()
+}
+
+fn written(url: &str) -> Option<String> {
+    String::from_utf8(net::within(url, PATIENCE)?).ok()
+}
+
 /// Another version of the same song may be this many seconds longer or shorter.
 const OFF: f64 = 3.0;
+
+/// Whether two names are the same but for signs, case and what stands in brackets.
+fn alike(a: &str, b: &str) -> bool {
+    let bare = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let (a, b) = (bare(&clean(a)), bare(&clean(b)));
+    !a.is_empty() && a == b
+}
+
+/// The one of lrc.red's `songs` that is what plays: its name, somebody who sings it, and its length.
+fn same_song<'a>(songs: &'a [Json], (title, artist): (&str, &str), seconds: f64) -> Option<&'a Json> {
+    let text = |song: &Json, key: &str| song[key].as_str().unwrap_or_default().to_lowercase();
+    let off = |song: &Json| (song["duration"].as_f64().unwrap_or(0.0) - seconds).abs();
+    let artist = artist.to_lowercase();
+    let sung = |song: &Json| {
+        let by = text(song, "artist");
+        !by.is_empty() && (by.contains(&artist) || artist.contains(&by))
+    };
+    let mut right: Vec<&Json> = songs.iter().filter(|s| alike(&text(s, "title"), title) && sung(s)).collect();
+    if seconds > 0.0 {
+        right.retain(|s| off(s) <= OFF);
+        right.sort_by(|a, b| off(a).total_cmp(&off(b)));
+    }
+    right.first().copied()
+}
+
+fn lrcred(song: (&str, &str), playing: &Playing) -> Option<Found> {
+    let ask = encode(&format!("{} {}", song.0, song.1));
+    let found = answer(&format!("https://lrc.red/search.json?q={ask}"))?;
+    let one = same_song(found["hits"].as_array()?, song, playing.length / 1000.0)?;
+    let id = one["isrc"].as_str().filter(|id| id.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+    Some(Found {
+        lyrics: Some(Arc::new(read_lrc(&written(&format!("https://lrc.red/s/{id}.lrc"))?)?)),
+        from: Site::Lrcred.label(),
+        ..Found::default()
+    })
+}
 
 fn lrclib((title, artist): (&str, &str), playing: &Playing, script: Script) -> Option<Found> {
     let seconds = playing.length / 1000.0;
@@ -424,12 +471,12 @@ fn lrclib((title, artist): (&str, &str), playing: &Playing, script: Script) -> O
         if !playing.album.is_empty() {
             url += &format!("&album_name={}", encode(&playing.album));
         }
-        let found = net::json(&url).as_ref().and_then(read);
+        let found = answer(&url).as_ref().and_then(read);
         if found.as_ref().is_some_and(|f| f.lyrics.is_some()) {
             return found;
         }
     }
-    let songs = net::json(&format!("https://lrclib.net/api/search?{ask}"))?;
+    let songs = answer(&format!("https://lrclib.net/api/search?{ask}"))?;
     let songs = songs
         .as_array()?
         .iter()
@@ -459,11 +506,11 @@ fn as_long<'a>(songs: &'a Json, key: &str, unit: f64, playing: &Playing) -> Opti
 fn netease((title, artist): (&str, &str), playing: &Playing, script: Script) -> Option<Found> {
     let ask = encode(&format!("{title} {artist}"));
     let url = format!("https://music.163.com/api/search/get?s={ask}&type=1&limit=10");
-    let found = net::json(&url)?;
+    let found = answer(&url)?;
     let song = as_long(&found["result"]["songs"], "duration", 1.0, playing)?;
     let id = song["id"].as_u64()?;
     let url = format!("https://music.163.com/api/song/lyric?id={id}&lv=1&rv=1&tv=-1");
-    let song = net::json(&url)?;
+    let song = answer(&url)?;
     let of = |key: &str| read_lrc(song[key]["lyric"].as_str()?);
     let latin = (script == Script::Latin).then(|| of("romalrc")).flatten();
     Some(Found {
@@ -478,13 +525,13 @@ fn kugou((title, artist): (&str, &str), playing: &Playing) -> Option<Found> {
     let url = format!(
         "https://mobileservice.kugou.com/api/v3/search/song?format=json&keyword={ask}&pagesize=10"
     );
-    let found = net::json(&url)?;
+    let found = answer(&url)?;
     let song = as_long(&found["data"]["info"], "duration", 1000.0, playing)?;
     let hash = song["hash"]
         .as_str()
         .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let url = format!("https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash={hash}");
-    let found = net::json(&url)?;
+    let found = answer(&url)?;
     let one = found["candidates"].get(0)?;
     let part = |key: &str| {
         let own = one[key].as_str().map(Into::into);
@@ -495,7 +542,7 @@ fn kugou((title, artist): (&str, &str), playing: &Playing) -> Option<Found> {
     let url = format!(
         "https://lyrics.kugou.com/download?ver=1&client=pc&id={id}&accesskey={key}&fmt=lrc&charset=utf8"
     );
-    let found = net::json(&url)?;
+    let found = answer(&url)?;
     let file = unbase64(found["content"].as_str()?)?;
     Some(Found {
         lyrics: Some(Arc::new(read_lrc(&String::from_utf8(file).ok()?)?)),
@@ -534,6 +581,11 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
 pub struct Search(net::Wire<Found>);
 
 impl Search {
+    /// Whether every site was asked and none knew the song.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// The lyrics of what plays, once `sites` were asked for them one after the other.
     pub fn get(&self, playing: &Playing, sites: &[Site], script: Script) -> Option<Found> {
         if playing.artist.is_empty() || sites.is_empty() {
@@ -552,6 +604,7 @@ impl Search {
             let mut plain = None;
             for site in sites {
                 let found = match site {
+                    Site::Lrcred => lrcred(song, &playing),
                     Site::Lrclib => lrclib(song, &playing, script),
                     Site::Netease => netease(song, &playing, script),
                     Site::Kugou => kugou(song, &playing),
@@ -656,6 +709,21 @@ mod tests {
                 && fits(Script::Own, "日本語")
                 && !fits(Script::Own, "abc")
         );
+    }
+
+    #[test]
+    fn a_remix_is_not_the_song() {
+        let hits = serde_json::json!([
+            {"isrc": "B", "title": "Lights (Remix)", "artist": "A Band, Somebody", "duration": 216.1},
+            {"isrc": "A", "title": "Lights", "artist": "A Band", "duration": 200.0},
+            {"isrc": "C", "title": "Lights", "artist": "Nobody", "duration": 200.0},
+        ]);
+        let hits = hits.as_array().unwrap();
+        let of = |title, artist, long| same_song(hits, (title, artist), long).map(|s| s["isrc"].as_str().unwrap());
+        assert_eq!(of("Lights", "A Band", 200.4), Some("A"));
+        assert_eq!(of("Lights (Remix)", "A Band", 216.0), Some("B"));
+        assert_eq!(of("Lights", "A Band", 216.0), None, "a live recording has other times");
+        assert_eq!(of("Lights", "a band", 0.0), Some("A"));
     }
 
     #[test]

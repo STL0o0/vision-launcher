@@ -22,6 +22,7 @@ pub mod run;
 #[cfg(test)]
 mod tests;
 pub mod text;
+pub mod turn;
 pub mod vanilla;
 pub mod widgets;
 

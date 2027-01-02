@@ -50,7 +50,7 @@ impl<K: PartialEq, V: Clone + Send + 'static> Later<K, V> {
     }
 }
 
-/// A cover ready to be drawn, square.
+/// A cover ready to be drawn: square, or as wide as a video's picture is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cover {
     pub photo: Photo,
@@ -73,14 +73,14 @@ impl Covers {
         let art = art.clone();
         self.0.get((art.clone(), (round * 1000.0) as u32), move || {
             let (w, h, rgba) = decode_image_bytes(&art.bytes).ok()?;
-            let (side, square) = squared(w, h, &rgba);
-            let (vivid, mean) = (vivid(&square), mean(&square));
+            let (w, h, rgba) = as_shown(w, h, rgba);
+            let (vivid, mean) = (vivid(&rgba), mean(&rgba));
             let ready = Ready {
                 most: 256,
                 round,
                 smooth: true,
             };
-            let photo = Photo::new(side, side, square, ready)?;
+            let photo = Photo::new(w, h, rgba, ready)?;
             Some(Cover { photo, vivid, mean })
         })
     }
@@ -132,6 +132,23 @@ impl Backdrop {
                 )
             })
     }
+}
+
+/// An album's picture that is nearly square is cut to be it; a video's stays whole.
+fn as_shown(w: u32, h: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
+    if w.max(h) * 100 > w.min(h) * 108 {
+        return (w, h, rgba);
+    }
+    let (side, square) = squared(w, h, &rgba);
+    (side, side, square)
+}
+
+/// A picture `w` by `h` as big as `area` allows, whole and in its middle.
+pub fn fitted((w, h): (u32, u32), [x, y, aw, ah]: [f32; 4]) -> [f32; 4] {
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+    let by = (aw / w).min(ah / h);
+    let (w, h) = (w * by, h * by);
+    [x + (aw - w) / 2.0, y + (ah - h) / 2.0, w, h]
 }
 
 /// The middle of a picture.
@@ -320,6 +337,15 @@ pub fn adjusted(argb: u32, saturation: f32, light: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wide_picture_is_shown_whole() {
+        assert_eq!(fitted((1280, 720), [0.0, 0.0, 160.0, 160.0]), [0.0, 35.0, 160.0, 90.0]);
+        assert_eq!(fitted((1280, 720), [10.0, 0.0, 320.0, 180.0]), [10.0, 0.0, 320.0, 180.0]);
+        assert_eq!(fitted((300, 300), [0.0, 0.0, 320.0, 180.0]), [70.0, 0.0, 180.0, 180.0]);
+        assert_eq!(as_shown(160, 90, vec![0; 160 * 90 * 4]).0, 160);
+        assert_eq!(as_shown(102, 100, vec![0; 102 * 100 * 4]).0, 100);
+    }
 
     #[test]
     fn a_cover_lends_its_strongest_colour() {

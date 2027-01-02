@@ -5,6 +5,7 @@ use crate::{
     ui::{Ui, id},
     widgets::Field,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
 use vision_config::{
     Colour,
     colour::{from_hsva, parse_hex, to_hsva},
@@ -17,6 +18,8 @@ pub const WIDTH: f32 = 292.0;
 /// saturation are remembered here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picker {
+    /// Its hex field is this one's alone, so that what was typed for a colour never shows for another.
+    of: u64,
     hsva: [f32; 4],
     /// Which end of a gradient is being picked.
     end: bool,
@@ -26,11 +29,28 @@ pub struct Picker {
 impl Picker {
     pub fn new(colour: Colour) -> Self {
         Self {
+            of: fresh(),
             hsva: to_hsva(colour.argb),
             end: false,
             last: colour.argb,
         }
     }
+}
+
+fn fresh() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The colour that was typed. Without an opacity of its own it keeps that of `now`.
+fn typed(text: &str, now: u32, alpha: bool) -> Option<u32> {
+    let colour = parse_hex(text)?;
+    let whole = text.trim().trim_start_matches('#').len() == 8;
+    Some(match (alpha, whole) {
+        (true, true) => colour,
+        (true, false) => colour & 0x00FF_FFFF | now & 0xFF00_0000,
+        (false, _) => colour | 0xFF00_0000,
+    })
 }
 
 /// Shows `colour` over a chequerboard where it is see-through.
@@ -171,6 +191,7 @@ fn parts(
         let grey = s == 0.0 || v == 0.0;
         picker.hsva = [if grey { picker.hsva[0] } else { h }, s, v, a];
         picker.last = now;
+        picker.of = fresh();
     }
     let [mut h, mut s, mut v, mut a] = picker.hsva;
 
@@ -230,12 +251,14 @@ fn parts(
         ..Field::default()
     };
     let hex = [left + 42.0, at, w - 42.0, 38.0];
-    let (out, text) = ui.field(id((of, "hex")), hex, &shown, "", look, true);
+    let (out, text) = ui.field(id((of, "hex", picker.of)), hex, &shown, "", look, true);
     if out.changed
-        && let Some(typed) = parse_hex(&text)
+        && let Some(new) = typed(&text, now, alpha)
     {
-        argb = if alpha { typed } else { typed | 0xFF00_0000 };
-        picker.last = argb.wrapping_add(1);
+        argb = new;
+        let [hue, s, v, a] = to_hsva(argb);
+        picker.hsva = [if s == 0.0 || v == 0.0 { h } else { hue }, s, v, a];
+        picker.last = argb;
     } else {
         picker.hsva = [h, s, v, a];
         picker.last = argb;
@@ -246,4 +269,32 @@ fn parts(
         new.argb = argb;
     }
     (new != colour).then_some(new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typed_colour_keeps_its_opacity() {
+        let half = 0x8012_A4D7;
+        assert_eq!(typed("#FF0000", half, true), Some(0x80FF_0000));
+        assert_eq!(typed("#8012A4D7", 0xFF00_0000, true), Some(half));
+        assert_eq!(typed("00F", half, true), Some(0x8000_00FF));
+        assert_eq!(typed("#0000FF", half, false), Some(0xFF00_00FF));
+        assert_eq!(typed("#12A4D", half, true), None);
+    }
+
+    #[test]
+    fn two_colours_never_share_what_was_typed() {
+        let colour = Colour::new(0xFFFF_0000);
+        assert_ne!(Picker::new(colour).of, Picker::new(colour).of);
+    }
+
+    #[test]
+    fn every_channel_survives_the_picker() {
+        for argb in [0xFFFF_0000, 0xFF00_00FF, 0x8012_A4D7] {
+            assert_eq!(from_hsva(to_hsva(argb)), argb, "{argb:08X}");
+        }
+    }
 }

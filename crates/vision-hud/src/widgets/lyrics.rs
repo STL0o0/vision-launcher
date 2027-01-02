@@ -40,8 +40,9 @@ pub static LYRICS: Kind = Kind::new(
             "motion": Opt::switch("Words move").needs("by_word") => true,
             "glow": Opt::switch("Words glow").needs("by_word") => true,
             "offset": Opt::slider("Earlier or later", -2000.0, 2000.0).step(50.0).unit(" ms").about("Turn it up when the words come too late.") => 0.0,
-            "plain": Opt::switch("Show lyrics without times").about("When there are no others. They go by at a steady pace.") => false,
-            "sites": Opt::new("Sites", sites).about("Where the words are looked for, the upper one first. NetEase and KuGou know more songs from Asia.").at("General", "Search") => &["lrclib"][..],
+            "plain": Opt::switch("Show lyrics without times").about("When there are no others. They go by at a steady pace.") => true,
+            "none": Opt::switch("Say when there are none").about("Once every site was asked.") => true,
+            "sites": Opt::new("Sites", sites).about("Where the words are looked for, the upper one first. NetEase and KuGou know more songs from Asia.").at("General", "Search") => &["lrcred", "lrclib"][..],
             "script": Opt::dropdown("Writing", Script::CHOICES).about("For languages like Japanese.").at("General", "Search") => "any",
             "credit": Opt::switch("Say which site they are from").at("General", "Search") => false,
             "text_from": Opt::dropdown("Text", TEXTS).at("General", "Colours") => "text",
@@ -161,6 +162,12 @@ fn example() -> &'static Arc<Song> {
     static SONG: OnceLock<Arc<Song>> = OnceLock::new();
     const FILE: &str = "[00:00.40]Lyrics follow along\n[00:03.00]word by word as you listen\n[00:09.30]synced to your music";
     SONG.get_or_init(|| Arc::new(read_lrc(FILE).unwrap_or_default()))
+}
+
+/// What stands there for a song no site knows.
+fn unavailable() -> &'static Arc<Song> {
+    static SONG: OnceLock<Arc<Song>> = OnceLock::new();
+    SONG.get_or_init(|| Arc::new(Song::spread(&["Lyrics unavailable".into()], 1e9).unwrap_or_default()))
 }
 const EXAMPLE_LONG: f64 = 14_000.0;
 
@@ -299,7 +306,12 @@ impl Lyrics {
         let script = Script::ALL[set.pick("script", Script::CHOICES)];
         let found = self.search.get(&now.playing, &sites, script);
         let at = now.position + f64::from(set.num("offset"));
-        let Some(found) = found else { return made_up() };
+        let Some(found) = found else {
+            if !shown && set.on("none") && self.search.is_empty() {
+                return Some((unavailable().clone(), 0.0, true, ""));
+            }
+            return made_up();
+        };
         if let Some(song) = found.lyrics {
             return Some((song, at, false, found.from));
         }

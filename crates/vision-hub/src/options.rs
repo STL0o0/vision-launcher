@@ -825,6 +825,11 @@ impl Hub {
         let words = match (colour.chroma, colour.gradient) {
             (true, _) => "Chroma".to_owned(),
             (_, true) => "Gradient".to_owned(),
+            _ if colour.alpha() < 255 => format!(
+                "#{:06X} {:.0}%",
+                colour.argb & 0xFF_FFFF,
+                f32::from(colour.alpha() as u8) / 2.55
+            ),
             _ => format!("#{:06X}", colour.argb & 0xFF_FFFF),
         };
         let mid = rect[1] + rect[3] / 2.0;

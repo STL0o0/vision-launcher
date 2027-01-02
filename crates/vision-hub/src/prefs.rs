@@ -116,7 +116,7 @@ settings! {
         blink: bool = true =>
             Opt::switch("Loading blinks").about("While the game loads a world or a texture pack the screen closes like an eye, and opens when it is done. Off has the game's own loading screens.").at("General", "Look"),
         glows: bool = true =>
-            Opt::switch("Background lights").about("Soft lights in the accent colour behind the menu.").at("General", "Look"),
+            Opt::switch("Background light").about("A soft light in the accent colour that follows your mouse.").keywords(&["glow", "cursor"]).at("General", "Look"),
         blur: f32 = 10.0 =>
             Opt::slider("Background blur", 0.0, 20.0).step(1.0).unit(" px").at("General", "Look"),
         sounds: bool = true =>
@@ -172,6 +172,8 @@ settings! {
             Opt::switch("Clock").at("Pause menu", "Cards"),
         card_media: bool = true =>
             Opt::switch("Media player").about("What Spotify or any other app plays.").at("Pause menu", "Cards"),
+        song_turns: bool = true =>
+            Opt::switch("Songs change softly").about("In the lobby and the pause menu. The HUD's player has a switch of its own.").keywords(&["media player", "transition", "cover"]).at("General", "Look"),
         card_time: bool = false =>
             Opt::switch("Playtime").at("Pause menu", "Cards"),
         card_speed: bool = false =>
