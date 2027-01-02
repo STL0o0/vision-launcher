@@ -23,11 +23,44 @@ impl WhilePlaying {
 impl std::fmt::Display for WhilePlaying {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::KeepVisible => "Keep visible",
-            Self::Minimize => "Minimize while playing",
-            Self::Close => "Close completely",
+            Self::KeepVisible => "Keep Launcher open",
+            Self::Minimize => "Minimize Launcher",
+            Self::Close => "Close Launcher",
         })
     }
+}
+
+/// What the launcher opens with
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartPage {
+    #[default]
+    Home,
+    Worlds,
+    Versions,
+}
+
+impl StartPage {
+    pub const ALL: [Self; 3] = [Self::Home, Self::Worlds, Self::Versions];
+}
+
+impl std::fmt::Display for StartPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Home => "Home",
+            Self::Worlds => "All worlds",
+            Self::Versions => "Versions",
+        })
+    }
+}
+
+/// Where the launcher's window was
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +76,15 @@ pub struct Settings {
     /// Pages glide in and buttons move
     pub animations: bool,
     pub while_playing: WhilePlaying,
+    /// More than one game at a time
+    pub many_games: bool,
+    pub start_page: StartPage,
+    pub remember_window: bool,
+    pub place: Option<Place>,
+    /// The size of everything in the launcher, in percent
+    pub scale: u32,
+    /// Quick Setup was finished or skipped
+    pub set_up: bool,
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
@@ -62,6 +104,12 @@ impl Default for Settings {
             auto_update: true,
             animations: true,
             while_playing: WhilePlaying::default(),
+            many_games: false,
+            start_page: StartPage::default(),
+            remember_window: true,
+            place: None,
+            scale: 100,
+            set_up: false,
             fullscreen: false,
             width: 1280,
             height: 720,
@@ -84,7 +132,14 @@ impl Settings {
         let Ok(bytes) = std::fs::read(path) else {
             return Self::default();
         };
-        serde_json::from_slice(&bytes).unwrap_or_else(|err| {
+        let read = serde_json::from_slice::<serde_json::Value>(&bytes).and_then(|mut saved| {
+            // Somebody who used Vision before there was a Quick Setup doesn't need one
+            if let Some(saved) = saved.as_object_mut() {
+                saved.entry("set_up").or_insert(true.into());
+            }
+            serde_json::from_value(saved)
+        });
+        read.unwrap_or_else(|err| {
             let aside = path.with_extension("json.corrupt");
             tracing::warn!(%err, aside = %aside.display(), "settings are damaged; using defaults");
             let _ = std::fs::rename(path, aside);
@@ -136,6 +191,8 @@ mod tests {
         std::fs::write(&path, r#"{"fullscreen": true, "from_the_future": 1}"#).unwrap();
         let expected = Settings {
             fullscreen: true,
+            // A file from before Quick Setup: nobody who knows Vision is asked again
+            set_up: true,
             ..Settings::default()
         };
         assert_eq!(Settings::load_from(&path), expected);

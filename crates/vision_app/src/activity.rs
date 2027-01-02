@@ -20,7 +20,9 @@ pub struct Step {
 #[derive(Debug, Clone, Default)]
 pub struct Activity {
     /// Only set when it changed since the last snapshot
-    pub stage: Option<LaunchStage>,
+    pub stage: Option<(i64, LaunchStage)>,
+    /// A game whose window opened, even when more was said after it
+    pub opened: Option<i64>,
     pub step: Option<Step>,
     pub error: Option<String>,
 }
@@ -113,7 +115,12 @@ impl Tracker {
     fn apply(&mut self, event: Event, out: &mut Activity) {
         match event {
             Event::Progress(ProgressEvent::Grouped(event)) => self.progress(event),
-            Event::Game(GameEvent::Stage { stage, .. }) => out.stage = Some(stage),
+            Event::Game(GameEvent::Stage { cluster_id, stage }) => {
+                out.stage = Some((cluster_id, stage));
+                if stage == LaunchStage::Running {
+                    out.opened = Some(cluster_id);
+                }
+            }
             Event::Notification(Notification::Message(message)) => {
                 if message.level == Level::Error {
                     out.error = Some(format!("{}. {}", message.title, message.body));

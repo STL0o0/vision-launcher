@@ -449,7 +449,7 @@ impl canvas::Program<Message> for Petals {
 /// Petals in front of the picture, which rest while a game needs the computer
 pub fn petals(app: &App) -> Element<'_, Message> {
     let (c, _) = app.coming(app.coming.page, 0);
-    let fall = c.motion && app.stage.is_none() && !app.updating;
+    let fall = c.motion && !app.playing() && !app.updating;
     Canvas::new(Petals { c, fall }).width(Fill).height(Fill).into()
 }
 

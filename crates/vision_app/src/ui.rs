@@ -528,6 +528,67 @@ pub fn dropdown<'a, T: ToString + PartialEq + Clone + 'a>(
         .into()
 }
 
+/// A few choices side by side: what each says, whether it is the one, and what picks it
+pub fn segments<'a>(
+    c: Colors,
+    choices: impl Iterator<Item = (&'a str, bool, Message)>,
+) -> Element<'a, Message> {
+    let mut all = iced::widget::row![].spacing(2);
+    for (label, on, message) in choices {
+        let ink = if on { c.on_accent } else { c.text };
+        all = all.push(
+            button(text(label).size(13).font(medium()).color(ink))
+                .padding([7, 13])
+                .on_press(message)
+                .style(move |_, status| button::Style {
+                    background: match status {
+                        _ if on => Some(c.accent.into()),
+                        button::Status::Hovered | button::Status::Pressed => Some(fade(c.text, 0.08).into()),
+                        _ => None,
+                    },
+                    border: Border::default().rounded(c.corner(7.0)),
+                    ..button::Style::default()
+                }),
+        );
+    }
+    container(all)
+        .padding(3)
+        .style(move |_| container::Style {
+            background: Some(c.component.into()),
+            border: border(c.border, c.corner(10.0)),
+            ..container::Style::default()
+        })
+        .into()
+}
+
+pub fn slide<'a>(
+    c: Colors,
+    range: std::ops::RangeInclusive<f32>,
+    value: f32,
+    step: f32,
+    width: impl Into<Length>,
+    change: impl Fn(f32) -> Message + 'a,
+) -> Element<'a, Message> {
+    use iced::widget::slider;
+    slider(range, value, change)
+        .step(step)
+        .width(width)
+        .style(move |_, _| slider::Style {
+            rail: slider::Rail {
+                backgrounds: (c.accent.into(), c.component.into()),
+                width: 5.0,
+                border: Border::default().rounded(c.corner(3.0)),
+            },
+            handle: slider::Handle {
+                shape: slider::HandleShape::Circle { radius: 8.0 },
+                background: c.text.into(),
+                border_width: 0.0,
+                border_color: Color::TRANSPARENT,
+            },
+        })
+        .into()
+}
+
 pub fn bar<'a>(c: Colors, track: Color, fraction: f32) -> Element<'a, Message> {
     motion::bar(c, fraction, track, c.accent, space().width(Length::Fill).height(6))
 }

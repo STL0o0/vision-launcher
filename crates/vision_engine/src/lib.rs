@@ -1,13 +1,16 @@
 //! Vision's core. The interface owns a [`Launcher`] and reads its events; nothing in here
 //! knows how anything is drawn.
 
+pub mod console;
 pub mod look;
 pub mod horizon;
 mod horizon_mods;
 mod java_store;
 mod launch;
+pub mod sessions;
 pub mod settings;
 pub mod storage;
+pub mod tweaks;
 pub mod update;
 pub mod versions;
 pub mod worlds;
@@ -22,7 +25,7 @@ use vision_java::JavaService;
 use vision_mc::{McCtx, MetadataStore};
 use vision_net::{NetConfig, RequestClient};
 
-pub use launch::{INSTANCE, instance_dir, log_file, use_instance, vision_dir};
+pub use launch::{instance_dir, use_instance, vision_dir};
 pub use settings::Settings;
 
 #[derive(Debug, thiserror::Error)]
@@ -45,7 +48,9 @@ pub enum EngineError {
     Hook(&'static str, String),
     #[error("The game could not start: {0}")]
     Spawn(String),
-    #[error("The game closed with an error ({0}). The game log has the details.")]
+    #[error("The game closed before its window opened ({0}). The console says why.")]
+    NotStarted(std::process::ExitStatus),
+    #[error("The game closed with an error ({0}). The console has the details.")]
     Crashed(std::process::ExitStatus),
     #[error(transparent)]
     Auth(#[from] vision_auth::AuthError),

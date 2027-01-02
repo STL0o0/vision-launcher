@@ -156,8 +156,25 @@ fn bar(app: &App) -> Element<'_, Message> {
 
     let mut end = row![].spacing(4).align_y(Center);
     if matches!(app.news, News::Restart(_)) {
-        let ready = app.stage.is_none().then_some(Message::Restart);
+        let ready = (!app.playing()).then_some(Message::Restart);
         end = end.push(action(c, "Update", Kind::Primary, ready)).push(space().width(6));
+    }
+    if app.page != Page::Console && app.setup.is_none() {
+        let way = |label, message| {
+            button(text(label).size(13).font(cut(Weight::Medium)).color(ink))
+                .padding([8, 12])
+                .on_press(message)
+                .style(move |_, status| button::Style {
+                    background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+                        .then(|| fade(ink, 0.12).into()),
+                    border: Border::default().rounded(c.corner(8.0)),
+                    ..button::Style::default()
+                })
+        };
+        end = end
+            .push(way("Console", Message::Console(None)))
+            .push(way("Join Discord", Message::Discord))
+            .push(space().width(6));
     }
     // Only there when something was said
     if !app.notes.is_empty() {
@@ -310,11 +327,11 @@ fn edges<'a>() -> Element<'a, Message> {
 
 pub fn frame<'a>(app: &'a App, page: Element<'a, Message>) -> Element<'a, Message> {
     let mut layers = stack![backdrop(app)].width(Fill).height(Fill);
-    if app.page == Page::Home {
+    if app.page == Page::Home && app.setup.is_none() {
         layers = layers.push(rope::petals(app)).push(rope::view(app));
     }
     // The settings have their own way round and need the room
-    if !matches!(app.page, Page::Settings(_)) {
+    if !matches!(app.page, Page::Settings(_)) && app.setup.is_none() {
         layers = layers.push(nav(app));
     }
     // Over the others, for the versions that open there

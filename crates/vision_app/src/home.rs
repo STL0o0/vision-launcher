@@ -43,9 +43,9 @@ fn start_words(app: &App) -> (&'static str, &'static str) {
 /// What Play starts, and what it says while it can't
 fn launch_state(app: &App) -> (&'static str, Option<Message>) {
     match (app.stage, app.active_account()) {
-        (Some(LaunchStage::Running), _) => ("Playing", None),
         (Some(_), _) => ("Starting…", None),
         (None, _) if app.updating => ("Updating…", None),
+        (None, _) if !app.games.is_empty() && !app.settings.many_games => ("Show game", Some(Message::Play)),
         (None, Some(account)) if !account.needs_sign_in() => ("Play", Some(Message::Play)),
         (None, _) => (
             "Sign in to play",
@@ -83,8 +83,12 @@ pub fn progress(app: &App, c: Colors, ink: Color) -> Option<Element<'_, Message>
             .spacing(8)
             .into(),
         ),
-        (_, Some(LaunchStage::Running)) => note("The game is running."),
+        (_, Some(LaunchStage::Launching)) => note("The game is opening…"),
         (_, Some(_)) => note("Checking your account and game files…"),
+        (_, None) if app.games.len() == 1 => note("The game is open."),
+        (_, None) if !app.games.is_empty() => {
+            Some(text(format!("{} games are open.", app.games.len())).size(13).color(fade(ink, 0.75)).into())
+        }
         (_, None) if vision_engine::horizon::installed_build().is_none() => {
             note("The first launch downloads Minecraft and the game engine.")
         }
@@ -122,6 +126,31 @@ fn play(app: &App, c: Colors) -> Element<'_, Message> {
     motion::grow(Colors { motion: c.motion && ready, ..c }, button)
 }
 
+/// Stops a start that still gets its files, so that nobody is stuck with it
+fn cancel(app: &App, c: Colors) -> Element<'_, Message> {
+    if !matches!(app.stage, Some(LaunchStage::Checking | LaunchStage::Downloading)) {
+        return space().into();
+    }
+    button(container(text("Cancel").size(15).font(cut(Weight::Medium)).color(c.text)).center_y(Fill))
+        .padding([0, 20])
+        .height(62)
+        .on_press(Message::Cancel)
+        .style(move |_, status| panel_style(c, 14.0, status))
+        .into()
+}
+
+/// What to do about a game that did not start or crashed
+fn after_failing<'a>(c: Colors, id: i64) -> Element<'a, Message> {
+    use crate::ui::{Kind, action};
+    let buttons = row![
+        action(c, "Retry", Kind::Primary, Some(Message::Play)),
+        action(c, "View in Console", Kind::Secondary, Some(Message::Console(Some(id)))),
+        action(c, "Get help on Discord", Kind::Secondary, Some(Message::Discord)),
+    ]
+    .spacing(8);
+    container(buttons).padding(Padding::ZERO.left(4).bottom(2)).into()
+}
+
 /// The version beside Play, which opens the others
 fn version_button(app: &App, c: Colors) -> Element<'_, Message> {
     let words = column![
@@ -136,7 +165,7 @@ fn version_button(app: &App, c: Colors) -> Element<'_, Message> {
     button(container(content).center_y(Fill))
         .padding([0, 20])
         .height(62)
-        .on_press_maybe(app.stage.is_none().then_some(Message::ToggleVersions))
+        .on_press_maybe((!app.playing()).then_some(Message::ToggleVersions))
         .style(move |_, status| panel_style(c, 14.0, status))
         .into()
 }
@@ -329,11 +358,21 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
     let left = left
         .push(space().height(4))
-        .push(row![play(app, page), version_button(app, page)].spacing(10));
+        .push(row![play(app, page), version_button(app, page), cancel(app, page)].spacing(10));
 
     let mut front = column![];
     if let Some(error) = &app.error {
-        front = front.push(notice(app.colors(), error, app.colors().danger));
+        // On a panel of its own: the picture behind it may be as bright as the words
+        let c = app.colors();
+        let mut said = column![notice(c, error, c.danger)].spacing(10);
+        if let Some(id) = app.failed {
+            said = said.push(after_failing(c, id));
+        }
+        front = front.push(container(said).padding(10).max_width(760).style(move |_| container::Style {
+            background: Some(c.elevated.into()),
+            border: border(c.border, c.corner(16.0)),
+            ..container::Style::default()
+        }));
     }
     let front = front
         .push(space::vertical())

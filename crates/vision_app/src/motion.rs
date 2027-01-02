@@ -154,17 +154,6 @@ pub fn switch<'a>(c: Colors, on: bool, content: impl Into<Element<'a, Message>>)
     motion(c, Effect::Switch(on), content)
 }
 
-/// `at` counts the content's children
-pub fn mark<'a>(
-    c: Colors,
-    at: Option<usize>,
-    fill: Color,
-    border: Border,
-    content: impl Into<Element<'a, Message>>,
-) -> Element<'a, Message> {
-    motion(c, Effect::Mark { at, fill, border, line: false }, content)
-}
-
 pub fn underline<'a>(c: Colors, at: Option<usize>, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     let border = Border::default().rounded(c.corner(1.0));
     motion(c, Effect::Mark { at, fill: c.text, border, line: true }, content)

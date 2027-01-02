@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use interfrost::api::minecraft::{DownloadType, VersionInfo};
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use vision_auth::MinecraftAccount;
 use vision_common::paths;
@@ -233,6 +233,8 @@ pub async fn prepare(
     };
     polyio::create_dir_all(&resources).await?;
 
+    // It reads thousands of files: without a name of its own this looks like a download that stands still
+    let checking = progress.child("Checking the game's files", 1, TaskCategory::Packages);
     let check = quiet(&preparer)
         .arg("--check")
         .arg("--output")
@@ -241,6 +243,7 @@ pub async fn prepare(
         .output()
         .await
         .map_err(|err| horizon(format!("could not run horizon-prepare: {err}")))?;
+    checking.finish();
     if !check.status.success() {
         tracing::info!(
             gaps = %String::from_utf8_lossy(&check.stdout),
@@ -333,6 +336,13 @@ async fn run_prepare(
         .spawn()
         .map_err(|err| format!("could not run horizon-prepare: {err}"))?;
 
+    // Read beside the other one: a program waits for good once a pipe that nobody reads is full
+    let mut stderr = process.stderr.take().expect("piped stderr");
+    let said = tokio::spawn(async move {
+        let mut said = Vec::new();
+        let _ = stderr.read_to_end(&mut said).await;
+        said
+    });
     let stdout = process.stdout.take().expect("piped stdout");
     let mut lines = BufReader::new(stdout).lines();
     let mut failure = None;
@@ -350,15 +360,13 @@ async fn run_prepare(
             failure = Some(error);
         }
     }
-    let output = process
-        .wait_with_output()
-        .await
-        .map_err(|err| format!("horizon-prepare stopped: {err}"))?;
-    if output.status.success() {
+    let status = process.wait().await.map_err(|err| format!("horizon-prepare stopped: {err}"))?;
+    let said = said.await.unwrap_or_default();
+    if status.success() {
         return Ok(());
     }
     Err(failure.unwrap_or_else(|| {
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&said)
             .lines()
             .last()
             .unwrap_or("unknown error")

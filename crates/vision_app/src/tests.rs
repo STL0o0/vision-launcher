@@ -14,7 +14,7 @@ fn app() -> App {
     });
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (launcher, _events) = runtime.block_on(Launcher::load()).unwrap();
-    App::new(launcher, Settings::default())
+    App::new(launcher, Settings { set_up: true, ..Settings::default() })
 }
 
 fn account(name: &str) -> MinecraftAccount {
@@ -87,22 +87,13 @@ fn without_an_account_play_leads_to_sign_in() {
 }
 
 #[test]
-fn every_tab_opens_from_the_sidebar() {
+fn every_tab_opens_from_the_top() {
     let mut app = app();
-    app.page = Page::Settings(Tab::Launcher);
-    click(&mut app, "Launcher settings");
-    assert_eq!(app.page, Page::Settings(Tab::Launcher));
-    shot(&app, "settings-launcher");
-    for tab in [
-        Tab::Java,
-        Tab::Storage,
-        Tab::Appearance,
-        Tab::Minecraft,
-        Tab::Accounts,
-    ] {
-        click(&mut app, tab.title());
+    app.page = Page::Settings(Tab::Help);
+    for tab in Tab::ALL {
+        click(&mut app, tab.label());
         assert_eq!(app.page, Page::Settings(tab));
-        shot(&app, &format!("settings-{}", tab.label().to_lowercase()));
+        shot(&app, &format!("settings-{}", tab.label().split(' ').next().unwrap().to_lowercase()));
     }
 }
 
@@ -110,11 +101,21 @@ fn every_tab_opens_from_the_sidebar() {
 fn search_finds_settings_on_other_tabs() {
     let mut app = app();
     app.page = Page::Settings(Tab::Launcher);
-    let _ = app.update(Message::Search("resol".to_owned()));
-    let mut screen = screen(&app);
-    assert!(screen.find("Resolution").is_ok());
-    assert!(screen.find("Start maximized").is_err());
-    drop(screen);
+    for (words, found) in [
+        ("shield", "Shield height"),
+        ("pause menu", "Pause menu"),
+        ("close after launch", "After Minecraft starts"),
+        ("console", "Open Console"),
+        ("discord", "Ask for help on Discord"),
+        ("support", "Vision Discord"),
+        ("texture", "Resource packs"),
+        ("resolution", "Window size"),
+    ] {
+        let _ = app.update(Message::Search(words.to_owned()));
+        let mut screen = screen(&app);
+        assert!(screen.find(found).is_ok(), "{words}");
+        assert!(screen.find("Start maximized").is_err());
+    }
     shot(&app, "settings-search");
 }
 
@@ -178,22 +179,24 @@ fn a_launch_shows_progress_and_ends_with_its_error() {
     assert_eq!(app.stage, Some(LaunchStage::Checking));
 
     let _ = app.update(Message::Activity(Activity {
-        stage: Some(LaunchStage::Downloading),
+        stage: app.starting.as_ref().map(|(id, _)| (*id, LaunchStage::Downloading)),
         step: Some(Step {
             label: "Downloading assets".to_owned(),
             fraction: 0.42,
         }),
-        error: None,
+        ..Activity::default()
     }));
     assert!(screen(&app).find("42%").is_ok());
     shot(&app, "home-downloading");
 
-    let _ = app.update(Message::GameEnded(Err("It broke.".to_owned())));
+    let id = app.starting.as_ref().unwrap().0;
+    let _ = app.update(Message::GameEnded(id, Err("It broke.".to_owned())));
     assert_eq!(app.stage, None);
+    assert!(screen(&app).find("Retry").is_ok() && screen(&app).find("View in Console").is_ok());
     assert!(screen(&app).find("It broke.").is_ok());
     // The exit event can arrive after the result
     let _ = app.update(Message::Activity(Activity {
-        stage: Some(LaunchStage::Launching),
+        stage: Some((id, LaunchStage::Launching)),
         ..Activity::default()
     }));
     assert_eq!(app.stage, None);
@@ -274,7 +277,7 @@ fn a_picked_world_is_the_one_that_launches() {
 
     // A world deleted in the game is no longer picked
     let _ = app.update(Message::Pick(Some("Harbour".to_owned())));
-    let _ = app.update(Message::GameEnded(Ok(())));
+    let _ = app.update(Message::GameEnded(1, Ok(())));
     assert_eq!(app.pick, None);
 }
 
@@ -292,7 +295,7 @@ fn every_page_has_a_way_to_the_others() {
     }
     app.page = Page::Screenshots;
     shot(&app, "screenshots");
-    let _ = app.update(Message::Open(Page::Settings(Tab::Java)));
+    let _ = app.update(Message::Open(Page::Settings(Tab::Files)));
     click(&mut app, "Back to Pictures");
     assert_eq!(app.page, Page::Screenshots);
 }
@@ -300,7 +303,7 @@ fn every_page_has_a_way_to_the_others() {
 #[test]
 fn errors_stay_under_the_bell() {
     let mut app = app();
-    let _ = app.update(Message::GameEnded(Err("It broke.".to_owned())));
+    let _ = app.update(Message::GameEnded(1, Err("It broke.".to_owned())));
     let _ = app.update(Message::DismissError);
     assert!(app.unread);
     assert!(screen(&app).find("It broke.").is_err());
@@ -346,7 +349,7 @@ fn updates_are_found_and_wait_for_a_restart() {
     assert!(screen(&app).find("Version 9.9.9 is ready.").is_ok());
     assert!(screen(&app).find("Update").is_ok());
     shot(&app, "updates-ready");
-    app.stage = Some(LaunchStage::Running);
+    app.games = vec![game(1)];
     let _ = app.update(Message::Restart);
     assert!(app.error.is_none(), "not while a game runs");
 }
@@ -431,4 +434,109 @@ fn a_chosen_world_always_has_its_photo() {
     }
     app.pick = None;
     assert!(rope::middle(&app, None, 960.0).is_some());
+}
+
+fn game(id: i64) -> Session {
+    Session {
+        id,
+        profile: "Vision, newest".to_owned(),
+        pid: u32::MAX - 1,
+        program: PathBuf::from("horizon-client"),
+        ready: true,
+        ended: false,
+        error: None,
+    }
+}
+
+fn signed_in() -> App {
+    let mut app = app();
+    let player = account("Steve");
+    let _ = app.update(Message::AccountsLoaded(vec![player.clone()], Some(player.id)));
+    app
+}
+
+#[test]
+fn many_presses_start_one_game_and_it_can_be_cancelled() {
+    let mut app = signed_in();
+    let _ = app.update(Message::Play);
+    let first = app.starting.as_ref().unwrap().0;
+    for _ in 0..5 {
+        let _ = app.update(Message::Play);
+    }
+    assert_eq!(app.starting.as_ref().unwrap().0, first);
+    click(&mut app, "Cancel");
+    assert!(app.stage.is_none() && app.starting.is_none());
+    assert!(screen(&app).find("Play").is_ok());
+}
+
+#[test]
+fn more_games_only_when_they_are_allowed() {
+    let mut app = signed_in();
+    app.games = vec![game(1)];
+    assert!(screen(&app).find("Show game").is_ok());
+    let _ = app.update(Message::Play);
+    assert!(app.stage.is_none(), "the open one is shown instead");
+    let _ = app.update(Message::DismissError);
+
+    app.settings.many_games = true;
+    assert!(screen(&app).find("Play").is_ok());
+    shot(&app, "home-playing");
+    let _ = app.update(Message::Play);
+    assert_eq!(app.stage, Some(LaunchStage::Checking));
+    let id = app.starting.as_ref().unwrap().0;
+    let _ = app.update(Message::GameEnded(1, Ok(())));
+    assert!(app.stage.is_some(), "the other one still starts");
+    let _ = app.update(Message::GameEnded(id, Ok(())));
+    app.games = vec![game(2), game(3)];
+
+    // Turned off while two are open: no third one until both are closed
+    app.settings.many_games = false;
+    let _ = app.update(Message::Play);
+    let _ = app.update(Message::GameEnded(2, Ok(())));
+    let _ = app.update(Message::Play);
+    assert!(app.stage.is_none());
+    let _ = app.update(Message::GameEnded(3, Ok(())));
+    let _ = app.update(Message::Play);
+    assert!(app.stage.is_some());
+}
+
+#[test]
+fn the_first_start_has_a_quick_setup() {
+    let mut app = app();
+    app.setup = Some(0);
+    for step in 0..setup::STEPS {
+        assert_eq!(app.setup, Some(step));
+        let _ = app.update(Message::Frame(Instant::now()));
+        settle(&mut app, Vec::new());
+        shot(&app, &format!("setup-{}", step + 1));
+        if step + 1 < setup::STEPS {
+            click(&mut app, "Next");
+        }
+    }
+    let mut on = app.tweaks.clone();
+    on.full_bright = true;
+    let _ = app.update(Message::Tweak(Box::new(on)));
+    assert!(Tweaks::load().full_bright, "the same value as in the settings");
+    click(&mut app, "Save and play");
+    assert!(app.setup.is_none() && Settings::load().set_up);
+    // From the middle one press ends it, and nothing changes
+    let _ = app.update(Message::Setup(Some(1)));
+    click(&mut app, "Skip setup");
+    assert!(app.setup.is_none() && app.tweaks.full_bright);
+}
+
+#[test]
+fn the_console_finds_errors() {
+    let mut app = app();
+    let log = vision_engine::console::launcher_log().unwrap();
+    std::fs::write(log, "INFO all is well\nERROR it broke\naccess_token=abc\n").unwrap();
+    click(&mut app, "Console");
+    assert_eq!(app.page, Page::Console);
+    assert!(screen(&app).find("INFO all is well").is_ok());
+    assert!(screen(&app).find("access_token=[hidden]").is_ok());
+    shot(&app, "console");
+    let _ = app.update(Message::ErrorsOnly(true));
+    assert!(screen(&app).find("INFO all is well").is_err() && screen(&app).find("ERROR it broke").is_ok());
+    let _ = app.update(Message::Search("nothing like it".to_owned()));
+    assert!(screen(&app).find("ERROR it broke").is_err());
 }

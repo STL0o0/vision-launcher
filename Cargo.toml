@@ -80,7 +80,7 @@ serde_json = {version = "=1.0.151"}
 sysinfo = {version = "=0.39.6"}
 url = {version = "=2.5.8", features = ["serde"]}
 uuid = {version = "=1.26.1", features = ["serde", "v4"]}
-windows-sys = {version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"]}
+windows-sys = {version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"]}
 
 # util (codegen/macro)
 strum = {version = "=0.28.0", features = ["derive"]}

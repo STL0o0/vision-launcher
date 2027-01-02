@@ -3,11 +3,14 @@
 mod activity;
 mod art;
 mod chrome;
+mod console;
 mod home;
 mod motion;
 mod pages;
 mod rope;
 mod settings_view;
+mod setup;
+mod single;
 mod skin;
 mod ui;
 
@@ -22,7 +25,9 @@ use uuid::Uuid;
 use vision_auth::{LoginPageCopy, MicrosoftLoginSession, MinecraftAccount};
 use vision_common::paths;
 use vision_engine::look::{self, Look};
-use vision_engine::settings::WhilePlaying;
+use vision_engine::sessions::{self, Session};
+use vision_engine::settings::{Place, StartPage, WhilePlaying};
+use vision_engine::tweaks::Tweaks;
 use vision_engine::storage::{self, Usage};
 use vision_engine::worlds::{self, World};
 use vision_engine::update::{self, Update};
@@ -32,6 +37,7 @@ use vision_events::{EventReceiver, LaunchStage};
 use vision_java::JavaRuntime;
 
 use activity::{Activity, Step};
+use console::Console;
 use motion::Cue;
 use skin::Skin;
 use ui::Colors;
@@ -39,22 +45,34 @@ use ui::Colors;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Launcher,
-    Java,
-    Storage,
     Appearance,
+    Gameplay,
     Minecraft,
+    Files,
     Accounts,
+    Help,
 }
 
 impl Tab {
+    pub const ALL: [Self; 7] = [
+        Self::Launcher,
+        Self::Appearance,
+        Self::Gameplay,
+        Self::Minecraft,
+        Self::Files,
+        Self::Accounts,
+        Self::Help,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Launcher => "Launcher",
-            Self::Java => "Java",
-            Self::Storage => "Storage",
             Self::Appearance => "Appearance",
+            Self::Gameplay => "Gameplay",
             Self::Minecraft => "Minecraft",
+            Self::Files => "Files",
             Self::Accounts => "Accounts",
+            Self::Help => "Help & Support",
         }
     }
 }
@@ -65,6 +83,7 @@ pub enum Page {
     Versions,
     Worlds,
     Screenshots,
+    Console,
     Settings(Tab),
 }
 
@@ -75,6 +94,7 @@ impl Page {
             Self::Versions => "Versions",
             Self::Worlds => "Worlds",
             Self::Screenshots => "Pictures",
+            Self::Console => "Console",
             Self::Settings(_) => "Settings",
         }
     }
@@ -103,7 +123,7 @@ pub enum WindowAction {
 pub enum Folder {
     Data,
     Game,
-    Log,
+    Packs,
     Screenshots,
     /// The chosen world's
     World,
@@ -122,6 +142,16 @@ pub enum Message {
     Open(Page),
     Search(String),
     Change(Box<Settings>),
+    /// How the game looks and whose menus it has
+    Tweak(Box<Tweaks>),
+    /// A screen of Quick Setup, or none
+    Setup(Option<usize>),
+    /// It is over for good; whether to play now
+    SetupDone(bool),
+    /// A font for the launcher and the game, by its name there
+    Font(&'static str),
+    /// For what is only shown
+    Nothing,
     /// One of the game's themes, by its id
     Theme(&'static str),
     /// `#RRGGBB` as it is typed, or nothing for the theme's own
@@ -130,7 +160,22 @@ pub enum Message {
     ToggleBell,
     Window(WindowAction),
     Resized,
+    Moved(Point),
+    Sized(iced::Size),
     Maximized(bool),
+    /// Vision was started again while it is open
+    Knocked,
+    /// Which games are still open
+    Watch,
+    Discord,
+    /// The console with a game's log, or the launcher's
+    Console(Option<i64>),
+    ConsoleOf(Option<i64>),
+    ConsoleTick,
+    ErrorsOnly(bool),
+    CopyLog,
+    SaveLog,
+    LogSaved(Result<bool, String>),
     OpenFolder(Folder),
     OpenShot(PathBuf),
     /// The world to start in, by its folder, or the title screen
@@ -148,7 +193,9 @@ pub enum Message {
     Activity(Activity),
 
     Play,
-    GameEnded(Result<(), String>),
+    /// Stops a start that is still getting its files
+    Cancel,
+    GameEnded(i64, Result<(), String>),
     /// Look for a newer Vision; whether the player asked for it
     CheckUpdate(bool),
     UpdateFound(bool, Result<Option<Update>, String>),
@@ -246,14 +293,23 @@ pub struct App {
     default_account: Option<Uuid>,
     sign_in: SignIn,
 
-    /// `None` while no game is starting or running
+    /// How far the game is that starts at the moment; `None` once its window is open
     stage: Option<LaunchStage>,
+    /// Which one that is, and what stops it
+    starting: Option<(i64, Option<iced::task::Handle>)>,
+    /// The games that are open, also those an earlier launcher started
+    games: Vec<Session>,
+    /// The one that did not start or crashed, for the console
+    failed: Option<i64>,
+    tweaks: Tweaks,
+    setup: Option<usize>,
+    console: Console,
+    place: Option<Place>,
     step: Option<Step>,
     updating: bool,
     /// Found, and waiting for the game to close
     found: Option<Update>,
     news: News,
-    has_log: bool,
 
     runtimes: Vec<JavaRuntime>,
     scanning: bool,
@@ -264,6 +320,15 @@ impl App {
     fn new(launcher: Arc<Launcher>, settings: Settings) -> Self {
         let mut app = Self::empty(launcher, settings);
         app.use_version();
+        app.games = sessions::open(&sessions::all());
+        app.tweaks = Tweaks::load();
+        app.place = app.settings.place;
+        app.setup = (!app.settings.set_up).then_some(0);
+        app.page = match app.settings.start_page {
+            StartPage::Home => Page::Home,
+            StartPage::Worlds => Page::Worlds,
+            StartPage::Versions => Page::Versions,
+        };
         app
     }
 
@@ -302,11 +367,17 @@ impl App {
             default_account: None,
             sign_in: SignIn::Idle,
             stage: None,
+            starting: None,
+            games: Vec::new(),
+            failed: None,
+            tweaks: Tweaks::default(),
+            setup: None,
+            console: Console::default(),
+            place: None,
             step: None,
             updating: false,
             found: None,
             news: News::Unknown,
-            has_log: vision_engine::log_file().is_ok_and(|log| log.is_file()),
             runtimes: Vec::new(),
             scanning: false,
             usage: None,
@@ -314,11 +385,16 @@ impl App {
     }
 
     pub fn colors(&self) -> Colors {
-        if matches!(self.page, Page::Settings(_)) {
+        if matches!(self.page, Page::Settings(_)) || self.setup.is_some() {
             Colors::of(&self.look, self.settings.animations)
         } else {
             Colors::camp(&self.look, self.settings.animations)
         }
+    }
+
+    /// Whether a game is open or about to be
+    pub fn playing(&self) -> bool {
+        self.stage.is_some() || !self.games.is_empty()
     }
 
     /// The build of Horizon that is chosen; none is Vision
@@ -352,7 +428,7 @@ impl App {
     }
 
     pub fn scene(&self) -> Scene {
-        (self.page == Page::Home, self.picked().map(|world| world.folder.clone()))
+        (self.page == Page::Home && self.setup.is_none(), self.picked().map(|world| world.folder.clone()))
     }
 
     pub fn active_account(&self) -> Option<&MinecraftAccount> {
@@ -420,7 +496,7 @@ impl App {
 
     /// The game writes its settings when it closes, so while it is open they are its own to change
     fn restyle(&mut self, change: impl FnOnce() -> std::io::Result<Look>) {
-        if self.stage.is_some() {
+        if self.playing() {
             self.fail("The game is open: press Right Shift in it and pick your theme there.".to_owned());
             return;
         }
@@ -482,12 +558,15 @@ impl App {
             }
             return Task::none();
         }
-        let (scene, page, bell) = (self.scene(), self.page, self.bell_open);
+        let (scene, page, bell, setup) = (self.scene(), self.page, self.bell_open, self.setup);
         let task = self.handle(message);
         if self.settings.animations {
             if self.scene() != scene {
                 self.coming.old = scene;
                 self.coming.scene = Cue::Armed;
+            }
+            if self.setup != setup {
+                self.coming.part = Cue::Armed;
             }
             if self.page != page {
                 self.coming.part = Cue::Armed;
@@ -505,11 +584,26 @@ impl App {
     /// Frames are only asked for while something comes in
     fn subscription(&self) -> Subscription<Message> {
         let Coming { scene, page, part, bell, .. } = &self.coming;
-        let resized = window::resize_events().map(|_| Message::Resized);
-        if [scene, page, part, bell].into_iter().all(|cue| *cue == Cue::Rest) {
-            return resized;
+        let second = std::time::Duration::from_secs(1);
+        let mut all = vec![
+            window::resize_events().map(|_| Message::Resized),
+            window::events().filter_map(|(_, event)| match event {
+                window::Event::Moved(at) => Some(Message::Moved(at)),
+                window::Event::Resized(size) => Some(Message::Sized(size)),
+                _ => None,
+            }),
+            Subscription::run(knocks),
+        ];
+        if !self.games.is_empty() {
+            all.push(iced::time::every(second * 2).map(|_| Message::Watch));
         }
-        Subscription::batch([resized, window::frames().map(Message::Frame)])
+        if self.page == Page::Console {
+            all.push(iced::time::every(second / 2).map(|_| Message::ConsoleTick));
+        }
+        if ![scene, page, part, bell].into_iter().all(|cue| *cue == Cue::Rest) {
+            all.push(window::frames().map(Message::Frame));
+        }
+        Subscription::batch(all)
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
@@ -532,11 +626,11 @@ impl App {
                             .map(|path| (path.clone(), image::Handle::from_path(path)))
                             .collect();
                     }
-                    Page::Settings(_) => {}
+                    Page::Settings(Tab::Gameplay) => self.tweaks = Tweaks::load(),
+                    Page::Settings(_) | Page::Console => {}
                 }
                 return match page {
-                    Page::Settings(Tab::Java) => self.load_java(false),
-                    Page::Settings(Tab::Storage) => measure(),
+                    Page::Settings(Tab::Files) => Task::batch([self.load_java(false), measure()]),
                     Page::Versions => self.load_versions(),
                     _ => Task::none(),
                 };
@@ -548,6 +642,38 @@ impl App {
                     self.fail(format!("Your settings could not be saved: {err}"));
                 }
             }
+            Message::Tweak(tweaks) => {
+                if self.playing() {
+                    self.fail("The game is open: press Right Shift in it to change this.".to_owned());
+                    return Task::none();
+                }
+                match tweaks.save(&self.tweaks) {
+                    Ok(()) => self.tweaks = *tweaks,
+                    Err(err) => self.fail(format!("The game's settings could not be saved: {err}")),
+                }
+            }
+            Message::Setup(step) => {
+                if self.setup.is_none() {
+                    self.tweaks = Tweaks::load();
+                }
+                self.setup = step;
+            }
+            Message::SetupDone(play) => {
+                self.setup = None;
+                self.error = None;
+                self.settings.set_up = true;
+                if let Err(err) = self.settings.save() {
+                    self.fail(format!("Your settings could not be saved: {err}"));
+                }
+                self.page = Page::Home;
+                if play {
+                    let ready = self.active_account().is_some_and(|account| !account.needs_sign_in());
+                    let next = if ready { Message::Play } else { Message::Open(Page::Settings(Tab::Accounts)) };
+                    return Task::done(next);
+                }
+            }
+            Message::Nothing => {}
+            Message::Font(id) => self.restyle(|| Look::write_in(id)),
             Message::Theme(id) => self.restyle(|| Look::pick(id)),
             Message::Accent(typed) => {
                 let color = ui::parse_hex(&typed).map(|color| {
@@ -560,12 +686,18 @@ impl App {
                     self.accent = typed;
                 }
             }
-            Message::DismissError => self.error = None,
+            Message::DismissError => {
+                self.error = None;
+                self.failed = None;
+            }
             Message::ToggleBell => {
                 self.bell_open = !self.bell_open;
                 self.unread = false;
             }
             Message::Window(action) => {
+                if matches!(action, WindowAction::Close) {
+                    self.remember();
+                }
                 return window::latest().and_then(move |id| match action {
                     WindowAction::Drag => window::drag(id),
                     WindowAction::Resize(direction) => window::drag_resize(id, direction),
@@ -574,6 +706,54 @@ impl App {
                     WindowAction::Close => window::close(id),
                 });
             }
+            Message::Moved(at) => {
+                let (x, y) = (at.x as i32, at.y as i32);
+                // Windows puts a minimized window far away
+                if !self.maximized && x > -30_000 {
+                    let place = self.place.get_or_insert(Place { x, y, width: 1280, height: 800 });
+                    (place.x, place.y) = (x, y);
+                }
+            }
+            Message::Sized(size) => {
+                if !self.maximized && size.width >= 900.0 {
+                    let (width, height) = (size.width as u32, size.height as u32);
+                    let place = self.place.get_or_insert(Place { x: 80, y: 80, width, height });
+                    (place.width, place.height) = (width, height);
+                }
+            }
+            Message::Knocked => {
+                return window::latest().and_then(|id| {
+                    Task::batch([window::minimize(id, false), window::gain_focus(id)])
+                });
+            }
+            Message::Watch => {
+                self.games = sessions::open(&self.games);
+                if !self.playing() {
+                    self.look_again();
+                    self.wear(Look::load());
+                    self.tweaks = Tweaks::load();
+                }
+            }
+            Message::Discord => {
+                if let Err(err) = open::that_detached(DISCORD) {
+                    self.fail(words(err));
+                }
+            }
+            Message::Console(of) => {
+                self.search.clear();
+                if self.page != Page::Console {
+                    self.before = self.page;
+                }
+                self.page = Page::Console;
+                self.console.open(of);
+            }
+            Message::ConsoleOf(of) => self.console.open(of),
+            Message::ConsoleTick => self.console.look(),
+            Message::ErrorsOnly(only) => self.console.errors_only = only,
+            Message::CopyLog => return self.console.copy(&self.search),
+            Message::SaveLog => return self.console.save(&self.search),
+            Message::LogSaved(Ok(saved)) => self.console.saved(saved),
+            Message::LogSaved(Err(err)) => self.fail(format!("The log could not be saved: {err}")),
             Message::Resized => {
                 return window::latest()
                     .and_then(window::is_maximized)
@@ -593,7 +773,7 @@ impl App {
             Message::VersionsLoaded(Err(err)) => tracing::warn!(%err, "no list of versions"),
             Message::UseVersion(tag) => {
                 self.picking = false;
-                if self.stage.is_some() || self.horizon() == tag.as_deref() {
+                if self.playing() || self.horizon() == tag.as_deref() {
                     return Task::none();
                 }
                 let minecraft = tag
@@ -641,23 +821,55 @@ impl App {
                 if self.stage.is_some() || self.updating {
                     return Task::none();
                 }
+                if let Some(game) = self.games.first().filter(|_| !self.settings.many_games) {
+                    if !sessions::focus(game.pid) {
+                        self.fail("Minecraft is already open.".to_owned());
+                    }
+                    return Task::none();
+                }
                 self.error = None;
+                self.failed = None;
                 self.stage = Some(LaunchStage::Checking);
+                let id = sessions::fresh();
                 let (launcher, settings) = (self.launcher.clone(), self.settings.clone());
                 let world = self.picked().map(|world| world.folder.clone());
-                return Task::perform(
-                    async move { launcher.play(&settings, world.as_deref()).await.map_err(words) },
-                    Message::GameEnded,
-                );
+                let (task, handle) = Task::perform(
+                    async move { launcher.play(id, &settings, world.as_deref()).await.map_err(words) },
+                    move |result| Message::GameEnded(id, result),
+                )
+                .abortable();
+                self.starting = Some((id, Some(handle)));
+                return task;
             }
-            Message::GameEnded(result) => {
-                self.stage = None;
-                self.step = None;
-                self.has_log = vision_engine::log_file().is_ok_and(|log| log.is_file());
-                self.look_again();
-                self.wear(Look::load());
+            Message::Cancel => {
+                // Once the game itself opens it is no longer the launcher's to stop
+                if matches!(self.stage, Some(LaunchStage::Checking | LaunchStage::Downloading))
+                    && let Some((_, Some(handle))) = self.starting.take()
+                {
+                    handle.abort();
+                    self.stage = None;
+                    self.step = None;
+                }
+            }
+            Message::GameEnded(id, result) => {
+                if self.starting.as_ref().is_some_and(|(starting, _)| *starting == id) {
+                    self.starting = None;
+                    self.stage = None;
+                    self.step = None;
+                }
+                self.games.retain(|game| game.id != id);
+                self.failed = result.is_err().then_some(id);
+                if !self.playing() {
+                    self.look_again();
+                    self.wear(Look::load());
+                    self.tweaks = Tweaks::load();
+                }
                 self.fail_if(result.err());
-                let show = window::latest().and_then(|id| window::minimize(id, false));
+                let show = if self.games.is_empty() || self.failed.is_some() {
+                    window::latest().and_then(|id| window::minimize(id, false))
+                } else {
+                    Task::none()
+                };
                 // A failed token renewal marks the account as signed out
                 return Task::batch([self.load_accounts(), show, self.install_found()]);
             }
@@ -703,11 +915,11 @@ impl App {
                 }
             }
             Message::Restart => {
-                if self.stage.is_some() || self.updating {
+                if self.playing() || self.updating {
                     return Task::none();
                 }
                 let again = std::env::current_exe()
-                    .and_then(|exe| std::process::Command::new(exe).spawn());
+                    .and_then(|exe| std::process::Command::new(exe).env(single::AGAIN, "1").spawn());
                 match again {
                     Ok(_) => return iced::exit(),
                     Err(err) => self.fail(format!("Vision could not start again: {err}")),
@@ -856,7 +1068,7 @@ impl App {
         let Some(update) = self.found.clone() else {
             return Task::none();
         };
-        if self.stage.is_some() || self.updating {
+        if self.playing() || self.updating {
             return Task::none();
         }
         self.updating = true;
@@ -880,22 +1092,41 @@ impl App {
         if let Some(error) = activity.error {
             self.fail(error);
         }
-        let Some(stage) = activity.stage else {
-            return Task::none();
-        };
+        let ours = self.starting.as_ref().map(|(id, _)| *id);
         // `GameEnded` clears the stage; a late event must not bring it back
-        if self.stage.is_none() || stage == LaunchStage::Exited {
+        if let Some((id, stage)) = activity.stage
+            && ours == Some(id)
+            && !matches!(stage, LaunchStage::Exited | LaunchStage::Running)
+        {
+            self.stage = Some(stage);
+        }
+        if activity.opened.is_none() || activity.opened != ours {
             return Task::none();
         }
-        let started = stage == LaunchStage::Running && self.stage != Some(LaunchStage::Running);
-        self.stage = Some(stage);
-        if !started {
-            return Task::none();
-        }
+        // Its window is open
+        self.starting = None;
+        self.stage = None;
+        self.step = None;
+        let game = sessions::all().into_iter().find(|game| Some(game.id) == ours);
+        self.games.extend(game);
         match self.settings.while_playing {
             WhilePlaying::KeepVisible => Task::none(),
             WhilePlaying::Minimize => window::latest().and_then(|id| window::minimize(id, true)),
-            WhilePlaying::Close => iced::exit(),
+            WhilePlaying::Close => {
+                self.remember();
+                iced::exit()
+            }
+        }
+    }
+
+    /// Keeps where the window was for the next start
+    fn remember(&mut self) {
+        let place = if self.settings.remember_window { self.place } else { None };
+        if self.settings.place != place {
+            self.settings.place = place;
+            if let Err(err) = self.settings.save() {
+                tracing::warn!(%err, "could not keep the window's place");
+            }
         }
     }
 
@@ -914,7 +1145,12 @@ impl App {
             Page::Versions => pages::versions(self),
             Page::Worlds => pages::worlds(self),
             Page::Screenshots => pages::screenshots(self),
+            Page::Console => console::view(self),
             Page::Settings(tab) => settings_view::view(self, tab),
+        };
+        let page = match self.setup {
+            Some(step) => setup::view(self, step),
+            None => page,
         };
         chrome::frame(self, page)
     }
@@ -924,22 +1160,29 @@ impl App {
         let path = match folder {
             Folder::Data => paths::data_dir().map_err(words)?.to_path_buf(),
             Folder::Game => game()?,
-            Folder::Log => vision_engine::log_file().map_err(words)?,
+            Folder::Packs => game()?.join("resourcepacks"),
             Folder::Screenshots => game()?.join("screenshots"),
             Folder::World => match self.picked() {
                 Some(world) => world.path.clone(),
                 None => game()?.join("saves"),
             },
         };
-        if !matches!(folder, Folder::Log) {
-            std::fs::create_dir_all(&path).map_err(words)?;
-        }
+        std::fs::create_dir_all(&path).map_err(words)?;
         open::that_detached(path).map_err(words)
     }
 
     fn theme(&self) -> Theme {
         self.colors().theme()
     }
+}
+
+/// Where players help each other. Every button that says so leads here
+pub const DISCORD: &str = "https://discord.gg/EZ3xMxs5aM";
+
+fn knocks() -> impl iced::futures::Stream<Item = Message> {
+    use iced::futures::StreamExt;
+    let folder = paths::data_dir().map(|dir| dir.to_path_buf()).unwrap_or_default();
+    single::knocks(&folder).map(|()| Message::Knocked)
 }
 
 fn words(err: impl std::fmt::Display) -> String {
@@ -1009,16 +1252,32 @@ fn app_icon() -> Option<window::Icon> {
     window::icon::from_rgba(picture.into_rgba8().into_raw(), width, height).ok()
 }
 
+/// What the launcher says goes to the terminal and into a file, which the console shows
+fn listen() {
+    use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "warn,vision_engine=info,vision_mc=info,vision=info".into());
+    let file = vision_engine::console::launcher_log().ok().and_then(|path| {
+        // The one before is kept, and neither grows for ever
+        if std::fs::metadata(&path).is_ok_and(|about| about.len() > 2 << 20) {
+            let _ = std::fs::rename(&path, path.with_extension("old.log"));
+        }
+        std::fs::File::options().create(true).append(true).open(path).ok()
+    });
+    let file = file.map(|file| fmt::layer().with_ansi(false).with_writer(Mutex::new(file)));
+    tracing_subscriber::registry().with(filter).with(fmt::layer()).with(file).init();
+}
+
 fn main() -> iced::Result {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "warn,vision_engine=info,vision=info".into()),
-        )
-        .init();
     // Keeps everything in one folder of your choice, for a portable copy or a test run
     if let Some(dir) = std::env::var_os("VISION_DATA_DIR") {
         paths::set_launcher_dir(PathBuf::from(dir));
+    }
+    listen();
+    if let Ok(folder) = paths::data_dir()
+        && !single::claim(folder)
+    {
+        return Ok(());
     }
 
     update::tidy();
@@ -1041,6 +1300,7 @@ fn main() -> iced::Result {
     let look = Look::load();
     let square = look.round == 0.0;
     let maximized = settings.start_maximized;
+    let place = settings.place.filter(|_| settings.remember_window);
     let receiver: Mutex<Option<EventReceiver>> = Mutex::new(Some(receiver));
 
     let boot = move || {
@@ -1065,9 +1325,15 @@ fn main() -> iced::Result {
         .title("Vision")
         .theme(App::theme)
         .subscription(App::subscription)
+        .scale_factor(|app| app.settings.scale.clamp(70, 150) as f32 / 100.0)
         .default_font(ui::regular())
         .window(window::Settings {
-            size: iced::Size::new(1280.0, 800.0),
+            size: place.map_or(iced::Size::new(1280.0, 800.0), |place| {
+                iced::Size::new(place.width.max(960) as f32, place.height.max(640) as f32)
+            }),
+            position: place.map_or(window::Position::Default, |place| {
+                window::Position::Specific(Point::new(place.x as f32, place.y as f32))
+            }),
             min_size: Some(iced::Size::new(960.0, 640.0)),
             maximized,
             decorations: false,

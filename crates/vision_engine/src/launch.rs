@@ -2,6 +2,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::RwLock;
+use std::time::{Duration, Instant};
 
 use tokio::process::Command;
 use vision_common::{paths, process};
@@ -12,10 +13,8 @@ use vision_mc::{
 };
 
 use crate::versions::{self, Version};
+use crate::sessions::{self, Session};
 use crate::{EngineError, EngineResult, Launcher, Settings, horizon, horizon_mods};
-
-/// The one instance's id on the event bus
-pub const INSTANCE: i64 = 1;
 
 /// The Minecraft version of the Horizon that is picked instead of Vision
 static PICKED: RwLock<Option<String>> = RwLock::new(None);
@@ -51,21 +50,20 @@ fn folder_of(minecraft: &str) -> String {
     format!("Horizon {}", if safe.is_empty() { "other" } else { &safe })
 }
 
-pub fn log_file() -> EngineResult<PathBuf> {
-    Ok(instance_dir()?.join("game-output.log"))
-}
+/// A game without a word about its window (an older Horizon) counts as started after this long
+const PATIENCE: Duration = Duration::from_secs(25);
 
 impl Launcher {
     /// Runs the game from download to exit, straight into `world` (a folder of `saves`) if one is
-    /// given. Progress and stages go to the event bus
-    pub async fn play(&self, settings: &Settings, world: Option<&str>) -> EngineResult<()> {
-        let result = self.run(settings, world).await;
-        self.events.game_stage(INSTANCE, LaunchStage::Exited);
+    /// given. Progress and stages go to the event bus under `id`, which [`sessions::fresh`] gave
+    pub async fn play(&self, id: i64, settings: &Settings, world: Option<&str>) -> EngineResult<()> {
+        let result = self.run(id, settings, world).await;
+        self.events.game_stage(id, LaunchStage::Exited);
         result
     }
 
-    async fn run(&self, settings: &Settings, world: Option<&str>) -> EngineResult<()> {
-        let stage = |stage| self.events.game_stage(INSTANCE, stage);
+    async fn run(&self, id: i64, settings: &Settings, world: Option<&str>) -> EngineResult<()> {
+        let stage = |stage| self.events.game_stage(id, stage);
         stage(LaunchStage::Checking);
         if !horizon::supported() {
             return Err(EngineError::Unsupported);
@@ -97,6 +95,7 @@ impl Launcher {
         let status = loop {
             let status = self
                 .start(
+                    id,
                     settings,
                     &engine,
                     &account,
@@ -124,8 +123,10 @@ impl Launcher {
 
     /// Runs the prepared game until it closes. `again` is after a crash, whose output stays in
     /// the log
+    #[allow(clippy::too_many_arguments)]
     async fn start(
         &self,
+        id: i64,
         settings: &Settings,
         engine: &horizon::HorizonLaunch,
         account: &vision_auth::MinecraftAccount,
@@ -142,7 +143,13 @@ impl Launcher {
             .write(true)
             .append(again)
             .truncate(!again)
-            .open(log_file()?)?;
+            .open(sessions::log_of(id)?)?;
+        let ready = sessions::ready_of(id)?;
+        let _ = std::fs::remove_file(&ready);
+        command.env("VISION_READY_FILE", &ready);
+        if let Some(icon) = minecraft_icon() {
+            command.env("VISION_WINDOW_ICON", icon);
+        }
         command
             .args(engine.args(
                 game_dir,
@@ -166,8 +173,47 @@ impl Launcher {
             .spawn()
             .map_err(|err| EngineError::Spawn(err.to_string()))?;
         horizon::write_session(&mut child, &horizon::session_json(account)).await;
-        self.events.game_stage(INSTANCE, LaunchStage::Running);
-        Ok(child.wait().await?)
+        let mut session = Session {
+            id,
+            profile: if settings.version.is_empty() {
+                "Vision, newest".to_owned()
+            } else {
+                format!("Horizon {}", settings.version)
+            },
+            pid: child.id().unwrap_or_default(),
+            program: engine.client.clone(),
+            ready: false,
+            ended: false,
+            error: None,
+        };
+        session.save()?;
+
+        // Only a game whose window is open has started
+        let began = Instant::now();
+        let early = loop {
+            if ready.exists() || began.elapsed() > PATIENCE {
+                break None;
+            }
+            if let Ok(status) = tokio::time::timeout(Duration::from_millis(120), child.wait()).await {
+                break Some(status?);
+            }
+        };
+        let status = match early {
+            Some(status) => status,
+            None => {
+                session.ready = true;
+                session.save()?;
+                self.events.game_stage(id, LaunchStage::Running);
+                child.wait().await?
+            }
+        };
+        session.ended = true;
+        session.error = (!status.success()).then(|| status.to_string());
+        session.save()?;
+        if early.is_some() && !status.success() && !again {
+            return Err(EngineError::NotStarted(status));
+        }
+        Ok(status)
     }
 
     /// The build of Horizon named `tag`; none is Vision
@@ -241,6 +287,19 @@ impl Launcher {
         )
         .await
     }
+}
+
+/// Minecraft's own icon for its window, out of the assets Mojang sent this player. The game has
+/// Vision's without it
+fn minecraft_icon() -> Option<PathBuf> {
+    let indexes = std::fs::read_dir(paths::assets_index_dir().ok()?).ok()?;
+    let objects = paths::assets_object_dir().ok()?;
+    indexes.flatten().find_map(|index| {
+        let index: serde_json::Value = serde_json::from_slice(&std::fs::read(index.path()).ok()?).ok()?;
+        let hash = index["objects"]["icons/icon_256x256.png"]["hash"].as_str()?;
+        let path = objects.join(hash.get(..2)?).join(hash);
+        path.is_file().then_some(path)
+    })
 }
 
 /// When the crash was that the game wants to be started again after (Vision's Crash Screen). The

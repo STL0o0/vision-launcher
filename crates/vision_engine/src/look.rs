@@ -82,6 +82,14 @@ pub struct Look {
     pub font: Font,
 }
 
+/// The fonts to pick from in the launcher, by the name the game saves. It has more
+pub const FONTS: [(&str, &str); 4] = [
+    ("vision", "Vision"),
+    ("minecraft", "Minecraft"),
+    ("Geist", "Geist"),
+    ("Bricolage Grotesque", "Bricolage"),
+];
+
 /// What the launcher is written in
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Font {
@@ -128,6 +136,20 @@ impl Look {
     /// Picks a theme for the launcher and the game
     pub fn pick(id: &str) -> std::io::Result<Self> {
         change(|saved| pick_in(saved, id))
+    }
+
+    #[must_use]
+    pub fn font_id(&self) -> &str {
+        match &self.font {
+            Font::Vision => "vision",
+            Font::Minecraft => "minecraft",
+            Font::Named(name) => name,
+        }
+    }
+
+    /// Picks a font for the launcher and the game
+    pub fn write_in(font: &str) -> std::io::Result<Self> {
+        change(|saved| _ = saved.insert("font".to_owned(), font.into()))
     }
 
     /// An accent for every theme, or back to the one each has

@@ -5162,6 +5162,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "vision_app"
 version = "0.3.1"
 dependencies = [
+ "chrono",
  "iced",
  "iced_test",
  "image",
@@ -5235,6 +5236,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.11.0",
+ "sysinfo",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -5246,6 +5248,7 @@ dependencies = [
  "vision_java",
  "vision_mc",
  "vision_net",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
