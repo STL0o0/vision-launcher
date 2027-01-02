@@ -7941,6 +7941,7 @@ dependencies = [
  "vision-mods-agpl",
  "vision-net",
  "vision-packs",
+ "vision-pov",
  "vision-replay",
  "vision-wardrobe",
  "winit",
@@ -7973,6 +7974,7 @@ dependencies = [
  "vision-media",
  "vision-mods",
  "vision-packs",
+ "vision-pov",
  "vision-replay",
  "vision-search",
  "vision-wardrobe",
@@ -8059,6 +8061,21 @@ dependencies = [
  "serde_json",
  "sha1 0.10.7",
  "tempfile",
+ "vision-hud",
+ "vision-net",
+]
+
+[[package]]
+name = "vision-pov"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "horizon-client-render",
+ "horizon-friends",
+ "log",
+ "serde_json",
+ "tungstenite",
+ "vision-config",
  "vision-hud",
  "vision-net",
 ]

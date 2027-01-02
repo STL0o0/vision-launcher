@@ -310,7 +310,7 @@ impl Page {
             Page::Themes => "themes",
             Page::Fonts => "fonts",
             Page::Preferences => "preferences",
-            Page::Credits | Page::Waypoints => "",
+            Page::Credits | Page::Waypoints | Page::LivePov => "",
         }
     }
 }

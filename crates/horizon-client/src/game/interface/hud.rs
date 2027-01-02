@@ -80,6 +80,7 @@ impl Game<'_> {
         self.draw_narrator_toast(batch);
         self.draw_mod_toasts(batch);
         self.draw_vision(batch);
+        self.draw_vision_pov(batch);
         // Gui.extractRenderState: the debug overlay comes after the screen
         // and the toasts, so it is over everything, menus included.
         self.draw_debug_overlay(batch, size);

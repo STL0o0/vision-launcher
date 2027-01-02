@@ -30,6 +30,7 @@ pub mod ui;
 mod wardrobe;
 mod packs;
 mod fonts;
+mod live_pov;
 mod waypoints;
 pub mod widgets;
 

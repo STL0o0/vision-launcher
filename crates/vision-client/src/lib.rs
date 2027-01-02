@@ -23,6 +23,7 @@ use std::{
     cell::RefCell,
     collections::HashSet,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Instant,
 };
 use horizon_client_render::vision::fonts;
@@ -115,6 +116,7 @@ pub use vision_mods_agpl::{self as agpl, sprint};
 pub use vision_net;
 pub use vision_replay;
 pub use vision_packs;
+pub use vision_pov;
 pub use vision_wardrobe;
 
 /// What plays on this computer.
@@ -129,6 +131,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
     all.push(&MINECRAFT);
     all.push(&REPLAY);
     all.push(&vision_wardrobe::WARDROBE);
+    all.push(&vision_pov::LIVE_POV);
     all.sort_by_key(|m| m.about().name);
     all
 }
@@ -281,6 +284,28 @@ pub fn hides_hud() -> bool {
     PREFS.get().hide_hud && !editing
 }
 
+/// Live POV's question, its picture and its sign, over everything else.
+pub fn draw_pov(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, mouse: Option<(f32, f32)>) {
+    let t = PREFS.get().theme();
+    vision_pov::draw::draw(vision_pov::draw::Screen {
+        batch,
+        atlas,
+        gui,
+        inks: vision_pov::draw::Inks {
+            sheet: t.popup,
+            control: t.chip | 0xFF00_0000,
+            border: t.border,
+            text: t.text,
+            muted: t.muted,
+            accent: t.accent,
+            on_accent: t.on_accent,
+            round: t.round,
+        },
+        mouse,
+        key: &|bind| bind.label(|key| keybinds::display_name(key).plain()),
+    });
+}
+
 /// Writes what has changed, before the game ends.
 pub fn save() {
     known(|vision| vision.store.save());
@@ -312,13 +337,18 @@ fn button(button: MouseButton) -> Mouse {
 impl Vision {
     fn new(folder: &Path) -> Self {
         let modules = modules();
-        vision_hud::widgets::add(vision_mods_agpl::HUDS.to_vec());
-        vision_hud::widgets::add(vec![&vision_replay::hud::RECORDING]);
+        let mut huds = vision_mods_agpl::HUDS.to_vec();
+        huds.push(&vision_replay::hud::RECORDING);
+        vision_hud::widgets::add(huds);
         let mut documents: Vec<&'static dyn Document> = vec![&PREFS, &STYLE, &LAYER];
         documents.extend(modules.iter().map(|m| *m as &'static dyn Document));
         let root = folder.join("vision");
         vision_wardrobe::start(&root);
         vision_packs::start(folder, &root);
+        let tools = root.join("replay").join("ffmpeg");
+        vision_pov::set_tool(Arc::new(move |progress| {
+            vision_replay::ffmpeg::resolve(&REPLAY.get().ffmpeg, &tools, progress)
+        }));
         fonts::look_in(&root.join("fonts"));
         let mut vision = Self {
             hub: Hub::new(),
@@ -865,6 +895,12 @@ impl Vision {
                 self.hub.toasts.warn(&title, why);
             }
         }
+    }
+
+    /// Whether the key `name`, which just went down, answers Live POV's question or ends it.
+    pub fn pov_key(&self, name: &str, modifiers: ModifiersState) -> bool {
+        let modifiers = modifiers_of(modifiers);
+        vision_pov::draw::key(|bind| bind.pressed_by(name, modifiers, |key| self.held.contains(key)))
     }
 
     /// Something for the player to read in the corner.

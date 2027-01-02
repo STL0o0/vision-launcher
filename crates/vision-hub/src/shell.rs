@@ -37,6 +37,7 @@ pub enum Page {
     Profiles,
     Keybinds,
     Waypoints,
+    LivePov,
     Wardrobe,
     Packs,
     Themes,
@@ -74,6 +75,11 @@ const SECTIONS: [(&str, &[Entry]); 2] = [
                 page: Page::Waypoints,
                 icon: "globe",
                 label: "Waypoints",
+            },
+            Entry {
+                page: Page::LivePov,
+                icon: "eye",
+                label: "Live POV",
             },
         ],
     ),
@@ -116,6 +122,7 @@ impl Page {
             Page::Profiles => "Profiles",
             Page::Keybinds => "Keybinds",
             Page::Waypoints => "Waypoints",
+            Page::LivePov => "Live POV",
             Page::Wardrobe => "Wardrobe",
             Page::Packs => "Packs",
             Page::Themes => "Themes",
@@ -174,6 +181,8 @@ pub struct Hub {
     pub(crate) shop: crate::packs::Shop,
     pub(crate) shelf: crate::fonts::Shelf,
     pub(crate) places: crate::waypoints::Places,
+    /// The name typed on the Live POV page.
+    pub(crate) pov_name: String,
     opened: f64,
     pub(crate) clock: f64,
 }
@@ -248,6 +257,7 @@ impl Hub {
             shop: Default::default(),
             shelf: Default::default(),
             places: Default::default(),
+            pov_name: String::new(),
             opened: f64::MIN,
             clock: 0.0,
         }
@@ -620,7 +630,7 @@ impl Hub {
             }
             right = rect[0] - 8.0;
         }
-        if !matches!(page, Page::Credits | Page::Waypoints | Page::Themes | Page::Fonts | Page::Wardrobe | Page::Packs) {
+        if !matches!(page, Page::Credits | Page::Waypoints | Page::LivePov | Page::Themes | Page::Fonts | Page::Wardrobe | Page::Packs) {
             let rect = [right - 220.0, mid - 16.0, 220.0, SMALL_H];
             let hint = match page {
                 Page::Options { .. } => "Filter this mod",
@@ -680,6 +690,7 @@ impl Hub {
             Page::Themes => self.themes(ui, moved),
             Page::Fonts => self.fonts(ui, moved),
             Page::Waypoints => self.waypoints(ui, moved),
+            Page::LivePov => self.live_pov(ui, moved),
             Page::Preferences => self.preferences(ui, moved),
             Page::Credits => self.credits(ui, moved),
         });

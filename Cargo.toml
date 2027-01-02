@@ -26,6 +26,7 @@ members = [
     # Their screens: the mod menu.
     "crates/vision-hub",
     "crates/vision-packs",
+    "crates/vision-pov",
     "crates/vision-replay",
     "crates/vision-search",
     "crates/vision-wardrobe",

@@ -254,6 +254,9 @@ impl super::Renderer {
             frame_lost(memory, validation)
         });
         let encoder = frame.encoder.filter(|_| !lost);
+        if let Some(share) = &mut self.share {
+            share.given_up();
+        }
         if encoder.is_none() {
             // The dropped encoder's visibility block-table copies and staged meshlet uploads
             // never ran on the GPU: invalidate both caches immediately in addition to flagging

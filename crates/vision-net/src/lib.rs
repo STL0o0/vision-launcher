@@ -169,6 +169,12 @@ pub fn post_form(url: &str, fields: &[(&str, &str)]) -> Option<serde_json::Value
     serde_json::from_slice(&body(url, answer)?).ok()
 }
 
+/// Sends JSON, for something the player turned on.
+pub fn post_json(url: &str, json: &serde_json::Value) -> Option<serde_json::Value> {
+    let post = agent().post(url).set("Content-Type", "application/json");
+    serde_json::from_slice(&body(url, post.send_string(&json.to_string()))?).ok()
+}
+
 /// Sends plain text, for something the player asked to send.
 pub fn post_text(url: &str, text: &str) -> Option<serde_json::Value> {
     let post = agent().post(url);

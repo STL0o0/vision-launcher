@@ -16,6 +16,7 @@ vision-hush = { path = "../vision-hush" }
 vision-media = { path = "../vision-media" }
 vision-net = { path = "../vision-net" }
 vision-packs = { path = "../vision-packs" }
+vision-pov = { path = "../vision-pov" }
 vision-mods = { path = "../vision-mods" }
 vision-mods-agpl = { path = "../vision-mods-agpl" }
 vision-replay = { path = "../vision-replay" }

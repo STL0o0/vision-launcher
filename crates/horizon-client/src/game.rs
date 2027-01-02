@@ -9381,6 +9381,7 @@ impl Game<'_> {
         self.vision_views_frame();
         self.vision_free_frame();
         self.vision_waypoints_frame();
+        self.vision_pov_frame();
         self.vision_particles_frame();
         self.vision_sounds_frame();
         self.vision_names_frame();

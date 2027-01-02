@@ -1,0 +1,22 @@
+[package]
+name = "vision-pov"
+version = "0.1.0"
+edition.workspace = true
+# It uses the widgets of vision-hud and is conveyed under its licence.
+license = "GPL-3.0-only"
+rust-version.workspace = true
+description = "Vision's Live POV: one player watches another's game in a small picture, once they said yes"
+
+[dependencies]
+horizon-client-render = { path = "../horizon-client-render" }
+horizon-friends = { path = "../horizon-friends" }
+vision-config = { path = "../vision-config" }
+vision-hud = { path = "../vision-hud" }
+vision-net = { path = "../vision-net" }
+getrandom = "0.3"
+log = "0.4"
+serde_json = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+
+[lints]
+workspace = true

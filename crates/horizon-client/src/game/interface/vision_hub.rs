@@ -26,7 +26,7 @@ pub(super) fn covers() -> bool {
 
 /// Whether something of Vision's moves on the screen, so the HUD can't be held over.
 pub(super) fn draws() -> bool {
-    with(|v| v.draws())
+    with(|v| v.draws()) || vision_client::vision_pov::draw::moves()
 }
 
 /// What the menu shows as the game's version.
@@ -59,6 +59,9 @@ impl Game<'_> {
     pub(super) fn vision_event(&mut self, event: &WindowEvent) -> bool {
         if !self.options.is_client_start() || self.lan_acting.is_some() {
             return false;
+        }
+        if self.vision_pov_event(event) {
+            return true;
         }
         let free = self.vision_free();
         let modifiers = self.modifiers;
@@ -126,6 +129,9 @@ impl Game<'_> {
                 let Some(name) = code.and_then(horizon_client::keybinds::key_name) else {
                     return Ok(false);
                 };
+                if action != "up" && self.vision_pov_key(name) {
+                    return Ok(true);
+                }
                 let free = self.vision_free();
                 let letters = self.text_field_focused();
                 with(|v| v.may_record = !letters);

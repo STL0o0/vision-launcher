@@ -192,6 +192,7 @@ fn gather(ui: &Ui, binds: bool) -> Vec<(Found, Doc)> {
         (Page::Profiles, "profiles"),
         (Page::Keybinds, "keyboard"),
         (Page::Waypoints, "globe"),
+        (Page::LivePov, "eye"),
         (Page::Packs, "image"),
         (Page::Themes, "paintbrush"),
         (Page::Fonts, "text"),

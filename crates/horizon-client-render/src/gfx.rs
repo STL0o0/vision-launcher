@@ -879,6 +879,8 @@ pub mod external;
 mod flat;
 mod film;
 mod frame_export;
+mod share;
+pub use share::{ShareOptions, SharedFrame};
 mod frame_gen;
 #[cfg(any(test, feature = "test-support"))]
 mod lightmap_test_support;
@@ -2307,6 +2309,8 @@ pub struct Renderer {
     frame_export: Option<frame_export::Readbacks>,
     /// The video being made beside the window.
     film: Option<film::Film>,
+    /// Live POV's pictures of what the player sees.
+    share: Option<share::Share>,
     /// Submissions still on the GPU that no swapchain paces (offscreen, or presented without
     /// VSync to a swapchain long enough for the compositor): at most two frames run ahead.
     in_flight: std::collections::VecDeque<wgpu::SubmissionIndex>,
@@ -6166,6 +6170,7 @@ impl Renderer {
             offscreen,
             frame_export: None,
             film: None,
+            share: None,
             in_flight: std::collections::VecDeque::new(),
             paced_elsewhere: false,
             latency: Default::default(),
@@ -14466,6 +14471,9 @@ impl Renderer {
                 .unwrap()
                 .copy(&mut encoder, &source);
         }
+        if !frame.title {
+            self.share_frame(&mut encoder, shown_texture, true);
+        }
         if let Some(image) = surface_frame
             .as_ref()
             .map(|f| &f.texture)
@@ -14537,6 +14545,7 @@ impl Renderer {
         if self.screenshot_result.is_none() {
             self.screenshot_result = self.screenshot_readbacks.poll();
         }
+        let mut shared = self.share.as_mut().and_then(share::Share::submitted);
         // What an external upscaler runs ahead of the encoder's rest.
         let mut head = self.world_post.take_head();
         let (encoder, surface_frame, after) = if !exporting
@@ -14560,8 +14569,12 @@ impl Renderer {
                 Some((_, Some(post))) => post.submitted(),
                 _ => None,
             };
-            let after = (culling.is_some() || center.is_some()).then(|| {
+            let shared = shared.take();
+            let after = (culling.is_some() || center.is_some() || shared.is_some()).then(|| {
                 Box::new(move || {
+                    if let Some(read) = shared {
+                        read();
+                    }
                     if let Some(read) = culling {
                         read();
                     }
@@ -14649,6 +14662,9 @@ impl Renderer {
                 .submitted(submission.clone());
         }
         if let Some(read) = after.or_else(|| self.after_submit()) {
+            read();
+        }
+        if let Some(read) = shared {
             read();
         }
         self.cube_submitted();
@@ -15195,6 +15211,9 @@ impl Renderer {
                 pass.set_pipeline(&self.screen_pipelines[pipeline]);
                 pass.draw_indexed(0..6, (i * 4) as i32, 0..1);
             }
+        }
+        if overlay.real && world {
+            self.share_frame(encoder, target_texture, false);
         }
         if let Some(hdr) = &self.hdr {
             hdr.hud_backdrop(encoder, timing.as_mut());
