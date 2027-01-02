@@ -442,6 +442,23 @@ fn lrcred(song: (&str, &str), playing: &Playing) -> Option<Found> {
     })
 }
 
+/// The numbers of LRCLIB's `songs` that have words, the best first: the right name, then a time for
+/// each word, then one for each line, then the length.
+fn best_listed(mut songs: Vec<&Json>, title: &str, seconds: f64) -> Vec<u64> {
+    let has = |song: &Json, what: &str| song[what] == true;
+    songs.retain(|s| ["hasWordSync", "hasSyncedLyrics", "hasPlainLyrics"].iter().any(|w| has(s, w)));
+    let off = |song: &Json| match song["duration"].as_f64() {
+        Some(long) if seconds > 0.0 => (long - seconds).abs(),
+        _ => 0.0,
+    };
+    let order = |song: &Json| {
+        let named = alike(song["trackName"].as_str().unwrap_or_default(), title);
+        (!named, !has(song, "hasWordSync"), !has(song, "hasSyncedLyrics"))
+    };
+    songs.sort_by(|a, b| order(a).cmp(&order(b)).then(off(a).total_cmp(&off(b))));
+    songs.iter().filter_map(|s| s["id"].as_u64()).collect()
+}
+
 fn lrclib((title, artist): (&str, &str), playing: &Playing, script: Script) -> Option<Found> {
     let seconds = playing.length / 1000.0;
     let ask = format!(
@@ -476,13 +493,19 @@ fn lrclib((title, artist): (&str, &str), playing: &Playing, script: Script) -> O
             return found;
         }
     }
-    let songs = answer(&format!("https://lrclib.net/api/search?{ask}"))?;
-    let songs = songs
-        .as_array()?
-        .iter()
-        .filter(|s| near(s))
-        .filter_map(read);
-    let songs: Vec<Found> = songs.collect();
+    // The new search only says who has what, so the words are asked for of the best ones alone.
+    let listed = answer(&format!("https://lrclib.net/api/v2/search?{ask}"));
+    let songs: Vec<Found> = if let Some(listed) = listed.as_ref().and_then(Json::as_array) {
+        let most = if script == Script::Any { 1 } else { 3 };
+        let one = |id| answer(&format!("https://lrclib.net/api/get/{id}"));
+        let best = listed.iter().filter(|s| near(s));
+        let best = best_listed(best.collect(), title, seconds);
+        best.into_iter().take(most).filter_map(one).filter_map(|song| read(&song)).collect()
+    } else {
+        // It isn't finished yet, and may change or go.
+        let songs = answer(&format!("https://lrclib.net/api/search?{ask}"))?;
+        songs.as_array()?.iter().filter(|s| near(s)).filter_map(read).collect()
+    };
     let says = |found: &Found| -> String {
         match &found.lyrics {
             Some(lyrics) => lyrics.lines.iter().map(Line::text).collect(),
@@ -653,6 +676,45 @@ mod tests {
             (0, 0, 1)
         );
         assert!(read_lrc("no times here").is_none());
+    }
+
+    #[test]
+    fn the_best_listed_song_comes_first() {
+        let song = |id: u64, name: &str, long: f64, word: bool, line: bool, plain: bool| {
+            serde_json::json!({"id": id, "trackName": name, "duration": long, "hasWordSync": word,
+                "hasSyncedLyrics": line, "hasPlainLyrics": plain})
+        };
+        let songs = [
+            song(1, "Other Lights", 200.0, true, true, true),
+            song(2, "Blinding Lights", 200.0, false, false, true),
+            song(3, "Blinding Lights", 202.0, false, true, true),
+            song(4, "Blinding Lights", 200.0, false, true, true),
+            song(5, "Blinding Lights (Remastered)", 201.0, true, true, true),
+            song(6, "Blinding Lights", 200.0, false, false, false),
+        ];
+        let best = best_listed(songs.iter().collect(), "Blinding Lights", 200.0);
+        assert_eq!(best, [5, 4, 3, 2, 1]);
+    }
+
+    /// Asks the real site: `cargo test -p vision-hud -- --ignored lrclib_answers`.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn lrclib_answers() {
+        let playing = Playing {
+            source: String::new(),
+            title: "Blinding Lights".into(),
+            artist: "The Weeknd".into(),
+            album: String::new(),
+            playing: true,
+            position: 0.0,
+            length: 0.0,
+            rate: 1.0,
+            can: vision_media::Can::default(),
+            art: None,
+            read: Instant::now(),
+        };
+        let found = lrclib(("Blinding Lights", "The Weeknd"), &playing, Script::Any).unwrap();
+        assert!(found.lyrics.unwrap().lines.len() > 10);
     }
 
     #[test]

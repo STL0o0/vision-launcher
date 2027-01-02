@@ -10,6 +10,30 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Sites that said they were asked too often, and when they may be asked again.
+static RESTING: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+
+fn host(url: &str) -> &str {
+    url.split('/').nth(2).unwrap_or_default()
+}
+
+fn rests(url: &str) -> bool {
+    let mut resting = RESTING.lock().unwrap_or_else(|e| e.into_inner());
+    resting.retain(|(_, until)| *until > Instant::now());
+    resting.iter().any(|(site, _)| site == host(url))
+}
+
+/// Leaves the site of `url` alone for the `seconds` it asked for, and up to a third longer, so
+/// that not everybody it sent away comes back at once.
+fn rest(url: &str, seconds: Option<u64>) {
+    let wait = Duration::from_secs(seconds.unwrap_or(30).clamp(1, 3600));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let some = f64::from(now.map_or(0, |n| n.subsec_micros() % 1000)) / 3000.0;
+    let until = Instant::now() + wait.mul_f64(1.0 + some);
+    let mut resting = RESTING.lock().unwrap_or_else(|e| e.into_inner());
+    resting.push((host(url).into(), until));
+}
+
 /// Longer answers are cut off, which then don't parse.
 const MOST: u64 = 8 << 20;
 
@@ -26,6 +50,9 @@ pub fn get(url: &str) -> Option<Vec<u8>> {
 
 /// What is at `url`, for something that is of no use later than `seconds` from now.
 pub fn within(url: &str, seconds: u64) -> Option<Vec<u8>> {
+    if rests(url) {
+        return None;
+    }
     let asked = agent().get(url).timeout(Duration::from_secs(seconds)).call();
     body(url, asked)
 }
@@ -158,7 +185,10 @@ fn body(url: &str, answer: Result<ureq::Response, ureq::Error>) -> Option<Vec<u8
 fn body_of(url: &str, answer: Result<ureq::Response, ureq::Error>, most: u64) -> Option<Vec<u8>> {
     if let Err(e) = &answer {
         // The address may hold where the player lives.
-        let host = url.split('/').nth(2).unwrap_or_default();
+        let host = host(url);
+        if let ureq::Error::Status(429, answer) = e {
+            rest(url, answer.header("retry-after").and_then(|s| s.trim().parse().ok()));
+        }
         let why = match e {
             ureq::Error::Status(code, _) => format!("it answered {code}"),
             ureq::Error::Transport(t) => t.kind().to_string(),
@@ -306,6 +336,16 @@ mod tests {
         assert_eq!(public("http://127.0.0.1:9/a.png"), None);
         assert_eq!(public("http://localhost:9/a.png"), None);
         assert_eq!(public("file:///etc/passwd"), None);
+    }
+
+    #[test]
+    fn a_site_that_had_enough_is_left_alone() {
+        let url = "https://enough.invalid/a?b=c";
+        assert!(!rests(url));
+        rest(url, Some(60));
+        assert!(rests(url) && rests("https://enough.invalid/other"));
+        assert!(!rests("https://fine.invalid/"));
+        assert_eq!(within(url, 1), None);
     }
 
     #[test]
