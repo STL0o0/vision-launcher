@@ -65,6 +65,15 @@ jobs:
         run: |
           $env:HORIZON_GAME_BUILD_ID = git -C engine rev-parse HEAD
           launcher/tools/release.ps1 -Source "$PWD/engine" -Engine "$PWD/base" -Out "$PWD/out"
+      # An hour's work: not lost when something after it fails
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-programs
+          path: |
+            launcher/target/release/vision.exe
+            engine/target/release/horizon-client.exe
+          retention-days: 7
       - name: It installs
         shell: pwsh
         run: |

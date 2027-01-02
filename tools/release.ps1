@@ -89,7 +89,7 @@ $record = Join-Path $Out 'vision-release.json'
 $sha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText($record, "{`"version`":`"$version`",`"sha256`":`"$sha256`"}")
 $inno = Get-ChildItem "$env:ProgramFiles\Inno Setup *\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue |
-    Select-Object -Last 1
+    Sort-Object { [int]($_.Directory.Name -replace '\D') } | Select-Object -Last 1
 if (-not $inno) { throw 'Inno Setup is missing: https://jrsoftware.org/isdl.php' }
 $art = Join-Path $PSScriptRoot 'installer-art'
 & $inno.FullName /Qp "/DVersion=$version" "/DLauncher=$exe" "/DPack=$pack" "/DRecord=$record" "/DArt=$art" "/DOut=$Out" (Join-Path $PSScriptRoot 'installer.iss')
