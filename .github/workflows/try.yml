@@ -8,7 +8,7 @@ on:
         description: The branch of the engine
         default: engine-next
       parts:
-        description: "What to do: game, engine-tests, launcher, mods"
+        description: "What to do: game, engine-tests, launcher, mods, installer"
         default: game engine-tests launcher mods
 permissions:
   contents: read
@@ -39,6 +39,41 @@ jobs:
       - run: cargo build --locked --profile fast -p horizon-game
       - uses: actions/upload-artifact@v4
         with: { name: game, path: target/fast/horizon-client.exe, retention-days: 7, if-no-files-found: error }
+  # Vision-Setup.exe as a release has it, to be tried by a few before there is one
+  installer:
+    if: contains(inputs.parts, 'installer')
+    runs-on: windows-latest
+    timeout-minutes: 340
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with: { path: launcher, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.engine }}", path: engine, persist-credentials: false }
+      - run: rustup toolchain install --profile minimal 1.100.1 && rustup default 1.100.1
+      - name: Inno Setup, and the data files of the last release's engine
+        run: |
+          gh release download is-7_1_1 -R jrsoftware/issrc -p innosetup-7.1.1-x64.exe -O inno.exe
+          echo "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0  inno.exe" | sha256sum -c -
+          MSYS_NO_PATHCONV=1 ./inno.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS
+          gh release download -R "$GITHUB_REPOSITORY" -p vision-engine-windows-x64.zip -O base.zip
+          mkdir base && /c/Windows/System32/tar.exe -xf base.zip -C base
+          find base -name horizon-client.exe | grep .
+      - name: Build
+        shell: pwsh
+        run: |
+          $env:HORIZON_GAME_BUILD_ID = git -C engine rev-parse HEAD
+          launcher/tools/release.ps1 -Source "$PWD/engine" -Engine "$PWD/base" -Out "$PWD/out"
+      - name: It installs
+        shell: pwsh
+        run: |
+          Start-Process out/Vision-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $all = Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA -Recurse -File -Include vision.exe, horizon-client.exe -ErrorAction SilentlyContinue
+          $all | Select-Object FullName, Length
+          foreach ($name in 'vision.exe', 'horizon-client.exe') { if ($name -notin $all.Name) { throw "$name was not installed" } }
+      - uses: actions/upload-artifact@v4
+        with: { name: test-installer, path: out/Vision-Setup.exe, compression-level: 0, retention-days: 7, if-no-files-found: error }
   engine-tests:
     if: contains(inputs.parts, 'engine-tests')
     runs-on: windows-latest
