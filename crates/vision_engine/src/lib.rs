@@ -3,6 +3,7 @@
 
 pub mod bring;
 pub mod console;
+pub mod hand;
 pub mod look;
 pub mod horizon;
 mod horizon_mods;

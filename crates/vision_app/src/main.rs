@@ -1364,6 +1364,12 @@ fn main() -> iced::Result {
     if let Some(dir) = std::env::var_os("VISION_DATA_DIR") {
         paths::set_launcher_dir(PathBuf::from(dir));
     }
+    // A game that asks for an account: no window, and nothing else on its line
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(answer) = vision_engine::hand::answer(&args) {
+        println!("{answer}");
+        return Ok(());
+    }
     listen();
     online::listen_for_crashes();
     if let Ok(folder) = paths::data_dir()

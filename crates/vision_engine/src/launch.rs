@@ -147,6 +147,10 @@ impl Launcher {
         let ready = sessions::ready_of(id)?;
         let _ = std::fs::remove_file(&ready);
         command.env("VISION_READY_FILE", &ready);
+        // Who else can play: the game asks this program (`hand.rs`)
+        if let Ok(launcher) = std::env::current_exe() {
+            command.env("VISION_LAUNCHER", launcher);
+        }
         if let Some(icon) = minecraft_icon() {
             command.env("VISION_WINDOW_ICON", icon);
         }
