@@ -108,6 +108,8 @@ fn search_finds_settings_on_other_tabs() {
         ("console", "Open Console"),
         ("discord", "Ask for help on Discord"),
         ("support", "Vision Discord"),
+        ("diagnostics", "Send crash reports"),
+        ("anonymous", "Count me too"),
         ("texture", "Resource packs"),
         ("resolution", "Window size"),
     ] {
@@ -539,4 +541,43 @@ fn the_console_finds_errors() {
     assert!(screen(&app).find("INFO all is well").is_err() && screen(&app).find("ERROR it broke").is_ok());
     let _ = app.update(Message::Search("nothing like it".to_owned()));
     assert!(screen(&app).find("ERROR it broke").is_err());
+}
+
+#[test]
+fn nothing_is_sent_before_somebody_says_so() {
+    let mut app = app();
+    assert!(!app.settings.be_counted && !app.settings.crash_reports && app.counted.is_none());
+    app.page = Page::Settings(Tab::Privacy);
+    let _ = app.update(Message::Count(None));
+    assert!(screen(&app).find("Launcher count unavailable").is_ok());
+    let _ = app.update(Message::Count(Some(1)));
+    assert!(screen(&app).find("1 Launcher open").is_ok());
+    let _ = app.update(Message::Count(Some(0)));
+    assert!(screen(&app).find("0 Launchers open").is_ok());
+    // A crash keeps to this computer, and its report is there to be read
+    let _ = app.update(Message::GameEnded(7, Err("The game crashed.".to_owned())));
+    assert!(app.report.is_none());
+    let report = online::Report {
+        part: "client",
+        version: "0.4.0".to_owned(),
+        system: "Windows 11".to_owned(),
+        report: "Vision, newest\nThe game crashed.\n\nERROR [address] is gone\nthread 'main' panicked at src/game.rs:10:5:\nno more [player]".to_owned(),
+    };
+    app.report = Some((report.clone(), Sent::Not));
+    settle(&mut app, vec![Message::Open(Page::Report)]);
+    for line in report.words().lines().filter(|line| !line.is_empty()) {
+        assert!(report.words().contains(line));
+    }
+    assert!(screen(&app).find(report.words().as_str()).is_ok(), "all of it is shown");
+    shot(&app, "crash-report");
+    let _ = app.update(Message::ReportSent(Err("Vision's server can't be reached. Nothing was sent.".to_owned())));
+    assert!(screen(&app).find("Send this report").is_ok(), "it can be tried again");
+    let _ = app.update(Message::ReportSent(Ok(())));
+    assert!(screen(&app).find("Sent").is_ok());
+    // The switch counts this launcher, and lets go of it again
+    let on = Settings { be_counted: true, ..app.settings.clone() };
+    let _ = app.update(Message::Change(Box::new(on.clone())));
+    assert!(app.counted.is_some());
+    let _ = app.update(Message::Change(Box::new(Settings { be_counted: false, ..on })));
+    assert!(app.counted.is_none());
 }

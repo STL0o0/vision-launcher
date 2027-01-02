@@ -257,6 +257,7 @@ fn parts(app: &App) -> Parts<'_> {
     all.extend(minecraft(app));
     all.extend(files(app));
     all.extend(accounts(app));
+    all.extend(privacy(app));
     all.extend(help(app));
     all
 }
@@ -686,6 +687,47 @@ fn accounts(app: &App) -> Parts<'_> {
     )]
 }
 
+fn privacy(app: &App) -> Parts<'_> {
+    let (c, s) = (app.part(), &app.settings);
+    let part = |name, about| Part { tab: Tab::Privacy, name, about, of: Of::Launcher };
+    vec![
+        (
+            part("Open Launchers", "How many people have Vision open right now."),
+            vec![
+                row_of(
+                    "Show the number",
+                    "At the top of the Launcher. It is asked of Vision's server every few minutes.",
+                    "count active users online players",
+                    toggle(c, s.show_count, change(s, |s, on| s.show_count = on)),
+                ),
+                row_of(
+                    "Count me too",
+                    "Keeps one connection to Vision's server open while the Launcher is. Your name, your account and your computer are not in it, and nothing is written down.",
+                    "count active share anonymous activity online",
+                    toggle(c, s.be_counted, change(s, |s, on| s.be_counted = on)),
+                ),
+            ],
+        ),
+        (
+            part("Crash reports", "They tell Vision's developers what went wrong."),
+            vec![
+                row_of(
+                    "Send crash reports",
+                    "When the game or the Launcher crashes, the errors at the end of its log are sent, with your Vision version and your system. Names, addresses and tokens are taken out. Off: nothing is sent by itself.",
+                    "diagnostics errors telemetry",
+                    toggle(c, s.crash_reports, change(s, |s, on| s.crash_reports = on)),
+                ),
+                row_of(
+                    "See a report",
+                    "The last crash, word for word as it would be sent.",
+                    "diagnostics errors preview",
+                    action(c, "Open report", Kind::Secondary, Some(Message::Report(None))),
+                ),
+            ],
+        ),
+    ]
+}
+
 fn help(app: &App) -> Parts<'_> {
     let c = app.part();
     let part = |name, about| Part { tab: Tab::Help, name, about, of: Of::Launcher };
@@ -715,6 +757,11 @@ fn help(app: &App) -> Parts<'_> {
         ),
         (part("This computer", "Say this when you ask for help."), vec![row_of("Vision", about_computer(), "version system memory", space())]),
     ]
+}
+
+/// The system a crash report names
+pub fn system() -> String {
+    sysinfo::System::long_os_version().unwrap_or_else(|| std::env::consts::OS.to_owned())
 }
 
 /// This launcher and this computer

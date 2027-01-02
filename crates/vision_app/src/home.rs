@@ -145,6 +145,7 @@ fn after_failing<'a>(c: Colors, id: i64) -> Element<'a, Message> {
     let buttons = row![
         action(c, "Retry", Kind::Primary, Some(Message::Play)),
         action(c, "View in Console", Kind::Secondary, Some(Message::Console(Some(id)))),
+        action(c, "Crash report", Kind::Secondary, Some(Message::Report(Some(id)))),
         action(c, "Get help on Discord", Kind::Secondary, Some(Message::Discord)),
     ]
     .spacing(8);

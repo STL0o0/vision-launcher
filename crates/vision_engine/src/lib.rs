@@ -7,6 +7,7 @@ pub mod horizon;
 mod horizon_mods;
 mod java_store;
 mod launch;
+pub mod online;
 pub mod sessions;
 pub mod settings;
 pub mod storage;

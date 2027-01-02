@@ -85,6 +85,12 @@ pub struct Settings {
     pub scale: u32,
     /// Quick Setup was finished or skipped
     pub set_up: bool,
+    /// Shows how many launchers are open
+    pub show_count: bool,
+    /// Lets this one be counted
+    pub be_counted: bool,
+    /// Sends a report when something crashes
+    pub crash_reports: bool,
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
@@ -110,6 +116,9 @@ impl Default for Settings {
             place: None,
             scale: 100,
             set_up: false,
+            show_count: true,
+            be_counted: false,
+            crash_reports: false,
             fullscreen: false,
             width: 1280,
             height: 720,

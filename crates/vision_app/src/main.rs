@@ -7,6 +7,7 @@ mod console;
 mod home;
 mod motion;
 mod pages;
+mod report;
 mod rope;
 mod settings_view;
 mod setup;
@@ -27,6 +28,7 @@ use vision_common::paths;
 use vision_engine::look::{self, Look};
 use vision_engine::sessions::{self, Session};
 use vision_engine::settings::{Place, StartPage, WhilePlaying};
+use vision_engine::online::{self, Report};
 use vision_engine::tweaks::Tweaks;
 use vision_engine::storage::{self, Usage};
 use vision_engine::worlds::{self, World};
@@ -39,6 +41,7 @@ use vision_java::JavaRuntime;
 use activity::{Activity, Step};
 use console::Console;
 use motion::Cue;
+use report::Sent;
 use skin::Skin;
 use ui::Colors;
 
@@ -50,17 +53,19 @@ pub enum Tab {
     Minecraft,
     Files,
     Accounts,
+    Privacy,
     Help,
 }
 
 impl Tab {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Launcher,
         Self::Appearance,
         Self::Gameplay,
         Self::Minecraft,
         Self::Files,
         Self::Accounts,
+        Self::Privacy,
         Self::Help,
     ];
 
@@ -72,6 +77,7 @@ impl Tab {
             Self::Minecraft => "Minecraft",
             Self::Files => "Files",
             Self::Accounts => "Accounts",
+            Self::Privacy => "Privacy",
             Self::Help => "Help & Support",
         }
     }
@@ -84,6 +90,8 @@ pub enum Page {
     Worlds,
     Screenshots,
     Console,
+    /// What a crash report says
+    Report,
     Settings(Tab),
 }
 
@@ -95,6 +103,7 @@ impl Page {
             Self::Worlds => "Worlds",
             Self::Screenshots => "Pictures",
             Self::Console => "Console",
+            Self::Report => "Crash report",
             Self::Settings(_) => "Settings",
         }
     }
@@ -176,6 +185,13 @@ pub enum Message {
     CopyLog,
     SaveLog,
     LogSaved(Result<bool, String>),
+    /// Ask how many launchers are open
+    AskCount,
+    Count(Option<u64>),
+    /// Shows the report of a game that crashed, or the last one there is
+    Report(Option<i64>),
+    SendReport,
+    ReportSent(Result<(), String>),
     OpenFolder(Folder),
     OpenShot(PathBuf),
     /// The world to start in, by its folder, or the title screen
@@ -314,6 +330,11 @@ pub struct App {
     runtimes: Vec<JavaRuntime>,
     scanning: bool,
     usage: Option<Usage>,
+    /// How many launchers are open: not asked yet, or what came of it
+    count: Option<Option<u64>>,
+    /// Lets this launcher be counted until it is dropped
+    counted: Option<iced::task::Handle>,
+    report: Option<(Report, Sent)>,
 }
 
 impl App {
@@ -381,6 +402,9 @@ impl App {
             runtimes: Vec::new(),
             scanning: false,
             usage: None,
+            count: None,
+            counted: None,
+            report: None,
         }
     }
 
@@ -597,6 +621,9 @@ impl App {
         if !self.games.is_empty() {
             all.push(iced::time::every(second * 2).map(|_| Message::Watch));
         }
+        if self.settings.show_count {
+            all.push(iced::time::every(second * 240).map(|_| Message::AskCount));
+        }
         if self.page == Page::Console {
             all.push(iced::time::every(second / 2).map(|_| Message::ConsoleTick));
         }
@@ -610,7 +637,7 @@ impl App {
         match message {
             Message::Frame(_) => {}
             Message::Open(page) => {
-                if !matches!(self.page, Page::Settings(_)) {
+                if !matches!(self.page, Page::Settings(_) | Page::Report) {
                     self.before = self.page;
                 }
                 self.page = page;
@@ -627,7 +654,7 @@ impl App {
                             .collect();
                     }
                     Page::Settings(Tab::Gameplay) => self.tweaks = Tweaks::load(),
-                    Page::Settings(_) | Page::Console => {}
+                    Page::Settings(_) | Page::Console | Page::Report => {}
                 }
                 return match page {
                     Page::Settings(Tab::Files) => Task::batch([self.load_java(false), measure()]),
@@ -637,9 +664,32 @@ impl App {
             }
             Message::Search(search) => self.search = search,
             Message::Change(settings) => {
+                let asks = settings.show_count && !self.settings.show_count;
                 self.settings = *settings;
                 if let Err(err) = self.settings.save() {
                     self.fail(format!("Your settings could not be saved: {err}"));
+                }
+                let asks = if asks { Task::done(Message::AskCount) } else { Task::none() };
+                return Task::batch([self.be_counted(), asks]);
+            }
+            Message::AskCount => return Task::perform(online::count(), Message::Count),
+            Message::Count(count) => self.count = Some(count),
+            Message::Report(id) => {
+                let report = id.or_else(|| self.last_crash()).and_then(|id| self.report_of(id));
+                let report = report.or_else(|| self.own_report());
+                if let Some(report) = report {
+                    // One that was sent already stays that way
+                    self.report = self.report.take().filter(|(old, _)| *old == report).or(Some((report, Sent::Not)));
+                }
+                return Task::done(Message::Open(Page::Report));
+            }
+            Message::SendReport => return self.send_report(),
+            Message::ReportSent(result) => {
+                if let Some((report, sent)) = &mut self.report {
+                    if result.is_ok() && report.part == "launcher" {
+                        online::forget_launcher_crash();
+                    }
+                    *sent = result.map_or_else(Sent::Failed, |()| Sent::Yes);
                 }
             }
             Message::Tweak(tweaks) => {
@@ -865,13 +915,21 @@ impl App {
                     self.tweaks = Tweaks::load();
                 }
                 self.fail_if(result.err());
+                let report = self.failed.filter(|_| self.settings.crash_reports).and_then(|id| self.report_of(id));
+                let sends = match report {
+                    Some(report) => {
+                        self.report = Some((report, Sent::Not));
+                        self.send_report()
+                    }
+                    None => Task::none(),
+                };
                 let show = if self.games.is_empty() || self.failed.is_some() {
                     window::latest().and_then(|id| window::minimize(id, false))
                 } else {
                     Task::none()
                 };
                 // A failed token renewal marks the account as signed out
-                return Task::batch([self.load_accounts(), show, self.install_found()]);
+                return Task::batch([self.load_accounts(), show, self.install_found(), sends]);
             }
             Message::CheckUpdate(asked) => {
                 if self.updating || self.news == News::Checking {
@@ -1063,6 +1121,29 @@ impl App {
         Task::none()
     }
 
+    fn send_report(&mut self) -> Task<Message> {
+        let Some((report, sent)) = &mut self.report else {
+            return Task::none();
+        };
+        *sent = Sent::Sending;
+        let report = report.clone();
+        Task::perform(async move { report.send().await }, Message::ReportSent)
+    }
+
+    /// Lets this launcher be counted, or not any more, as the settings say
+    fn be_counted(&mut self) -> Task<Message> {
+        if !self.settings.be_counted {
+            self.counted = None;
+            return Task::none();
+        }
+        if self.counted.is_some() {
+            return Task::none();
+        }
+        let (task, handle) = Task::perform(online::be_counted(), |()| Message::Nothing).abortable();
+        self.counted = Some(handle.abort_on_drop());
+        task
+    }
+
     /// Installs the update that was found, once no game runs
     fn install_found(&mut self) -> Task<Message> {
         let Some(update) = self.found.clone() else {
@@ -1146,6 +1227,7 @@ impl App {
             Page::Worlds => pages::worlds(self),
             Page::Screenshots => pages::screenshots(self),
             Page::Console => console::view(self),
+            Page::Report => report::view(self),
             Page::Settings(tab) => settings_view::view(self, tab),
         };
         let page = match self.setup {
@@ -1274,6 +1356,7 @@ fn main() -> iced::Result {
         paths::set_launcher_dir(PathBuf::from(dir));
     }
     listen();
+    online::listen_for_crashes();
     if let Ok(folder) = paths::data_dir()
         && !single::claim(folder)
     {
@@ -1318,7 +1401,16 @@ fn main() -> iced::Result {
         } else {
             Task::none()
         };
-        let start = Task::batch([app.load_accounts(), events, look]);
+        let count = if app.settings.show_count { Task::done(Message::AskCount) } else { Task::none() };
+        let report = app.settings.crash_reports.then(|| app.own_report()).flatten();
+        let report = match report {
+            Some(report) => {
+                app.report = Some((report, Sent::Not));
+                app.send_report()
+            }
+            None => Task::none(),
+        };
+        let start = Task::batch([app.load_accounts(), events, look, count, app.be_counted(), report]);
         (app, start)
     };
     let mut app = iced::application(boot, App::update, App::view)

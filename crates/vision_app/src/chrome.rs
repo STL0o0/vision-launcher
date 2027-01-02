@@ -143,6 +143,28 @@ pub fn panel_style(c: Colors, radius: f32, status: button::Status) -> button::St
     }
 }
 
+/// How many launchers are open, and who is counted
+fn open_launchers(app: &App, ink: Color) -> Element<'_, Message> {
+    let c = app.colors();
+    let words = match app.count.flatten() {
+        Some(1) => "1 Launcher open".to_owned(),
+        Some(many) => format!("{many} Launchers open"),
+        None => "Launcher count unavailable".to_owned(),
+    };
+    let about = match (app.count.flatten(), app.settings.be_counted) {
+        (None, _) => "Vision's server can't be reached right now.",
+        (_, true) => "Vision Launchers open in the last 5 minutes. Only those who chose to be counted are in it, like you.",
+        (_, false) => "Vision Launchers open in the last 5 minutes. Only those who chose to be counted are in it. Yours is not: Settings, Privacy.",
+    };
+    let about = container(text(about).size(12).color(c.text)).padding([8, 12]).max_width(280).style(move |_| container::Style {
+        background: Some(c.component.into()),
+        border: border(c.border, c.corner(8.0)),
+        ..container::Style::default()
+    });
+    let words = container(text(words).size(13).font(cut(Weight::Normal)).color(fade(ink, 0.75))).padding([8, 10]);
+    iced::widget::tooltip(words, about, iced::widget::tooltip::Position::Bottom).into()
+}
+
 fn bar(app: &App) -> Element<'_, Message> {
     let c = app.colors();
     // The front page's picture is dark in every theme
@@ -171,6 +193,9 @@ fn bar(app: &App) -> Element<'_, Message> {
                     ..button::Style::default()
                 })
         };
+        if app.settings.show_count && app.count.is_some() {
+            end = end.push(open_launchers(app, ink));
+        }
         end = end
             .push(way("Console", Message::Console(None)))
             .push(way("Join Discord", Message::Discord))
