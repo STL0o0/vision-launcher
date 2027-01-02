@@ -1,6 +1,7 @@
 //! Vision's core. The interface owns a [`Launcher`] and reads its events; nothing in here
 //! knows how anything is drawn.
 
+pub mod bring;
 pub mod console;
 pub mod look;
 pub mod horizon;
@@ -41,6 +42,8 @@ pub enum EngineError {
     VersionGone,
     #[error("Vision: {0}")]
     Horizon(String),
+    #[error("{0}")]
+    Bring(String),
     #[error("Updating Vision failed: {0}")]
     Update(String),
     #[error("The skin could not be loaded: {0}")]

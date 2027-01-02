@@ -110,6 +110,7 @@ fn search_finds_settings_on_other_tabs() {
         ("support", "Vision Discord"),
         ("diagnostics", "Send crash reports"),
         ("anonymous", "Count me too"),
+        ("import", "Packs and settings"),
         ("texture", "Resource packs"),
         ("resolution", "Window size"),
     ] {
@@ -580,4 +581,33 @@ fn nothing_is_sent_before_somebody_says_so() {
     assert!(app.counted.is_some());
     let _ = app.update(Message::Change(Box::new(Settings { be_counted: false, ..on })));
     assert!(app.counted.is_none());
+}
+
+#[test]
+fn packs_of_another_launcher_are_shown_before_they_come() {
+    use bring::Ask;
+    use vision_engine::bring::{Conflict, Item, Kind, Source};
+    let mut app = app();
+    let source = Source { launcher: "Prism Launcher".to_owned(), name: "Survival".to_owned(), folder: PathBuf::from("x") };
+    let item = |kind, name: &str, here| Item { kind, name: name.to_owned(), from: PathBuf::from("x"), bytes: 4_200_000, here };
+    let items = vec![
+        item(Kind::Packs, "Faithful 32x.zip", true),
+        item(Kind::Packs, "Pixel Perfection.zip", false),
+        item(Kind::Shaders, "Glow.zip", false),
+        item(Kind::Settings, "Controls and video settings", true),
+    ];
+    settle(&mut app, vec![Message::Open(Page::Bring)]);
+    let _ = app.update(Message::Bring(Ask::Found(vec![source.clone()])));
+    let _ = app.update(Message::Bring(Ask::Looked(source, items)));
+    assert!(screen(&app).find("Bring over 4 things").is_ok());
+    shot(&app, "bring");
+    click(&mut app, "Faithful 32x.zip");
+    assert!(screen(&app).find("Bring over 3 things").is_ok());
+    click(&mut app, "Replace mine");
+    assert!(screen(&app).find("Yours go into a backup folder first.").is_ok());
+    let _ = app.update(Message::Bring(Ask::Conflict(Conflict::KeepBoth)));
+    // Not while the game could write over it
+    app.games = vec![game(1)];
+    let _ = app.update(Message::Bring(Ask::Go));
+    assert!(app.error.as_deref().is_some_and(|error| error.starts_with("Close Minecraft first")));
 }

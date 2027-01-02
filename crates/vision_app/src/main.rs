@@ -2,6 +2,7 @@
 
 mod activity;
 mod art;
+mod bring;
 mod chrome;
 mod console;
 mod home;
@@ -92,6 +93,8 @@ pub enum Page {
     Console,
     /// What a crash report says
     Report,
+    /// Packs and settings from another launcher
+    Bring,
     Settings(Tab),
 }
 
@@ -104,6 +107,7 @@ impl Page {
             Self::Screenshots => "Pictures",
             Self::Console => "Console",
             Self::Report => "Crash report",
+            Self::Bring => "Import",
             Self::Settings(_) => "Settings",
         }
     }
@@ -190,6 +194,7 @@ pub enum Message {
     Count(Option<u64>),
     /// Shows the report of a game that crashed, or the last one there is
     Report(Option<i64>),
+    Bring(bring::Ask),
     SendReport,
     ReportSent(Result<(), String>),
     OpenFolder(Folder),
@@ -335,6 +340,7 @@ pub struct App {
     /// Lets this launcher be counted until it is dropped
     counted: Option<iced::task::Handle>,
     report: Option<(Report, Sent)>,
+    bring: bring::Bring,
 }
 
 impl App {
@@ -405,6 +411,7 @@ impl App {
             count: None,
             counted: None,
             report: None,
+            bring: bring::Bring::default(),
         }
     }
 
@@ -637,7 +644,7 @@ impl App {
         match message {
             Message::Frame(_) => {}
             Message::Open(page) => {
-                if !matches!(self.page, Page::Settings(_) | Page::Report) {
+                if !matches!(self.page, Page::Settings(_) | Page::Report | Page::Bring) {
                     self.before = self.page;
                 }
                 self.page = page;
@@ -654,7 +661,7 @@ impl App {
                             .collect();
                     }
                     Page::Settings(Tab::Gameplay) => self.tweaks = Tweaks::load(),
-                    Page::Settings(_) | Page::Console | Page::Report => {}
+                    Page::Settings(_) | Page::Console | Page::Report | Page::Bring => {}
                 }
                 return match page {
                     Page::Settings(Tab::Files) => Task::batch([self.load_java(false), measure()]),
@@ -684,6 +691,7 @@ impl App {
                 return Task::done(Message::Open(Page::Report));
             }
             Message::SendReport => return self.send_report(),
+            Message::Bring(ask) => return self.bring(ask),
             Message::ReportSent(result) => {
                 if let Some((report, sent)) = &mut self.report {
                     if result.is_ok() && report.part == "launcher" {
@@ -1228,6 +1236,7 @@ impl App {
             Page::Screenshots => pages::screenshots(self),
             Page::Console => console::view(self),
             Page::Report => report::view(self),
+            Page::Bring => bring::view(self),
             Page::Settings(tab) => settings_view::view(self, tab),
         };
         let page = match self.setup {

@@ -668,6 +668,15 @@ fn files(app: &App) -> Parts<'_> {
     let part = |name, about, of| Part { tab: Tab::Files, name, about, of };
     vec![
         (part("Folders", "Where the chosen profile keeps its things.", Of::Profile), folders),
+        (
+            part("Another launcher", "What you have there can come along.", Of::Profile),
+            vec![row_of(
+                "Packs and settings",
+                "From the Minecraft Launcher, Prism, CurseForge, Modrinth and others, or any instance folder.",
+                "import move migrate prism curseforge modrinth multimc resource shader keybinds controls",
+                action(c, "Import", Kind::Secondary, Some(Message::Bring(crate::bring::Ask::Open))),
+            )],
+        ),
         (part("Space", "What Vision uses on this computer.", Of::Launcher), storage),
         (part("Java", "The game runs without it. It is only used once per update, to prepare its files.", Of::Launcher), java),
     ]
