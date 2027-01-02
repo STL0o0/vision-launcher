@@ -4,7 +4,7 @@ use crate::{Around, Asked, Vision, host};
 use vision_hub::{
     Event, Frame, PREFS, Request,
     canvas::Rect,
-    menus::{Change, Facts, Row, Spot, Stand, Where, Which, scenes::Making},
+    menus::{Account, Change, Facts, Row, Spot, Stand, Switching, Where, Which, scenes::Making},
     tour::Step,
 };
 use vision_media::Now;
@@ -23,6 +23,8 @@ pub struct Show<'a> {
     pub online: bool,
     pub friends: bool,
     pub replays: bool,
+    pub accounts: &'a [Account],
+    pub switching: &'a Switching,
     /// The parts of the game's own menu that its tour points at, in GUI pixels.
     pub marks: &'a [(&'static str, Rect)],
 }
@@ -138,6 +140,8 @@ impl Vision {
             friends: show.friends,
             replays: show.replays,
             invite: self.invites.open.as_deref().map(crate::invites::shown),
+            accounts: show.accounts,
+            switching: show.switching,
         };
         self.menus.draw(frame, &facts, show.marks);
         let mut requests = self.menus.take_requests();

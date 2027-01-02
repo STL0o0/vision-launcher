@@ -34,6 +34,13 @@ thread_local! {
     static OWN_SKIN: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
+/// Another account plays now: its skin and capes are asked for anew.
+pub(super) fn forget() {
+    ASKED.set(None);
+    OWN_SKIN.set(String::new());
+    with(|w| (w.account, w.own) = (Account::default(), None));
+}
+
 /// A picture of its own rather than a part of the atlas: where its vertices get it from.
 pub(super) fn from_texture(vertices: &mut [Vertex], handle: u32) {
     let glint_uv = gfx::encode_dynamic_texture_handle(handle);

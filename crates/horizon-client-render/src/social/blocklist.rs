@@ -65,14 +65,23 @@ pub(super) fn refresh() {
     let spawned = std::thread::Builder::new()
         .name("Block list".into())
         .spawn(|| {
+            let of = auth::current();
             let set = fetch_block_list();
             let mut state = lock();
-            state.fetching = false;
-            state.set = set;
+            if of.is_none_or(|of| auth::is_current(&of)) {
+                state.fetching = false;
+                state.set = set;
+            }
         });
     if spawned.is_err() {
         lock().fetching = false;
     }
+}
+
+/// Another account blocked others.
+pub(super) fn forget() {
+    let mut state = lock();
+    (state.set, state.fetching, state.next_acceptable) = (None, false, None);
 }
 
 /// `MinecraftServicesUserApiService.forceFetchBlockList`: the cooldown is set

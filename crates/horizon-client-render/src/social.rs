@@ -26,7 +26,7 @@ pub use list_updates::{State, set_foreground};
 use manager::Manager;
 pub use manager::{
     accept_incoming_friend_request, allow_friend_requests, blocked_players, chat_allowed,
-    chat_friends_only, friend_list_state, friends, incoming_requests, init, is_blocked_player,
+    chat_friends_only, forget, friend_list_state, friends, incoming_requests, init, is_blocked_player,
     is_friend, is_friend_list_enabled, outgoing_requests, refresh_block_list, remove_friend,
     send_friend_request, set_allow_friend_requests, set_chat_allowed, set_chat_friends_only,
     set_friend_list_enabled, update_friend_settings,

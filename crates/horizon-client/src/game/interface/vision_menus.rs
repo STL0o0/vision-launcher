@@ -634,7 +634,11 @@ fn ask_title(title: &mut Title, ask: &Ask) -> Action {
                 Action::None
             }
         },
-        Ask::Row(_) | Ask::SaveScene => Action::None,
+        Ask::Row(_)
+        | Ask::SaveScene
+        | Ask::Accounts
+        | Ask::Account(_)
+        | Ask::NoAccount => Action::None,
     }
 }
 
@@ -932,6 +936,7 @@ impl Game<'_> {
         } else {
             (Vec::new(), Where::default())
         };
+        let (accounts, switching) = super::vision_accounts::shown();
         let opened = self.title.as_ref().map_or(1.0, |t| t.lobby_opens().0);
         let online = self.title.as_ref().is_none_or(|t| t.allows_multiplayer);
         let friends = !on_title || multiplayer::has_title_entry();
@@ -985,6 +990,8 @@ impl Game<'_> {
             online,
             friends,
             replays: REPLAY.get().on,
+            accounts: &accounts,
+            switching: &switching,
             marks: &marks,
         };
         let Asked {
@@ -1058,8 +1065,10 @@ impl Game<'_> {
         &mut self,
         event_loop: &dyn super::EventLoopCtl,
     ) -> horizon_client::Result<()> {
+        self.vision_accounts_frame()?;
         for request in front(|f| std::mem::take(&mut f.todo)) {
             match request {
+                Request::Menu(ask) if super::vision_accounts::asked(&ask) => {}
                 Request::OpenMenu => self.open_vision(Vision::open),
                 Request::EditHud => self.open_vision(Vision::edit),
                 Request::OpenFolder(path) => super::vision_hub::show_folder(&path),
@@ -1085,6 +1094,13 @@ impl Game<'_> {
 }
 
 /// The same on the start screen, while the game itself still loads.
+impl Front {
+    /// Someone else plays: how they look is found out again.
+    pub(super) fn forget_player(&mut self) {
+        (self.model, self.model_since) = (None, None);
+    }
+}
+
 impl Loading {
     pub(super) fn vision_front(&mut self, batch: &HudBatch) {
         let Some(gui) = self.gui.as_ref() else {
@@ -1148,6 +1164,8 @@ impl Loading {
             online: title.allows_multiplayer,
             friends: multiplayer::has_title_entry(),
             replays: false,
+            accounts: &[],
+            switching: &Default::default(),
             marks: &marks,
         };
         let Asked { requests, settings } = with(|v| {

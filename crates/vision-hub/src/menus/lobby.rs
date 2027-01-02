@@ -319,7 +319,8 @@ impl Menus {
                 Self::ask(ui, Open::Quit);
             }
         }
-        ui.who(&mut right, 150.0);
+        self.name_at(ui, facts, &mut right, 150.0);
+        self.account_card(ui, facts);
         if ui.nav_icon(&mut right, "dots-vertical", "More") {
             self.lobby.more = !self.lobby.more;
         }

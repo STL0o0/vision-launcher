@@ -72,9 +72,16 @@ impl Ui<'_> {
         self.icon_button(id(("nav icon", tip)), rect, icon, 18.0, tip, true)
     }
 
-    /// The player's face and name, right to left from `right`.
-    pub fn who(&mut self, right: &mut f32, room: f32) {
+    /// The player's face and name, right to left from `right`. Whether it was pressed, where it
+    /// `can` be.
+    pub fn who(&mut self, right: &mut f32, room: f32, can: bool) -> bool {
         let side = 34.0;
+        let end = *right;
+        let full = self.c.width(&self.host.player(), LABEL).min(room);
+        let whole = [end - side - full - 26.0, NAV / 2.0 - 21.0, side + full + 30.0, 42.0];
+        let touch = if can { self.touch(id("who"), whole) } else { Touch::default() };
+        let lit = self.flag(id("who lit"), touch.over);
+        self.c.rect(whole, 12.0, fade(self.t.bright(), 0.1 * lit));
         *right -= side + 4.0;
         self.face_at([*right, NAV / 2.0 - side / 2.0, side, side]);
         let name = self.host.player();
@@ -83,6 +90,13 @@ impl Ui<'_> {
         *right -= w + 10.0;
         self.text(&name, (*right, NAV / 2.0), LABEL, Align::Left, self.t.bright());
         *right -= 10.0;
+        if can {
+            self.tip(whole, "Play as someone else");
+        }
+        if touch.clicked {
+            self.mem.sound(Sound::Click);
+        }
+        touch.clicked
     }
 
     pub fn face_at(&mut self, rect: Rect) {

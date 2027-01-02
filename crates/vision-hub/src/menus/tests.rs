@@ -18,6 +18,9 @@ struct Room {
     worlds: Vec<Spot>,
     servers: Vec<Spot>,
     rows: Vec<Row>,
+    /// What the player is in, as in `Where::kind`.
+    kind: &'static str,
+    switching: Switching,
 }
 
 impl Room {
@@ -35,6 +38,8 @@ impl Room {
             at: None,
         };
         let mut room = Self {
+            kind: if which == Which::Lobby { "" } else { "Singleplayer" },
+            switching: Switching::No,
             desk,
             menus,
             worlds: vec![spot("one", State::Ready), spot("two", State::Ready)],
@@ -52,7 +57,9 @@ impl Room {
 
     fn frame(&mut self, events: Vec<Event>) -> Vec<Request> {
         // On a server, leaving would ask first.
-        let place = Where { kind: "Singleplayer".into(), ..Where::default() };
+        let place = Where { kind: self.kind.into(), ..Where::default() };
+        let account = |name: &str, here| Account { id: name.to_lowercase(), name: name.into(), here, signed_out: false };
+        let accounts = [account("Ann", true), account("Bea", false)];
         let facts = Facts {
             worlds: &self.worlds,
             servers: &self.servers,
@@ -68,6 +75,8 @@ impl Room {
             friends: true,
             replays: true,
             invite: Some("brave-fox.e4mc.link"),
+            accounts: &accounts,
+            switching: &self.switching,
         };
         let menus = &mut self.menus;
         self.desk
@@ -183,6 +192,43 @@ fn the_planets_play_and_lead_back() {
 }
 
 #[test]
+fn another_account_is_a_press_away_and_a_world_is_not_left_unasked() {
+    let bea = Request::Menu(Ask::Account("bea".into()));
+    let mut room = Room::new(Which::Lobby);
+    assert_eq!(room.click("account"), [Request::Menu(Ask::Accounts)]);
+    // The one who plays is no choice.
+    assert_eq!(room.click("this account"), []);
+    assert_eq!(room.click("other account"), [bea.clone()]);
+    // One at a time: a room keeps the settings to itself.
+    drop(room);
+
+    let mut room = Room::new(Which::Pause);
+    room.click("account");
+    assert_eq!(room.click("other account"), [], "it asks first");
+    room.frame(Vec::new());
+    // Escape closes the question, not the menu.
+    assert_eq!(room.key("escape"), []);
+    assert_eq!(room.key("escape"), [Request::Menu(Ask::Row(0))]);
+    room.click("account");
+    room.click("other account");
+    room.frame(Vec::new());
+    assert_eq!(room.click("stay as"), []);
+    room.frame(Vec::new());
+    room.click("other account");
+    room.frame(Vec::new());
+    assert_eq!(room.click("play as"), [bea]);
+    // While it is signed in there is only the way back.
+    room.switching = Switching::Busy("Bea".into());
+    room.frame(Vec::new());
+    assert_eq!(room.key("escape"), [Request::Menu(Ask::NoAccount)]);
+    // What went wrong is said until it was seen.
+    room.switching = Switching::Failed("No answer.".into());
+    room.frame(Vec::new());
+    assert!(room.menus.accounts.is_open());
+    assert_eq!(room.key("escape"), [Request::Menu(Ask::NoAccount)]);
+}
+
+#[test]
 fn play_joins_a_server() {
     let mut room = Room::new(Which::Lobby);
     PREFS.change(|p| p.play_from = Source::Servers);
@@ -211,7 +257,7 @@ fn the_pause_menu_works_with_the_keys_alone() {
     for i in 0..8 {
         room.key("tab");
         // Past the top bar, whose buttons lead elsewhere.
-        if i < 4 {
+        if i < 5 {
             continue;
         }
         for request in room.key("enter") {

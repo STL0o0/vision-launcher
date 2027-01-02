@@ -984,6 +984,15 @@ static ACCOUNT_FETCH_STARTED: std::sync::atomic::AtomicBool =
 static ACCOUNT_NOTICES_QUEUED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Another account is played with: what it may do is asked again.
+pub fn forget_account() {
+    use std::sync::atomic::Ordering;
+    *ACCOUNT_STATUS.write().unwrap_or_else(|e| e.into_inner()) = None;
+    ACCOUNT_NOTICES_QUEUED.store(false, Ordering::Relaxed);
+    ACCOUNT_FETCH_STARTED.store(false, Ordering::Relaxed);
+    crate::social::forget();
+}
+
 fn account_status() -> Option<crate::ban_notice::AccountStatus> {
     ACCOUNT_STATUS
         .read()
@@ -4668,7 +4677,10 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             let spawned = std::thread::Builder::new()
                 .name("Account status".into())
                 .spawn(move || {
-                    store_account_status(crate::auth::fetch_account_status(&session));
+                    let status = crate::auth::fetch_account_status(&session);
+                    if crate::auth::is_current(&session) {
+                        store_account_status(status);
+                    }
                 });
             if spawned.is_err() {
                 log::warn!("Horizon: could not start the account status fetch");

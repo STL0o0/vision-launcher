@@ -1,6 +1,7 @@
 //! The menus that take the whole screen: the lobby, which is the main menu with the player in a
 //! scene from their worlds, and the pause screen. What is in them and where follows PolyPlus's
 //! (Polyfrost, GPL-3.0, `THIRD_PARTY_NOTICES.md`), as far as it doesn't need their servers.
+mod accounts;
 mod crash;
 mod customize;
 pub(crate) mod kit;
@@ -24,6 +25,7 @@ use scenes::Scene;
 use vision_hud::{cover::Covers, photo::Photo, turn::Turn as Fade};
 use vision_media::Now;
 
+pub use accounts::{Account, Switching};
 pub use customize::Change;
 pub(crate) use lobby::Lobby;
 pub(crate) use pause::Pause;
@@ -53,6 +55,11 @@ pub enum Ask {
     Row(u8),
     /// Makes a scene of where the player is.
     SaveScene,
+    /// Looks who is signed in to the Launcher.
+    Accounts,
+    /// Goes on as the account with this id, and no longer wants to.
+    Account(String),
+    NoAccount,
 }
 
 /// Something the game has a screen for.
@@ -193,6 +200,9 @@ pub struct Facts<'a> {
     pub replays: bool,
     /// A friend's world the player may join, by what may be shown of its address.
     pub invite: Option<&'a str>,
+    /// Who can play, when the game knows its Launcher.
+    pub accounts: &'a [Account],
+    pub switching: &'a Switching,
 }
 
 /// What the menus of the whole screen keep.
@@ -202,6 +212,7 @@ pub struct Menus {
     pub(crate) lobby: Lobby,
     pub(crate) pause: Pause,
     pub(crate) crash: crash::Crash,
+    accounts: accounts::Accounts,
     pub(crate) covers: Covers,
     /// The names and the cover on their way from one song to the next.
     pub(crate) names: Fade<(String, String)>,
@@ -221,6 +232,7 @@ impl Default for Menus {
             lobby: Lobby::default(),
             pause: Pause::default(),
             crash: crash::Crash::default(),
+            accounts: accounts::Accounts::default(),
             covers: Covers::default(),
             names: Fade::default(),
             picture: Fade::default(),
@@ -293,6 +305,7 @@ impl Menus {
             return;
         }
         self.which = which;
+        self.accounts = accounts::Accounts::default();
         self.guide.gone();
         self.mem.leave_edit();
         self.mem.held = None;

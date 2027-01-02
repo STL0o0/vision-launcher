@@ -130,13 +130,19 @@ pub(super) fn update_friend_data() {
         inner.service.friends_etag.clone()
     };
     log::debug!("Performing Friends List update");
-    let result = match session() {
-        Some(session) => fetch_friends(&session, etag.as_deref()),
+    let session = session();
+    let result = match &session {
+        Some(session) => fetch_friends(session, etag.as_deref()),
         None => Err(Failure {
             code: ResultCode::Unauthorized,
         }),
     };
     let mut inner = lock();
+    // Another account's friends are of no use to this one.
+    if session.is_some_and(|session| !crate::auth::is_current(&session)) {
+        inner.service.pending = false;
+        return;
+    }
     inner.service.pending = false;
     inner.handler.forced = false;
     inner.handler.last_update = Some(Instant::now());

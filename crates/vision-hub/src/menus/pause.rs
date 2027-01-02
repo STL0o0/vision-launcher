@@ -42,7 +42,10 @@ impl Default for Pause {
 
 impl Menus {
     pub(super) fn draw_pause(&mut self, ui: &mut Ui, facts: &Facts, prefs: &Prefs, shown: f32) {
-        if ui.take_key("key.keyboard.escape", 0) && self.pause.leaving.take().is_none() {
+        if !self.accounts.is_open()
+            && ui.take_key("key.keyboard.escape", 0)
+            && self.pause.leaving.take().is_none()
+        {
             ui.mem.requests.push(Request::Menu(Ask::Row(0)));
         }
         let all @ [_, _, w, h] = ui.bounds;
@@ -87,6 +90,7 @@ impl Menus {
                 let room = [MARGIN, NAV + GAP, side, h - NAV - GAP - MARGIN];
                 self.draw_cards(ui, facts, prefs, room, false, false);
             }
+            self.account_card(ui, facts);
         });
         if vision_mods::confirm_disconnect::asks(facts.place.kind == "Singleplayer") {
             self.ask_to_leave(ui, facts);
@@ -144,7 +148,7 @@ impl Menus {
         }
     }
 
-    fn pause_nav(&mut self, ui: &mut Ui, _facts: &Facts) {
+    fn pause_nav(&mut self, ui: &mut Ui, facts: &Facts) {
         ui.c.logo((MARGIN, NAV / 2.0), LOGO, ui.t.bright());
         match ui.nav(&[("Game", ""), ("Mods", ""), ("Edit HUD", "")], 0) {
             Some(1) => ui.mem.requests.push(Request::OpenMenu),
@@ -152,7 +156,7 @@ impl Menus {
             _ => {}
         }
         let mut right = ui.bounds[2] - MARGIN + 6.0;
-        ui.who(&mut right, 180.0);
+        self.name_at(ui, facts, &mut right, 180.0);
         if ui.nav_icon(&mut right, "refresh", "Take the tour") {
             self.guide.start("pause");
         }

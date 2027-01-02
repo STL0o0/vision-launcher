@@ -53,6 +53,13 @@ pub fn init(friends_enabled: bool, allow_requests: bool) {
     blocklist::refresh();
 }
 
+/// Another account is played with from now on: nothing known of the last one is true of it.
+/// [`init`] starts again with what its own properties say.
+pub fn forget() {
+    *lock() = super::Inner::default();
+    blocklist::forget();
+}
+
 /// `PlayerSocialManager.setFriendListEnabled`: the Online options switch.
 pub fn set_friend_list_enabled(enabled: bool) {
     let mut inner = lock();

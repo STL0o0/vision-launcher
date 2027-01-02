@@ -57,6 +57,9 @@ pub(super) fn post_presence(status: PresenceStatus) -> Option<Vec<Presence>> {
     let etag = lock().service.presence_etag.clone();
     let answer = send_json(&session, "POST", &url, &body, etag.as_deref()).ok()?;
     let mut inner = lock();
+    if !auth::is_current(&session) {
+        return None;
+    }
     if let Some(retry) = answer.retry_after {
         inner.service.presence_poll = Some(retry);
     }
