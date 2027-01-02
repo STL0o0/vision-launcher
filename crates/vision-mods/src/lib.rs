@@ -47,6 +47,7 @@ pub mod schematics;
 pub mod trails;
 pub mod tweaks;
 pub mod views;
+pub mod voice_chat;
 pub mod watermark;
 pub mod waypoints;
 pub mod weather_changer;
@@ -108,6 +109,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &sounds::SOUNDS,
         &chat::BETTER_CHAT,
         &chat_tweaks::CHAT_TWEAKS,
+        &voice_chat::VOICE_CHAT,
         &emoji::CHAT_EMOJI,
         &nick_hider::NICK_HIDER,
         &hypixel::HYPIXEL,

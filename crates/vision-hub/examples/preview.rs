@@ -352,6 +352,8 @@ impl Preview {
                 since: 4_512,
             };
             let facts = vision_hub::menus::Facts {
+                accounts: &[],
+                switching: &vision_hub::menus::Switching::No,
                 worlds: &worlds,
                 servers: &servers,
                 rows: &rows,

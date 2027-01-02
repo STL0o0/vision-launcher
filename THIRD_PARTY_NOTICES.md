@@ -75,6 +75,12 @@ license.
 [Litematica](https://modrinth.com/mod/litematica) by masa. Both are under the GNU Lesser General Public License version 3
 (`extras/mods/schematics/LICENSE`). Vision's changes to it are listed in `extras/mods/schematics/VISION.md`.
 
+## Horizon Voice Chat
+
+`extras/mods/voicechat` is [Horizon Voice Chat](https://github.com/Zeropainter2386/horizon-voice-chat) 2.0.0 by Nirokx,
+ported to Horizon's mod API by Zeropainter2386. It is under the MIT license (`extras/mods/voicechat/LICENSE`). Vision's
+changes to it are listed in `extras/mods/voicechat/VISION.md`.
+
 ## Dreams Menu
 
 That worlds and servers can be planets round the player (`crates/vision-hub/src/menus/space.rs`) is an idea from Dreams

@@ -160,6 +160,9 @@ impl Game<'_> {
 
     /// The client is about to take in `packet`.
     pub(in crate::game) fn vision_heard(&mut self, packet: &C) {
+        if let C::CustomPayload(p) = packet {
+            vision_client::mods::voice_chat::heard(&p.channel, &p.data);
+        }
         if !self.vision_replays() {
             return;
         }

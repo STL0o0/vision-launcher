@@ -5,7 +5,7 @@ use crate::{
     prefs::{PREFS, Prefs, Sort},
     shell::{GUTTER, Hub, Page},
     theme::{MD, SM, fade},
-    ui::{Mouse, SLOW, Sound, Ui, id},
+    ui::{Mouse, Request, SLOW, Sound, Ui, id},
     widgets::SMALL_H,
 };
 use vision_config::{Category, Module, Value};
@@ -364,6 +364,10 @@ impl Hub {
             } else if on_hide {
                 self.act(ui, Act::Hide(about.id));
                 ui.mem.sound(Sound::Click);
+            } else if about.id == "voice_chat" && on && !ui.over(foot) {
+                // Its own menu is where everything is; the right mouse button has the page.
+                ui.mem.sound(Sound::Click);
+                ui.mem.requests.push(Request::Action { module: "voice_chat", key: "open" });
             } else if let Some(key) = about.toggle.filter(|_| ui.over(foot)) {
                 if m.set(key, Value::Bool(!on)) {
                     ui.mem.sound(if on { Sound::Off } else { Sound::On });

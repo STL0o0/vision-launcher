@@ -74,6 +74,8 @@ pub(super) struct Front {
     /// The Mods page knows the installed mods, and the page of one of them is open.
     pub added_known: bool,
     pub in_mod: bool,
+    /// The voice chat's menu was opened from here, and how far that is.
+    pub voice: Option<super::vision_added::Voice>,
     /// The mod menu was opened from the pause screen, which it goes back to.
     pub from_pause: bool,
 }
@@ -836,6 +838,7 @@ impl Game<'_> {
             })
             .collect();
         rows.extend(self.vision_recording_rows());
+        rows.extend(super::vision_added::voice_row());
         let order = |row: &Row| match row.id {
             0 => 0,
             1 => 1,
@@ -1077,7 +1080,9 @@ impl Game<'_> {
                 Request::OpenFolder(path) => super::vision_hub::show_folder(&path),
                 Request::OpenFile(_) | Request::OpenLink(_) => super::vision_hub::show(&request),
                 Request::Menu(Ask::Row(id)) => {
-                    if self.screen == Screen::Paused && !self.vision_recording_row(id) {
+                    if id == super::vision_added::VOICE_ROW {
+                        self.vision_open_voice(false);
+                    } else if self.screen == Screen::Paused && !self.vision_recording_row(id) {
                         self.execute_pause_action(id)?;
                     }
                 }

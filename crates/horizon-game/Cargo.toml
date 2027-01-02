@@ -15,6 +15,7 @@ horizon-discord = { path = "../horizon-discord" }
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false, features = ["index"] }
 
 vision-schematics = { path = "../../extras/mods/schematics" }
+vision-voicechat = { path = "../../extras/mods/voicechat" }
 horizon-mod-host = { path = "../horizon-mod-host", default-features = false }
 
 # The GameController fallback backend, registered in main() on macOS (docs/layers.md).

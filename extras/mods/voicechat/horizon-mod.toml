@@ -1,0 +1,13 @@
+id = "voicechat"
+name = "Horizon Voice Chat"
+version = "2.0.0"
+description = "Talk with players who use the Simple Voice Chat mod, on servers that have it (unofficial). By Nirokx and Zeropainter2386."
+authors = ["Nirokx", "Zeropainter2386"]
+license = "MIT"
+credits = "Horizon Voice Chat by Nirokx, ported to Horizon's mod API by Zeropainter2386. Built in by Vision."
+homepage = "https://github.com/Zeropainter2386/horizon-voice-chat"
+api = "0.2"
+side = "client"
+builtin = true
+default_enabled = true
+capabilities = ["registries"]

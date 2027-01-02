@@ -13,6 +13,8 @@ members = [
     "crates/horizon-official",
     "extras/mods/inventory",
     "extras/mods/schematics",
+    "extras/mods/voicechat",
+    "extras/mods/voicechat/engine",
     "crates/horizon-heartbeat",
     "crates/horizon-name-tag",
     "crates/horizon-modrinth",

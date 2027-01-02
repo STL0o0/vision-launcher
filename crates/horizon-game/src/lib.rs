@@ -64,6 +64,12 @@ pub fn main() {
         entry: rustematica::entry,
         legacy_preferences: |_, _, _| {},
     });
+    register_builtin_mod(BuiltinMod {
+        built: vision_voicechat::BUILT,
+        manifest_toml: vision_voicechat::MANIFEST_TOML,
+        entry: vision_voicechat::entry,
+        legacy_preferences: |_, _, _| {},
+    });
     horizon_discord::register();
     let startup = horizon_client::entry::prepare();
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]

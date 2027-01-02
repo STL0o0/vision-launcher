@@ -274,6 +274,10 @@ impl Game<'_> {
                     self.vision_open_editor();
                 }
                 Request::Action {
+                    module: "voice_chat",
+                    key: "open",
+                } => self.vision_open_voice(true),
+                Request::Action {
                     module: "vision",
                     key: "convert",
                 } => self.vision_convert_sensitivity(),

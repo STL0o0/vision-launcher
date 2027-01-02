@@ -2956,6 +2956,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "vision-schematics",
+ "vision-voicechat",
  "winresource",
 ]
 
@@ -8125,6 +8126,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vision-voicechat"
+version = "2.0.0"
+dependencies = [
+ "horizon-mod-api",
+ "vision-mods",
+ "voicechat-engine",
+]
+
+[[package]]
 name = "vision-wardrobe"
 version = "0.1.0"
 dependencies = [
@@ -8137,6 +8147,17 @@ dependencies = [
  "vision-config",
  "vision-hud",
  "vision-net",
+]
+
+[[package]]
+name = "voicechat-engine"
+version = "2.0.0"
+dependencies = [
+ "aes",
+ "cpal",
+ "getrandom 0.2.17",
+ "libc",
+ "rusty-opus",
 ]
 
 [[package]]

@@ -1,0 +1,17 @@
+[package]
+name = "vision-voicechat"
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+authors = ["Nirokx", "Zeropainter2386"]
+description = "Horizon Voice Chat by Nirokx and Zeropainter2386: talks with players who use the Simple Voice Chat mod. Built into Vision"
+publish = false
+
+[dependencies]
+mod_api = { package = "horizon-mod-api", path = "../../../crates/horizon-mod-api" }
+vision-mods = { path = "../../../crates/vision-mods" }
+voicechat-engine = { path = "engine" }
+
+# Someone else's code: ours are not its rules.
+[lints]
+rust = { dead_code = "allow" }

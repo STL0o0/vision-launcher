@@ -830,6 +830,14 @@ impl Vision {
         let mut shown = None;
         requests.retain(|r| match r {
             Request::Action {
+                module: "voice_chat",
+                key: "open",
+            } if around.world.is_none() => {
+                self.open_mod("voice_chat");
+                self.tell("Voice Chat", "Join a server to open its menu.");
+                false
+            }
+            Request::Action {
                 module: "schematics",
                 key: "open",
             } if around.world.is_none() => {
