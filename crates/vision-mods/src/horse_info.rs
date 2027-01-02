@@ -1,5 +1,5 @@
 //! How good a horse is: its speed, how high it jumps and its health, in numbers. Vision's own.
-use vision_config::{Category, Opt, settings};
+use vision_config::{Category, Colour, Opt, settings};
 
 settings! {
     pub struct HorseInfo in HORSE_INFO = ("horse_info", "Horse Info",
@@ -8,6 +8,10 @@ settings! {
         enabled: bool = true => Opt::switch("Enabled"),
         looking: bool = true => Opt::switch("When I look at one").needs("enabled"),
         riding: bool = true => Opt::switch("While I ride").about("Beside the hotbar.").needs("enabled"),
+        overhead: bool = true => Opt::switch("Over every horse near you").at("General", "Over their heads").needs("enabled"),
+        range: f32 = 24.0 => Opt::slider("Range", 4.0, 64.0).step(2.0).unit(" blocks").at("General", "Over their heads").needs("enabled").needs("overhead"),
+        fastest: bool = true => Opt::switch("Mark the fastest").about("Of those in range, by how fast they can run. Several when they are equal.").at("General", "Over their heads").needs("enabled").needs("overhead"),
+        fastest_ink: Colour = Colour::new(0xFFFF_D24A) => Opt::colour("Its colour").at("General", "Over their heads").needs("enabled").needs("overhead").needs("fastest"),
         coloured: bool = true => Opt::switch("Colour by how good it is").about("From red for the worst there is to green for the best.").needs("enabled"),
     }
 }
@@ -64,9 +68,31 @@ pub fn lines(steed: Steed) -> Vec<(String, u32)> {
     [Some(speed), jump, Some(health)].into_iter().flatten().collect()
 }
 
+/// Which of these speeds are the fastest, all that are equal.
+pub fn fastest(speeds: &[f64]) -> Vec<bool> {
+    let best = speeds.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    speeds.iter().map(|speed| (best - speed).abs() < 1e-6).collect()
+}
+
+/// One line for over its head.
+pub fn short(steed: Steed) -> String {
+    let jump = steed.jump.map_or(String::new(), |jump| format!("  {:.1} high", high(jump)));
+    format!("{:.1} blocks/s{jump}", blocks(steed.speed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standing_horses_are_ranked_and_equal_ones_share() {
+        assert_eq!(fastest(&[0.2, 0.3, 0.1]), [false, true, false]);
+        assert_eq!(fastest(&[0.3, 0.3, 0.1]), [true, true, false]);
+        assert_eq!(fastest(&[0.1]), [true]);
+        assert!(fastest(&[]).is_empty());
+        let steed = Steed { speed: 0.3375, jump: Some(1.0), health: 20.0, most: 20.0 };
+        assert_eq!(short(steed), "14.2 blocks/s  5.9 high");
+    }
 
     #[test]
     fn a_jump_goes_as_high_as_in_the_game() {

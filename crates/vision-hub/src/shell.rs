@@ -36,6 +36,7 @@ pub enum Page {
     },
     Profiles,
     Keybinds,
+    Waypoints,
     Wardrobe,
     Packs,
     Themes,
@@ -68,6 +69,11 @@ const SECTIONS: [(&str, &[Entry]); 2] = [
                 page: Page::Keybinds,
                 icon: "keyboard",
                 label: "Keybinds",
+            },
+            Entry {
+                page: Page::Waypoints,
+                icon: "globe",
+                label: "Waypoints",
             },
         ],
     ),
@@ -109,6 +115,7 @@ impl Page {
             Page::Mods | Page::Options { .. } => "Mods",
             Page::Profiles => "Profiles",
             Page::Keybinds => "Keybinds",
+            Page::Waypoints => "Waypoints",
             Page::Wardrobe => "Wardrobe",
             Page::Packs => "Packs",
             Page::Themes => "Themes",
@@ -166,6 +173,7 @@ pub struct Hub {
     pub(crate) closet: crate::wardrobe::Closet,
     pub(crate) shop: crate::packs::Shop,
     pub(crate) shelf: crate::fonts::Shelf,
+    pub(crate) places: crate::waypoints::Places,
     opened: f64,
     pub(crate) clock: f64,
 }
@@ -239,6 +247,7 @@ impl Hub {
             closet: Default::default(),
             shop: Default::default(),
             shelf: Default::default(),
+            places: Default::default(),
             opened: f64::MIN,
             clock: 0.0,
         }
@@ -611,7 +620,7 @@ impl Hub {
             }
             right = rect[0] - 8.0;
         }
-        if !matches!(page, Page::Credits | Page::Themes | Page::Fonts | Page::Wardrobe | Page::Packs) {
+        if !matches!(page, Page::Credits | Page::Waypoints | Page::Themes | Page::Fonts | Page::Wardrobe | Page::Packs) {
             let rect = [right - 220.0, mid - 16.0, 220.0, SMALL_H];
             let hint = match page {
                 Page::Options { .. } => "Filter this mod",
@@ -670,6 +679,7 @@ impl Hub {
             Page::Packs => self.packs(ui, moved),
             Page::Themes => self.themes(ui, moved),
             Page::Fonts => self.fonts(ui, moved),
+            Page::Waypoints => self.waypoints(ui, moved),
             Page::Preferences => self.preferences(ui, moved),
             Page::Credits => self.credits(ui, moved),
         });

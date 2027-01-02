@@ -424,6 +424,12 @@ impl Vision {
         self.mode == Mode::Menu && *self.hub.page() == vision_hub::Page::Wardrobe
     }
 
+    /// Opens the waypoints with a new one where the player stands.
+    pub fn new_waypoint(&mut self) {
+        self.open();
+        self.hub.new_waypoint();
+    }
+
     /// Opens the settings of one mod.
     pub fn open_mod(&mut self, module: &'static str) {
         self.open();

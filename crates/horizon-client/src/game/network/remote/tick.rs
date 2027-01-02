@@ -315,6 +315,7 @@ impl Game<'_> {
             keys.analog = None;
         }
         let keys = self.mod_movement_keys(keys);
+        let keys = self.vision_free_keys(keys, playing);
         let input = u8::from(keys.forward)
             | u8::from(keys.backward) << 1
             | u8::from(keys.left) << 2

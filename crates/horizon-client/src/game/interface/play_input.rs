@@ -664,6 +664,11 @@ impl Game<'_> {
                 .any(|held| keys.translate_all(*held).contains(&mapping))
     }
 
+    /// Whether the key or button of `mapping` is down on the keyboard or the mouse, whatever is open.
+    pub(super) fn vision_key_is_down(&self, mapping: KeyCode) -> bool {
+        self.physical_input_holds(Ok(mapping))
+    }
+
     /// Apply the releases the window withheld during export without replaying UI input.
     pub(super) fn reconcile_export_releases(
         &mut self,
@@ -719,6 +724,10 @@ impl Game<'_> {
         if pressed {
             self.pvp_click(button);
             self.vision_click(button);
+        }
+        // The free camera's clicks reach nothing: the player stands somewhere else.
+        if pressed && vision_client::mods::looking::flies() {
+            return Ok(());
         }
         if self.sleeping.is_some() {
             return Ok(());

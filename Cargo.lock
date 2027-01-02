@@ -8022,6 +8022,7 @@ dependencies = [
  "log",
  "png",
  "regex",
+ "serde",
  "serde_json",
  "vision-config",
  "vision-net",

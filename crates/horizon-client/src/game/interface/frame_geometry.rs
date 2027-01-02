@@ -559,6 +559,11 @@ impl Game<'_> {
             {
                 m = to_world * legacy;
             }
+            let lower = vision_client::mods::tweaks::overlays::shield();
+            if lower > 0.0 && matches!(pose, ItemPose::Using) && &*stack.item == "minecraft:shield" {
+                let down = glam::Mat4::from_translation(glam::Vec3::new(0.0, -lower, 0.0));
+                m = to_world * down * to_world.inverse() * m;
+            }
             runs.push((out.len() as u32, item_id));
             self.mark_hand_material(out.len(), Some(&stack.item));
             let start = out.len();

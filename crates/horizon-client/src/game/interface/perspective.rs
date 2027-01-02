@@ -355,7 +355,7 @@ impl Game<'_> {
     pub(super) fn camera_view(&mut self, partial: f32) -> Option<(glam::DVec3, f32, f32)> {
         // Minecraft.cameraEntity: a server's spectator camera on a mob or
         // another player.
-        let (entity, descending, entity_kind) = match self.spectated_camera_snapshot() {
+        let (mut entity, descending, entity_kind) = match self.spectated_camera_snapshot() {
             Some(e) => (
                 e,
                 false,
@@ -376,10 +376,19 @@ impl Game<'_> {
                 )
             }
         };
+        // Freelook turns the view and not the player.
+        if let Some([yaw, pitch]) = vision_client::mods::looking::away() {
+            (entity.y_rot, entity.y_rot_o) = (entity.y_rot + yaw, entity.y_rot_o + yaw);
+            (entity.x_rot, entity.x_rot_o) = (entity.x_rot + pitch, entity.x_rot_o + pitch);
+        }
         let mut view = self.view;
         self.vision_snap_sneak(&mut view);
         let pull = self.hooks_camera_distance(partial);
-        let kind = self.camera_type;
+        let kind = if vision_client::mods::looking::from_behind() {
+            CameraType::ThirdPersonBack
+        } else {
+            self.camera_type
+        };
 
         let context = CollisionContext::for_entity(
             CollisionEntity {
@@ -469,6 +478,7 @@ impl Game<'_> {
         {
             view.move_by(set.camera_forward(), 0.0, 0.0);
         }
+        self.vision_free_view(&mut view);
         self.view = view;
         Some((
             glam::DVec3::from_array(view.position),

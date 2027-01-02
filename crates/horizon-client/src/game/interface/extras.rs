@@ -288,6 +288,8 @@ impl Game<'_> {
         }
         self.draw_pvp_hud(batch, &mut corners);
         self.draw_vision_steed(batch);
+        self.draw_vision_tnt(batch);
+        self.draw_vision_free(batch);
         self.draw_vision_hud(batch);
         self.native_render_gui_post(batch, &mut corners);
     }

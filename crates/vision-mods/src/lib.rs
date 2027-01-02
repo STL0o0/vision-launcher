@@ -23,6 +23,9 @@ pub mod glint;
 pub mod hand;
 pub mod hitboxes;
 pub mod horse_info;
+pub mod inventory_move;
+pub mod looking;
+pub mod tnt_counter;
 pub mod hypixel;
 pub mod keys;
 mod mix;
@@ -45,6 +48,7 @@ pub mod trails;
 pub mod tweaks;
 pub mod views;
 pub mod watermark;
+pub mod waypoints;
 pub mod weather_changer;
 pub mod zoom;
 
@@ -107,6 +111,11 @@ pub fn modules() -> Vec<&'static dyn Module> {
         &crash::CRASH_SCREEN,
         &apple_skin::APPLE_SKIN,
         &horse_info::HORSE_INFO,
+        &tnt_counter::TNT_COUNTER,
+        &waypoints::WAYPOINTS,
+        &looking::FREELOOK,
+        &looking::FREECAM,
+        &inventory_move::INVENTORY_MOVE,
         &shield_fixes::SHIELD_FIXES,
         &crystal_optimizer::CRYSTAL_OPTIMIZER,
         &exploit_preventer::EXPLOIT_PREVENTER,

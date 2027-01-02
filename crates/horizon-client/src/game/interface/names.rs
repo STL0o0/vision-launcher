@@ -776,6 +776,7 @@ impl Game<'_> {
         see_through: &mut Vec<Vertex>,
     ) {
         self.vision_hypixel_middle(camera, see_through);
+        self.vision_marks_draw(camera, alpha, see_through);
         let tags = self.collect_name_tags(
             camera,
             alpha,

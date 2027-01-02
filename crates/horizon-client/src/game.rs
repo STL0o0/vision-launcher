@@ -2753,6 +2753,17 @@ fn view_vector(yaw: f32, pitch: f32) -> [f64; 3] {
     let v = horizon_world::view_direction::view_vector(pitch, yaw);
     [v.x, v.y, v.z]
 }
+/// Tells the launcher that the window is open and shows something (`VISION_READY_FILE`).
+fn vision_ready() {
+    static TOLD: std::sync::Once = std::sync::Once::new();
+    TOLD.call_once(|| {
+        if let Some(file) = std::env::var_os("VISION_READY_FILE")
+            && let Err(error) = std::fs::write(file, "")
+        {
+            log::warn!("Vision: could not tell the launcher: {error}");
+        }
+    });
+}
 /// `Level.canHaveWeather`: sky light, no ceiling, and not the End (the one
 /// level the rule names by id).
 fn level_can_have_weather(sky_light: bool, has_ceiling: bool, is_end: bool) -> bool {
@@ -9368,6 +9379,8 @@ impl Game<'_> {
         let camera_alpha = self.clock.camera_fraction();
         self.apply_requested_camera_type();
         self.vision_views_frame();
+        self.vision_free_frame();
+        self.vision_waypoints_frame();
         self.vision_particles_frame();
         self.vision_sounds_frame();
         self.vision_names_frame();
@@ -12228,6 +12241,7 @@ impl Game<'_> {
                         }
                         self.frames += 1;
                         self.fps_frames += 1;
+                        vision_ready();
                         vision_client::frame();
                         vision_client::mods::frame();
                         horizon_client::crash::debug_crash_tick();

@@ -30,6 +30,7 @@ pub mod ui;
 mod wardrobe;
 mod packs;
 mod fonts;
+mod waypoints;
 pub mod widgets;
 
 pub use editor::Bench;

@@ -27,7 +27,7 @@ thread_local! {
 }
 
 /// `0xAARRGGBB` with its bytes as the batch has them.
-fn turned(argb: u32) -> u32 {
+pub(super) fn turned(argb: u32) -> u32 {
     let [a, r, g, b] = argb.to_be_bytes();
     u32::from_le_bytes([r, g, b, a])
 }
@@ -119,7 +119,7 @@ impl Game<'_> {
 
     // ------------------------------------------------------------------ Horse Info
 
-    fn vision_steed(&self, index: usize) -> Option<Steed> {
+    pub(super) fn vision_steed(&self, index: usize) -> Option<Steed> {
         let m = self.mobs.get(index).filter(|m| equine::is_equine(m.species()))?;
         let jumps = !matches!(m.species(), Species::Llama | Species::TraderLlama);
         Some(Steed {
