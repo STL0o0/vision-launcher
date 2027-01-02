@@ -48,9 +48,8 @@ pub use menus::Show;
 pub use replay::ReplayKey;
 pub use slow::SlowSays;
 pub use vision_config;
-pub use vision_hub::{PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
+pub use vision_hub::{Added, PREFS as PREFERENCES, Request, Sound, menus as screens, prefs, tour::Step};
 pub use vision_hud;
-pub use vision_hub::other_mods;
 
 /// How much of Minecraft's music is heard while other programs play, from 0 to 1.
 pub fn music_level() -> f32 {
@@ -468,6 +467,23 @@ impl Vision {
             module,
             tab: String::new(),
         });
+    }
+
+    /// Something else shows for a while, and [`Vision::resume`] brings the menu back as it was.
+    pub fn step_aside(&mut self) {
+        self.mode = Mode::Closed;
+        self.events.clear();
+        self.store.save();
+    }
+
+    pub fn resume(&mut self) {
+        self.mode = Mode::Menu;
+        self.events.clear();
+    }
+
+    /// The installed mods that aren't Vision's.
+    pub fn set_added(&mut self, added: Vec<vision_hub::Added>) {
+        self.hub.set_added(added);
     }
 
     /// Opens the HUD editor, over the menu when that is open.

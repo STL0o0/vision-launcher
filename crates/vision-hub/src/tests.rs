@@ -297,6 +297,46 @@ fn a_cards_footer_turns_the_mod_on_and_the_card_opens_it() {
 }
 
 #[test]
+fn a_horizon_mods_card_opens_its_settings_or_says_how_to_reach_it() {
+    let mut desk = Desk::new();
+    let added = |name: &str, settings, on| crate::Added {
+        id: name.to_lowercase(),
+        name: name.into(),
+        version: "2.0.0".into(),
+        on,
+        settings,
+        switch: true,
+        keys: vec![("Open".into(), "key.keyboard.v".into())],
+        ..Default::default()
+    };
+    // The tab of their own is the last one.
+    let mut show = |one: crate::Added| {
+        desk.hub.set_added(vec![one]);
+        desk.hub.mods_tab = usize::MAX;
+        desk.asked.clear();
+        desk.click(CARD.0, CARD.1);
+        desk.asked.retain(|r| !matches!(r, Request::Sound(_)));
+        std::mem::take(&mut desk.asked)
+    };
+    assert_eq!(show(added("Voice", true, true)), [Request::OpenMod("voice".into())]);
+    assert_eq!(show(added("Voice", true, false)), [], "one that is off has no page");
+    assert_eq!(show(added("Quiet", false, true)), []);
+    desk.click(FOOT.0, FOOT.1);
+    assert!(desk.asked.contains(&Request::SwitchMod("quiet".into())));
+    // All of them are on the first tab too, and the search finds them.
+    desk.hub.mods_tab = 0;
+    desk.hub.filter = "quiet".into();
+    desk.asked.clear();
+    desk.click(FOOT.0, FOOT.1);
+    assert!(desk.asked.contains(&Request::SwitchMod("quiet".into())));
+    // Gone again, the tab is too.
+    desk.hub.set_added(Vec::new());
+    desk.hub.filter.clear();
+    desk.hub.mods_tab = usize::MAX;
+    desk.frame(Vec::new());
+}
+
+#[test]
 fn a_menu_over_the_page_keeps_the_click_from_what_is_under_it() {
     let mut desk = Desk::new();
     desk.press(CARD.0, CARD.1, Mouse::Right);

@@ -180,6 +180,7 @@ impl Game<'_> {
         if !self.options.is_client_start() || self.vision_shot_drawn(batch) {
             return;
         }
+        self.vision_added_frame();
         self.vision_wardrobe_frame();
         self.vision_packs_frame();
         // The lobby and the pause screen were drawn in the title's and the pause menu's place.
@@ -263,6 +264,8 @@ impl Game<'_> {
                 Request::OpenMenu | Request::Menu(_) | Request::Scene(_) => {}
                 Request::OpenFolder(path) => show_folder(&path),
                 Request::OpenFile(_) | Request::OpenLink(_) => show(&request),
+                Request::OpenMod(id) => self.vision_open_mod(&id),
+                Request::SwitchMod(id) => self.vision_switch_mod(&id),
                 Request::Action {
                     module: "replay",
                     key: "editor",

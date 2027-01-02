@@ -71,6 +71,9 @@ pub(super) struct Front {
     camera: Option<CameraType>,
     /// The main menu shows and the crash screen knows it.
     in_menu: bool,
+    /// The Mods page knows the installed mods, and the page of one of them is open.
+    pub added_known: bool,
+    pub in_mod: bool,
     /// The mod menu was opened from the pause screen, which it goes back to.
     pub from_pause: bool,
 }

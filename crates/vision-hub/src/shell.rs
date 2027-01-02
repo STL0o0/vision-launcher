@@ -183,6 +183,7 @@ pub struct Hub {
     pub(crate) places: crate::waypoints::Places,
     /// The name typed on the Live POV page.
     pub(crate) pov_name: String,
+    pub(crate) added: Vec<crate::added::Added>,
     opened: f64,
     pub(crate) clock: f64,
 }
@@ -258,6 +259,7 @@ impl Hub {
             shelf: Default::default(),
             places: Default::default(),
             pov_name: String::new(),
+            added: Vec::new(),
             opened: f64::MIN,
             clock: 0.0,
         }

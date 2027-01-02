@@ -5,13 +5,14 @@
 //! [`Hub::draw`] what the player did since the last frame and carries out what is in
 //! [`Hub::take_requests`].
 mod about;
+mod added;
 mod drawing;
 pub mod edit;
 mod editor;
 mod keybinds;
 pub mod menus;
 mod mods;
-pub use mods::others as other_mods;
+pub use added::Added;
 pub mod options;
 mod pick;
 pub mod popups;

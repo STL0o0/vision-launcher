@@ -83,7 +83,7 @@ impl Menus {
                 let leave = if facts.place.kind == "Singleplayer" { "Your world is saved and closed first." } else { "You leave the server first." };
                 (format!("Play as {}?", named(to)), leave.to_owned())
             }
-            (Switching::Failed(why), None) => ("That did not work".to_owned(), format!("{why} You still play as before.")),
+            (Switching::Failed(why), None) => ("That did not work".to_owned(), format!("{why} You still play as before. Choose them again to retry.")),
             (Switching::No, None) if facts.accounts.len() < 2 => {
                 ("Play as".to_owned(), "Sign in to another account in the Launcher to change to it here.".to_owned())
             }

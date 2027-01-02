@@ -13,7 +13,7 @@ use vision_config::{Category, Module, Value};
 const COLUMNS: usize = 4;
 const GAP: f32 = 19.0;
 const CARD_H: f32 = 140.0;
-const FOOT: f32 = 36.0;
+pub(crate) const FOOT: f32 = 36.0;
 
 /// The mods of Horizon's list that do what one of Vision's does already: Vision's id, and theirs.
 const SAME: [(&str, &[&str]); 7] = [
@@ -84,6 +84,16 @@ fn sorted(modules: &[&'static dyn Module], prefs: &Prefs) -> Vec<&'static dyn Mo
     all
 }
 
+/// What a tab of the list shows.
+#[derive(Clone, Copy)]
+enum Tab {
+    All,
+    Kind(Category),
+    /// The mods from Horizon's list.
+    Horizon,
+    Hidden,
+}
+
 /// Why a mod can't be switched on.
 pub(crate) const NOT_HERE: &str = "Not allowed on Hypixel. Your choice is back when you leave.";
 
@@ -93,7 +103,7 @@ impl Hub {
         let hidden = |m: &&'static dyn Module| prefs.hidden.iter().any(|h| h == m.id());
         let all = sorted(ui.modules, &prefs);
         let mut tabs: Vec<(&str, usize)> = vec![("All", all.iter().filter(|m| !hidden(m)).count())];
-        let mut kinds: Vec<Option<Category>> = vec![None];
+        let mut kinds = vec![Tab::All];
         for kind in Category::ALL {
             let n = all
                 .iter()
@@ -101,12 +111,18 @@ impl Hub {
                 .count();
             if n > 0 {
                 tabs.push((kind.label(), n));
-                kinds.push(Some(kind));
+                kinds.push(Tab::Kind(kind));
             }
+        }
+        if !self.added.is_empty() {
+            tabs[0].1 += self.added.len();
+            tabs.push(("Horizon", self.added.len()));
+            kinds.push(Tab::Horizon);
         }
         let away = all.iter().filter(|m| hidden(m)).count();
         if away > 0 {
             tabs.push(("Hidden", away));
+            kinds.push(Tab::Hidden);
         }
         self.mods_tab = self.mods_tab.min(tabs.len() - 1);
         let at = (area[0] + GUTTER, area[1]);
@@ -115,11 +131,14 @@ impl Hub {
             self.mods_tab = tab;
         }
         let words = self.filter.to_lowercase();
+        let tab = kinds[self.mods_tab];
         let shown: Vec<&'static dyn Module> = all
             .iter()
-            .filter(|m| match kinds.get(self.mods_tab) {
-                Some(kind) => !hidden(m) && kind.is_none_or(|k| m.about().category == k),
-                None => hidden(m),
+            .filter(|m| match tab {
+                Tab::All => !hidden(m),
+                Tab::Kind(kind) => !hidden(m) && m.about().category == kind,
+                Tab::Horizon => false,
+                Tab::Hidden => hidden(m),
             })
             .filter(|m| {
                 let about = m.about();
@@ -129,8 +148,11 @@ impl Hub {
             })
             .copied()
             .collect();
+        let added: Vec<usize> = (0..self.added.len())
+            .filter(|i| matches!(tab, Tab::All | Tab::Horizon) && self.added[*i].fits(&words))
+            .collect();
         let list = [area[0], area[1] + 46.0, area[2], area[3] - 46.0];
-        if shown.is_empty() {
+        if shown.is_empty() && added.is_empty() {
             let text = format!("No mods match “{}”.", self.filter);
             ui.empty(list, "search", &text);
             return;
@@ -176,10 +198,17 @@ impl Hub {
                     self.mod_card(ui, *m, rect, &prefs);
                 }
             }
+            // The ones that aren't Vision's come after them.
+            for (i, which) in added.iter().enumerate() {
+                let rect = slot(order.len() + i);
+                if ui.seen(rect) {
+                    self.added_card(ui, *which, rect);
+                }
+            }
             if let Some((m, rect)) = last {
                 ui.faded(0.85, |ui| self.mod_card(ui, m, rect, &prefs));
             }
-            top + order.len().div_ceil(COLUMNS) as f32 * (CARD_H + GAP) + 6.0
+            top + (order.len() + added.len()).div_ceil(COLUMNS) as f32 * (CARD_H + GAP) + 6.0
         });
     }
 

@@ -273,7 +273,7 @@ impl Ui<'_> {
             block: block * scale,
             turn: turn.yaw,
             look: if turn.coming > 0.0 {
-                turn.lead(gaze(away, &Turn::default()))
+                turn.lead(gaze(away, &Turn::front()))
             } else if turn.held.is_some() {
                 (0.0, 0.0)
             } else {
@@ -335,7 +335,8 @@ pub struct Turn {
 
 /// How far the player stands turned at first.
 pub const REST: f32 = 18.0;
-/// How much further they are turned when they begin to turn round, and how many seconds that takes.
+/// How far they are turned when they begin to turn round to the front, and how many seconds that
+/// takes.
 const AWAY: f32 = 165.0;
 const COMING: f64 = 1.15;
 
@@ -352,10 +353,15 @@ impl Default for Turn {
 }
 
 impl Turn {
+    /// Someone who faces the window.
+    pub fn front() -> Self {
+        Self { yaw: 0.0, ..Self::default() }
+    }
+
     /// Someone with their back to the window, who turns round as [`Turn::come`] is called.
     pub fn away() -> Self {
         Self {
-            yaw: REST + AWAY,
+            yaw: AWAY,
             coming: 1.0,
             ..Self::default()
         }
@@ -369,7 +375,7 @@ impl Turn {
         let t = if motion { (since / COMING).clamp(0.0, 1.0) as f32 } else { 1.0 };
         // Slow at both ends.
         self.coming = 1.0 - t * t * (3.0 - 2.0 * t);
-        self.yaw = REST + AWAY * self.coming;
+        self.yaw = AWAY * self.coming;
     }
 
     /// The head goes first, and ends up looking `to` where it looks when they stand still.
@@ -414,7 +420,7 @@ mod tests {
     #[test]
     fn they_turn_round_without_a_jump_and_stand_as_ever() {
         let mut turn = Turn::away();
-        let to = gaze((1.0, 0.5), &Turn::default());
+        let to = gaze((1.0, 0.5), &Turn::front());
         let mut last = (turn.yaw, turn.lead(to));
         assert!(last.0.to_radians().cos() < 0.0, "their back first");
         for i in 0..=120 {
@@ -424,11 +430,11 @@ mod tests {
             assert!((look.0 - last.1.0).abs() < 3.0 && look.0.abs() < 76.0);
             last = (yaw, look);
         }
-        assert_eq!((turn.yaw, turn.coming, last.1), (REST, 0.0, to));
+        assert_eq!((turn, last.1), (Turn::front(), to));
         // Without animations they stand there at once.
         let mut still = Turn::away();
         still.come(0.0, false);
-        assert_eq!(still, Turn::default());
+        assert_eq!(still, Turn::front());
     }
 
     #[test]

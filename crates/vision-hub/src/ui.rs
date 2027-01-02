@@ -66,6 +66,9 @@ pub enum Request {
         module: &'static str,
         key: &'static str,
     },
+    /// Opens the settings that an installed mod of Horizon's list brings, and turns one on or off.
+    OpenMod(String),
+    SwitchMod(String),
     Sound(Sound),
     /// Opens Vision's own menu.
     OpenMenu,
