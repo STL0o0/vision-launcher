@@ -258,7 +258,9 @@ impl Ui<'_> {
             feet: at,
             block: block * scale,
             turn: turn.yaw,
-            look: if turn.held.is_some() {
+            look: if turn.coming > 0.0 {
+                turn.lead(gaze(away, &Turn::default()))
+            } else if turn.held.is_some() {
                 (0.0, 0.0)
             } else {
                 gaze(away, turn)
@@ -313,10 +315,15 @@ pub struct Turn {
     pub held: Option<(f32, f32)>,
     /// When they were last clicked.
     pub hop: f64,
+    /// What is left of turning round to the player, 1 to 0.
+    pub coming: f32,
 }
 
 /// How far the player stands turned at first.
 pub const REST: f32 = 18.0;
+/// How much further they are turned when they begin to turn round, and how many seconds that takes.
+const AWAY: f32 = 165.0;
+const COMING: f64 = 1.15;
 
 impl Default for Turn {
     fn default() -> Self {
@@ -325,16 +332,47 @@ impl Default for Turn {
             pitch: 0.0,
             held: None,
             hop: f64::MIN,
+            coming: 0.0,
         }
     }
 }
 
 impl Turn {
+    /// Someone with their back to the window, who turns round as [`Turn::come`] is called.
+    pub fn away() -> Self {
+        Self {
+            yaw: REST + AWAY,
+            coming: 1.0,
+            ..Self::default()
+        }
+    }
+
+    /// Where they are `since` seconds after they began to turn round. By hand they go elsewhere.
+    pub fn come(&mut self, since: f64, motion: bool) {
+        if self.coming <= 0.0 {
+            return;
+        }
+        let t = if motion { (since / COMING).clamp(0.0, 1.0) as f32 } else { 1.0 };
+        // Slow at both ends.
+        self.coming = 1.0 - t * t * (3.0 - 2.0 * t);
+        self.yaw = REST + AWAY * self.coming;
+    }
+
+    /// The head goes first, and ends up looking `to` where it looks when they stand still.
+    fn lead(&self, to: (f32, f32)) -> (f32, f32) {
+        let done = 1.0 - self.coming;
+        let ahead = -40.0 * (self.coming * std::f32::consts::PI).sin();
+        (ahead + to.0 * done, to.1 * done)
+    }
+
     /// Turns the player as `rect` is dragged. How high they hop, in blocks.
     pub fn drag(&mut self, ui: &mut Ui, rect: Rect) -> f32 {
         let of = id("turn the player");
         if let Some(at) = ui.drag(of, rect) {
             if let Some(last) = self.held {
+                if at != last {
+                    self.coming = 0.0;
+                }
                 self.yaw -= (at.0 - last.0) * 0.5;
                 self.pitch = (self.pitch + (at.1 - last.1) * 0.3).clamp(-45.0, 45.0);
             }
@@ -358,6 +396,26 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn they_turn_round_without_a_jump_and_stand_as_ever() {
+        let mut turn = Turn::away();
+        let to = gaze((1.0, 0.5), &Turn::default());
+        let mut last = (turn.yaw, turn.lead(to));
+        assert!(last.0.to_radians().cos() < 0.0, "their back first");
+        for i in 0..=120 {
+            turn.come(f64::from(i) / 100.0, true);
+            let (yaw, look) = (turn.yaw, turn.lead(to));
+            assert!(yaw <= last.0 && last.0 - yaw < 3.0, "{yaw} after {}", last.0);
+            assert!((look.0 - last.1.0).abs() < 3.0 && look.0.abs() < 76.0);
+            last = (yaw, look);
+        }
+        assert_eq!((turn.yaw, turn.coming, last.1), (REST, 0.0, to));
+        // Without animations they stand there at once.
+        let mut still = Turn::away();
+        still.come(0.0, false);
+        assert_eq!(still, Turn::default());
+    }
 
     #[test]
     fn the_head_points_at_the_mouse_however_the_body_stands() {

@@ -22,11 +22,22 @@ const APART: f32 = 8.0;
 /// The question before leaving.
 const ASK: (f32, f32) = (340.0, 116.0);
 
-#[derive(Default)]
 pub(crate) struct Pause {
     turn: Turn,
+    /// When the menu opened: they turn round from then on.
+    since: Option<f64>,
     /// The button that leaves the world, once it was pressed and until that is confirmed.
     leaving: Option<u8>,
+}
+
+impl Default for Pause {
+    fn default() -> Self {
+        Self {
+            turn: Turn::away(),
+            since: None,
+            leaving: None,
+        }
+    }
 }
 
 impl Menus {
@@ -63,6 +74,8 @@ impl Menus {
                         block * 0.9,
                         block * 1.95,
                     ];
+                    let since = *self.pause.since.get_or_insert(ui.now);
+                    self.pause.turn.come(ui.now - since, ui.motion);
                     let lift = self.pause.turn.drag(ui, body);
                     ui.player(feet, block, &self.pause.turn, lift);
                 }
