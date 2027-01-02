@@ -285,7 +285,7 @@ pub fn hides_hud() -> bool {
 }
 
 /// Live POV's question, its picture and its sign, over everything else.
-pub fn draw_pov(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, mouse: Option<(f32, f32)>) {
+pub fn draw_pov(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, mouse: Option<(f32, f32)>, menu: bool) {
     let t = PREFS.get().theme();
     vision_pov::draw::draw(vision_pov::draw::Screen {
         batch,
@@ -302,6 +302,7 @@ pub fn draw_pov(batch: &mut HudBatch, atlas: &HudAtlas, gui: f32, mouse: Option<
             round: t.round,
         },
         mouse,
+        menu,
         key: &|bind| bind.label(|key| keybinds::display_name(key).plain()),
     });
 }

@@ -492,13 +492,13 @@ impl Hub {
             ui.c.icon(icon, (SIDEBAR - 36.0, y), 12.0, ink);
             y += 18.0;
             let open = ui.ease(id(("section open", title)), f32::from(!folded), SLOW);
-            let full = entries.len() as f32 * 41.0 + 6.0;
+            let full = entries.len() as f32 * 37.0 + 6.0;
             if open > 0.0 {
                 let area = [0.0, y - 2.0, SIDEBAR, full * open + 2.0];
                 let mut to = None;
                 ui.clip(area, |ui| {
                     for (i, entry) in entries.iter().enumerate() {
-                        let rect = [19.0, y + i as f32 * 41.0, 225.0, 33.0];
+                        let rect = [19.0, y + i as f32 * 37.0, 225.0, 33.0];
                         if side_entry(ui, rect, entry.icon, entry.label, entry.label == here) {
                             to = Some(entry.page.clone());
                         }

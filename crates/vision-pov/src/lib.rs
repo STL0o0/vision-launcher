@@ -691,8 +691,15 @@ mod tests {
         s.heard(3, &json!({"t": "ask", "id": b, "direct": true}));
         assert_eq!(s.asking.as_ref().unwrap().name.as_deref(), Some("Ann"));
         assert!(s.share.is_none());
+        // Where its buttons and a picture were, other things are clicked once they are gone.
+        let all = Some([0.0, 0.0, 9.0, 9.0]);
+        (s.hand.yes, s.hand.picture) = (all, all);
+        s.forget_gone();
+        assert_eq!((s.hand.yes, s.hand.picture), (all, None));
         // Who was declined has to wait.
         s.answer(false);
+        s.forget_gone();
+        assert_eq!(s.hand.yes, None);
         s.heard(2, &json!({"t": "ask", "id": a, "direct": true}));
         assert!(s.asking.is_none() && s.share.is_none());
         s.heard(3, &json!({"t": "ask", "id": b, "direct": true}));

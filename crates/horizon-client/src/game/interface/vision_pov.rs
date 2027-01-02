@@ -68,7 +68,7 @@ impl Game<'_> {
         let wide = self.renderer.as_ref().map_or(batch.width, |r| r.config.width as f32);
         let gui = (wide / batch.width.max(1.0)).max(0.1);
         let mouse = (!self.captured).then(|| self.cursor.pixel());
-        vision_client::draw_pov(batch, &self.gui.atlas, gui, mouse);
+        vision_client::draw_pov(batch, &self.gui.atlas, gui, mouse, with(|v| v.is_open()));
     }
 
     /// Whether a window event was for Live POV.

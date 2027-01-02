@@ -26,6 +26,8 @@ pub struct Screen<'a> {
     pub inks: Inks,
     /// Where the mouse is, in GUI pixels, while it is free.
     pub mouse: Option<(f32, f32)>,
+    /// Vision's own menu is open, which the picture would cover.
+    pub menu: bool,
     /// A key's name for the player.
     pub key: &'a dyn Fn(&vision_config::keybind::Keybind) -> String,
 }
@@ -45,9 +47,9 @@ enum Held {
 #[derive(Default)]
 pub struct Hand {
     place: Option<Place>,
-    yes: Option<Rect>,
-    no: Option<Rect>,
-    picture: Option<Rect>,
+    pub(crate) yes: Option<Rect>,
+    pub(crate) no: Option<Rect>,
+    pub(crate) picture: Option<Rect>,
     screen: (f32, f32),
     held: Option<Held>,
 }
@@ -81,7 +83,7 @@ fn asks(s: &State) -> bool {
 }
 
 fn draw_all(s: &mut State, screen: Screen) {
-    let Screen { batch, atlas, gui, inks, mouse, key } = screen;
+    let Screen { batch, atlas, gui, inks, mouse, menu, key } = screen;
     let window = (batch.width * gui, batch.height * gui);
     let scale = (window.1 / 1080.0).clamp(0.6, 3.0) / gui;
     let place = Place { origin: (0.0, 0.0), scale, gui };
@@ -90,9 +92,15 @@ fn draw_all(s: &mut State, screen: Screen) {
     let mut c = Canvas { batch, atlas, place, alpha: 1.0, round: inks.round, slant: Slant::default() };
     (s.hand.place, s.hand.screen) = (Some(place), size);
     (s.hand.yes, s.hand.no, s.hand.picture) = (None, None, None);
-    picture(s, &mut c, &inks, size, mouse);
+    if menu {
+        s.hand.held = None;
+    } else {
+        picture(s, &mut c, &inks, size, mouse);
+    }
     sign(s, &mut c, &inks, size, key);
-    question(s, &mut c, &inks, size, mouse, key);
+    // Keys go to the menu while one is open; there the buttons are clicked.
+    let name = |bind: &vision_config::keybind::Keybind| (!menu && bind.is_bound()).then(|| key(bind));
+    question(s, &mut c, &inks, size, mouse, &name);
 }
 
 fn sheet(c: &mut Canvas, inks: &Inks, rect: Rect) {
@@ -100,7 +108,7 @@ fn sheet(c: &mut Canvas, inks: &Inks, rect: Rect) {
     c.border(rect, 14.0, inks.border);
 }
 
-fn question(s: &mut State, c: &mut Canvas, inks: &Inks, (w, _): (f32, f32), mouse: Option<(f32, f32)>, key: &dyn Fn(&vision_config::keybind::Keybind) -> String) {
+fn question(s: &mut State, c: &mut Canvas, inks: &Inks, (w, _): (f32, f32), mouse: Option<(f32, f32)>, key: &dyn Fn(&vision_config::keybind::Keybind) -> Option<String>) {
     let Some(asking) = &s.asking else { return };
     let Some(name) = &asking.name else { return };
     let set = LIVE_POV.get();
@@ -127,7 +135,7 @@ fn question(s: &mut State, c: &mut Canvas, inks: &Inks, (w, _): (f32, f32), mous
         if mouse.is_some_and(|m| inside(at, m)) {
             c.rect(at, 8.0, 0x22FF_FFFF);
         }
-        let label = if bind.is_bound() { format!("{label}  ({})", key(bind)) } else { label.to_owned() };
+        let label = key(bind).map_or_else(|| label.to_owned(), |key| format!("{label}  ({key})"));
         c.text(&label, (at[0] + at[2] / 2.0, at[1] + at[3] / 2.0), BODY, Align::Centre, ink);
     }
     // How long it still waits.
@@ -187,9 +195,22 @@ fn picture(s: &mut State, c: &mut Canvas, inks: &Inks, size: (f32, f32), mouse: 
     }
 }
 
+impl State {
+    /// What was drawn last may be over by now, and nothing was drawn since.
+    pub(crate) fn forget_gone(&mut self) {
+        if self.watch.is_none() {
+            (self.hand.picture, self.hand.held) = (None, None);
+        }
+        if !asks(self) {
+            (self.hand.yes, self.hand.no) = (None, None);
+        }
+    }
+}
+
 /// The left button went down or up at `at`, in GUI pixels. Whether it was for Live POV.
 pub fn click(at: (f32, f32), down: bool) -> bool {
     let answer = state(|s| {
+        s.forget_gone();
         let Some(at) = s.hand.place.map(|p| p.to_design(at)) else { return Err(false) };
         if !down {
             return Err(s.hand.held.take().is_some());

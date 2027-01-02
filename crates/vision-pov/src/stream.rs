@@ -273,7 +273,9 @@ mod tests {
             assert!((90..165).contains(&pixels[pixels.len() / 2]), "{}", pixels[pixels.len() / 2]);
         }
         eprintln!("{} sent, {} shown", sender.pictures.load(Relaxed), watcher.pictures.load(Relaxed));
-        assert!(watcher.pictures.load(Relaxed) > 30);
+        // How many there are depends on how busy the computer is; most of them have to arrive.
+        let (all, came) = (sender.pictures.load(Relaxed), watcher.pictures.load(Relaxed));
+        assert!(came >= 15 && came * 10 >= all * 6, "{came} of {all}");
         watcher.end();
         assert_eq!(shows.join().unwrap(), Ok(()));
         assert_eq!(sends.join().unwrap(), Ok(()));

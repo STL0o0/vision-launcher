@@ -152,6 +152,9 @@ fn straight(plan: &Plan, theirs: &Receiver<Vec<SocketAddr>>, tell: impl Fn(Vec<S
                 let limit = deadline(&stream, Duration::from_secs(6)).ok()?;
                 let _ = stream.set_nodelay(true);
                 let (read, write) = (stream.try_clone().ok()?, stream.try_clone().ok()?);
+                // On each of them: Windows keeps the time for each copy of a stream.
+                let _ = read.set_read_timeout(Some(QUIET));
+                let _ = write.set_write_timeout(Some(QUIET));
                 let (mut read, write) = secure(Box::new(read), Box::new(write), &plan).ok()?;
                 // The guest says which one it is.
                 if plan.role == Role::Host && !matches!(read.read_frame(), Ok(Some(Frame::Control(c))) if c == USE) {
@@ -174,8 +177,6 @@ fn straight(plan: &Plan, theirs: &Receiver<Vec<SocketAddr>>, tell: impl Fn(Vec<S
     };
     over.store(true, Relaxed);
     let (read, write, stream) = won?;
-    let _ = stream.set_read_timeout(Some(QUIET));
-    let _ = stream.set_write_timeout(Some(QUIET));
     let close = move || drop(stream.shutdown(Shutdown::Both));
     Some(Link { read, write, direct: true, close: Box::new(close), port: reach.try_recv().unwrap_or_default() })
 }
@@ -272,6 +273,38 @@ pub(crate) mod tests {
         }
         assert!(callable(&"192.168.1.2:5000".parse().unwrap()));
         assert!(callable(&"8.8.8.8:25000".parse().unwrap()));
+    }
+
+    /// With a server of our own: `VISION_SERVER=http://127.0.0.1:8796 VISION_POV_TOKEN=... cargo
+    /// test -p vision-pov -- --ignored`. The token is one of `server/test.mjs`.
+    #[test]
+    #[ignore = "needs the server"]
+    fn the_server_carries_what_can_not_go_straight() {
+        let token = std::env::var("VISION_POV_TOKEN").unwrap();
+        let session = format!("{:032x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let plan = move |role| Plan { role, session: session.clone(), secret: "a secret".into(), direct: false, token: token.clone() };
+        let other = plan.clone();
+        let (_a, nothing) = channel();
+        let guest = std::thread::spawn(move || connect(&other(Role::Guest), &nothing, |_| (), &AtomicBool::new(false)).map_err(|e| eprintln!("guest: {e}")).unwrap());
+        let (_b, nothing) = channel();
+        let mut host = connect(&plan(Role::Host), &nothing, |_| (), &AtomicBool::new(false)).unwrap();
+        let mut guest = guest.join().unwrap();
+        assert!(!host.direct && !guest.direct);
+        let start = Instant::now();
+        host.write.write_data(&[7; 400_000]).unwrap();
+        let mut got = 0;
+        while got < 400_000 {
+            match guest.read.read_frame().unwrap() {
+                Some(Frame::Data(bytes)) => got += bytes.len(),
+                _ => panic!("something else"),
+            }
+        }
+        eprintln!("400 KB took {:?}", start.elapsed());
+        assert!(start.elapsed() < Duration::from_secs(3));
+        guest.write.write_control(b"got").unwrap();
+        assert!(matches!(host.read.read_frame().unwrap(), Some(Frame::Control(c)) if c == b"got"));
+        (host.close)();
+        assert!(!matches!(guest.read.read_frame(), Ok(Some(_))));
     }
 
     #[test]

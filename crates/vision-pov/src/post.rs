@@ -35,12 +35,17 @@ pub fn socket(path: &str, token: Option<&str>, patience: Duration) -> Result<Soc
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_nodelay(true);
-    let timer = stream.try_clone().map_err(|e| e.to_string())?;
     let (socket, _) = tungstenite::client_tls(request, stream).map_err(|e| match e {
         tungstenite::HandshakeError::Failure(Error::Http(answer)) => format!("HTTP {}", answer.status().as_u16()),
         other => other.to_string(),
     })?;
-    timer.set_read_timeout(Some(patience)).map_err(|e| e.to_string())?;
+    // On this very one: Windows keeps the time for each copy of a stream.
+    let stream = match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => stream,
+        MaybeTlsStream::Rustls(stream) => &stream.sock,
+        _ => return Err("a strange stream".into()),
+    };
+    stream.set_read_timeout(Some(patience)).map_err(|e| e.to_string())?;
     Ok(socket)
 }
 
@@ -239,6 +244,26 @@ fn carry(socket: &mut Socket, out: &Receiver<String>, tell: &Sender<Came>) -> En
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The real server, over TLS: an answer comes at once, and waiting for none takes no longer
+    /// than it may.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_real_server_answers() {
+        let mut socket = socket("/here", None, Duration::from_millis(20)).unwrap();
+        let start = Instant::now();
+        assert_eq!(read(&mut socket), Ok(None));
+        assert!(start.elapsed() < Duration::from_millis(500), "{:?}", start.elapsed());
+        assert!(sent(&mut socket, Message::text("ping")));
+        let start = Instant::now();
+        loop {
+            match read(&mut socket).unwrap() {
+                Some(Message::Text(text)) => break assert_eq!(text.as_str(), "pong"),
+                _ => assert!(start.elapsed() < Duration::from_secs(3)),
+            }
+        }
+        eprintln!("there and back in {:?}", start.elapsed());
+    }
 
     #[test]
     fn bytes_become_letters() {
