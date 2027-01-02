@@ -91,7 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: menus, tests: "-p vision-hub -p vision-hud -p vision-client -p vision-packs -p vision-mods -p vision-wardrobe" }
+          - { name: menus, tests: "-p vision-hub -p vision-hud -p vision-client -p vision-packs -p vision-mods -p vision-wardrobe -p vision-pov -p voicechat-engine" }
           - { name: drawing, tests: "-p horizon-client-render --lib -- font vision hud" }
           - { name: game, tests: "-p horizon-client --lib -- vision_" }
     name: engine tests (${{ matrix.name }})
