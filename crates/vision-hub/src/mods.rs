@@ -236,7 +236,7 @@ impl Hub {
         }
 
         if vision_config::risky(about.id) {
-            ui.c.icon("alert-circle", (x + w - 20.0, y + 20.0), 16.0, ui.t.warning);
+            ui.c.icon("alert-circle", (x + w - 40.0, y + 18.0), 16.0, ui.t.warning);
             ui.tip(rect, vision_mods::WARNING);
         }
 
@@ -285,7 +285,7 @@ impl Hub {
                 },
             );
         }
-        if has {
+        if has && !barred {
             let ink = blend(ui.t.track, ui.t.accent, t);
             ui.c.dot((x + w - 18.0, y + 18.0), 4.0, ink);
         }

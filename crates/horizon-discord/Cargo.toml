@@ -8,6 +8,7 @@ description = "Discord Rich Presence: \"Playing Vision\" on the player's Discord
 
 [dependencies]
 horizon-platform = { path = "../horizon-platform" }
+vision-config = { path = "../vision-config" }
 log = "0.4"
 serde_json = "1.0.151"
 

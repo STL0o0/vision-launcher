@@ -20,6 +20,9 @@ pub mod store;
 pub mod value;
 
 pub use colour::Colour;
+
+/// Where players help each other. Every button in the game that says so leads here.
+pub const DISCORD: &str = "https://discord.gg/EZ3xMxs5aM";
 pub use keybind::Keybind;
 pub use module::{About, Category, Document, Live, Module, Settings};
 pub use option::{Kind, Opt};

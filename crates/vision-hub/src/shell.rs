@@ -128,7 +128,7 @@ impl Page {
             Page::Themes => "Themes",
             Page::Fonts => "Fonts",
             Page::Preferences => "Preferences",
-            Page::Credits => "Credits",
+            Page::Credits => "Help and credits",
         }
     }
 }

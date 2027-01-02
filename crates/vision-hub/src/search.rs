@@ -26,6 +26,8 @@ pub(crate) enum Hit {
     },
     Theme(Palette),
     EditHud,
+    /// The Discord, for help.
+    Discord,
     Bind(KeysFor),
 }
 
@@ -204,6 +206,8 @@ fn gather(ui: &Ui, binds: bool) -> Vec<(Found, Doc)> {
     }
     let doc = page("Edit HUD", &["huds", "overlay", "widgets"]);
     add(Hit::EditHud, "hud", "Page", doc);
+    let doc = page("Ask for help on Discord", &["support", "help", "community", "problem", "bug"]);
+    add(Hit::Discord, "chat", "Support", doc);
     for m in ui.modules {
         let about = m.about();
         let to = Page::Options {
@@ -427,6 +431,7 @@ impl Hub {
             (Hit::Bind(_), None) => {}
             (Hit::Page(page), _) => self.go(page.clone()),
             (Hit::EditHud, _) => ui.mem.requests.push(crate::Request::EditHud),
+            (Hit::Discord, _) => ui.mem.requests.push(crate::Request::OpenLink(vision_config::DISCORD.into())),
             (Hit::Theme(palette), _) => {
                 themes::pick(*palette);
                 self.go(Page::Themes);

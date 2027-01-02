@@ -2900,6 +2900,7 @@ dependencies = [
  "horizon-platform",
  "log",
  "serde_json",
+ "vision-config",
 ]
 
 [[package]]

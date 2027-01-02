@@ -29,7 +29,7 @@ use horizon_platform::settings::{self, Store};
 /// Rich Presence assets: `eye-white`, the logo. Without one there is no presence and no switch.
 pub const DISCORD_APP_ID: &str = "1587779608143462422";
 /// The button under the activity, which others see on the player's profile: Vision's own server.
-const BUTTON: (&str, &str) = ("Try Vision", "https://discord.gg/EZ3xMxs5aM");
+const BUTTON: (&str, &str) = ("Try Vision", vision_config::DISCORD);
 /// Whether the application has the game-mode images (`survival`, `creative`, `adventure`,
 /// `spectator`) beside the logo; it doesn't yet.
 const MODE_IMAGES: bool = false;

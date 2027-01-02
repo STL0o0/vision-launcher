@@ -3,7 +3,8 @@ use crate::{
     canvas::{Align, BODY, HEADING, Rect, SMALL},
     shell::{GUTTER, Hub, heading},
     theme::{MD, fade},
-    ui::{Ui, id},
+    ui::{Request, Ui, id},
+    widgets::{Look, SMALL_H},
 };
 
 const CREDITS: [(&str, &str, &str); 10] = [
@@ -52,6 +53,13 @@ impl Hub {
         let (x, w) = (area[0] + GUTTER, area[2] - 2.0 * GUTTER);
         ui.scroll(id("credits page"), area, |ui, top| {
             let mut y = top;
+            let ask = "Ask for help on Discord";
+            let wide = ui.button_width(ask, false);
+            ui.text("Something doesn't work, or you have an idea?", (x, y + SMALL_H / 2.0), BODY, Align::Left, ui.t.text);
+            if ui.button(id("ask discord"), [x + w - wide, y, wide, SMALL_H], ask, None, Look::Primary, true) {
+                ui.mem.requests.push(Request::OpenLink(vision_config::DISCORD.into()));
+            }
+            y += SMALL_H + 18.0;
             y += heading(ui, "Whose work this stands on", (x, y));
             for (name, text, licence) in CREDITS {
                 let rect = [x, y, w, 66.0];

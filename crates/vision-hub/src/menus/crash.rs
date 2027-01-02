@@ -143,7 +143,7 @@ impl Crash {
             Kind::Lost => "Continue",
         };
         let report = trouble.file.as_ref();
-        let count = 1 + usize::from(back.is_some()) + usize::from(report.is_some());
+        let count = 2 + usize::from(back.is_some()) + usize::from(report.is_some());
         let each = ((w - 48.0 - 10.0 * (count - 1) as f32) / count as f32).min(240.0);
         let mut left = mid - (each * count as f32 + 10.0 * (count - 1) as f32) / 2.0;
         let mut next = || {
@@ -172,6 +172,10 @@ impl Crash {
             if ui.button(id("crash file"), next(), label, icon, Look::Plain, true) {
                 ui.mem.requests.push(Request::OpenFile(file.clone()));
             }
+        }
+        // It only opens the page: nothing of the crash goes with it.
+        if ui.button(id("crash discord"), next(), "Get help on Discord", None, Look::Plain, true) {
+            ui.mem.requests.push(Request::OpenLink(vision_config::DISCORD.into()));
         }
         open
     }
