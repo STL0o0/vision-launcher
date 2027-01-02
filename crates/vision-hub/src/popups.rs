@@ -426,8 +426,11 @@ impl Hub {
                     && let Some(key) = m.about().toggle
                 {
                     let on = m.enabled();
-                    m.set(key, Value::Bool(!on));
-                    ui.mem.sound(if on { Sound::Off } else { Sound::On });
+                    if m.set(key, Value::Bool(!on)) {
+                        ui.mem.sound(if on { Sound::Off } else { Sound::On });
+                    } else {
+                        self.toasts.say(m.about().name, crate::mods::NOT_HERE);
+                    }
                 }
             }
             Act::AskReset(id) => {

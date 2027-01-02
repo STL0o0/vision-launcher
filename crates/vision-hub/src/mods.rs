@@ -84,6 +84,9 @@ fn sorted(modules: &[&'static dyn Module], prefs: &Prefs) -> Vec<&'static dyn Mo
     all
 }
 
+/// Why a mod can't be switched on.
+pub(crate) const NOT_HERE: &str = "Not allowed on Hypixel. Your choice is back when you leave.";
+
 impl Hub {
     pub(crate) fn mods(&mut self, ui: &mut Ui, area: Rect) {
         let prefs = PREFS.get();
@@ -200,6 +203,7 @@ impl Hub {
         let of = id(("card", about.id));
         let has = about.toggle.is_some();
         let on = m.enabled();
+        let barred = vision_config::refused(about.id);
         let foot = [x, y + h - FOOT, w, FOOT];
         let over = ui.over(rect);
         let hover = ui.flag(id((of, "over")), over);
@@ -224,6 +228,12 @@ impl Hub {
             44.0,
             blend(ui.t.muted, ui.t.text, t.max(hover)),
         );
+
+        if barred {
+            ui.c.rect(rect, MD, fade(ui.t.page, 0.55));
+            ui.c.icon("lock", (x + w - 20.0, y + 20.0), 16.0, ui.t.muted);
+            ui.tip(rect, NOT_HERE);
+        }
 
         // The corners' buttons come before the card itself, which they lie on.
         let star = [x + 8.0, y + 8.0, 24.0, 24.0];
@@ -321,8 +331,11 @@ impl Hub {
                 self.act(ui, Act::Hide(about.id));
                 ui.mem.sound(Sound::Click);
             } else if let Some(key) = about.toggle.filter(|_| ui.over(foot)) {
-                m.set(key, Value::Bool(!on));
-                ui.mem.sound(if on { Sound::Off } else { Sound::On });
+                if m.set(key, Value::Bool(!on)) {
+                    ui.mem.sound(if on { Sound::Off } else { Sound::On });
+                } else {
+                    self.toasts.say(about.name, NOT_HERE);
+                }
             } else {
                 ui.mem.sound(Sound::Click);
                 self.go(Page::Options {
@@ -383,8 +396,10 @@ impl Hub {
                         .is_some()
                 {
                     let id = m.id();
-                    if let Some(key) = m.about().toggle {
-                        m.set(key, Value::Bool(!m.enabled()));
+                    if let Some(key) = m.about().toggle
+                        && !m.set(key, Value::Bool(!m.enabled()))
+                    {
+                        self.toasts.say(m.about().name, NOT_HERE);
                     }
                     ui.mem.restart(crate::ui::id(("card", id)));
                 }

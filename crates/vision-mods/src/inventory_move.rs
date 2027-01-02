@@ -18,9 +18,9 @@ pub const REFUSED: &str = "Inventory Move is disabled on Hypixel.";
 static REFUSES: AtomicBool = AtomicBool::new(false);
 
 /// Whether the player is on a server that doesn't allow it. True once when they join one with it
-/// switched on, to say so. What they chose stays as it is.
+/// switched on, to say so. What they chose stays as it is (`vision_config::refuse`).
 pub fn server(refuses: bool) -> bool {
-    !REFUSES.swap(refuses, Ordering::Relaxed) && refuses && INVENTORY_MOVE.get().enabled
+    !REFUSES.swap(refuses, Ordering::Relaxed) && refuses && INVENTORY_MOVE.kept().enabled
 }
 
 /// What moves the player with a menu open: nothing, or walking, jumping and sneaking.

@@ -384,3 +384,29 @@ fn an_empty_file_is_every_default() {
     live.load(&Map::new());
     assert_eq!(*live.get(), Sample::default());
 }
+
+#[test]
+fn a_refused_mod_is_off_and_cannot_be_switched_on() {
+    crate::settings! {
+        pub struct Flying in FLYING = ("test_flying", "Flying", "x", Category::Utility, "enabled") {
+            enabled: bool = false => Opt::switch("Enabled"),
+            speed: f32 = 1.0 => Opt::slider("Speed", 0.0, 9.0),
+        }
+    }
+    assert!(FLYING.set("enabled", Value::Bool(true)));
+    let before = FLYING.version();
+    crate::refuse(&["test_flying"]);
+    assert!(!FLYING.get().enabled && !FLYING.enabled());
+    assert_ne!(FLYING.version(), before, "whoever keeps something of it looks again");
+    assert!(!FLYING.set("enabled", Value::Bool(true)));
+    assert!(!FLYING.get().enabled);
+    assert!(FLYING.set("speed", Value::Number(5.0)), "the rest can be changed");
+    // A profile that has it on changes nothing either, and the file keeps the choice.
+    let file = FLYING.to_json();
+    assert_eq!(file["enabled"], true);
+    FLYING.load(&file);
+    assert!(!FLYING.get().enabled);
+    crate::refuse(&[]);
+    assert!(FLYING.get().enabled && FLYING.get().speed == 5.0, "left again, it is as it was");
+    assert!(!crate::refused("test_flying"));
+}

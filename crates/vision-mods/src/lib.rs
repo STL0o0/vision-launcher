@@ -61,6 +61,19 @@ use tweaks::{
 };
 use vision_config::Module;
 
+/// What Hypixel doesn't allow, or may not: whatever shows or does more than Minecraft itself. None of
+/// these can be on there. `minimap` is a widget of the HUD.
+pub const NOT_ON_HYPIXEL: &[&str] = &[
+    "freelook",
+    "freecam",
+    "inventory_move",
+    "crystal_optimizer",
+    "tnt_counter",
+    "horse_info",
+    "schematics",
+    "minimap",
+];
+
 /// Every mod with settings here, in the order the list has them.
 pub fn modules() -> Vec<&'static dyn Module> {
     vec![
@@ -125,6 +138,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
 
 /// A frame begins: what the mods change of how the game draws, for the engine to read.
 pub fn frame() {
+    keys::seen();
     tweaks::render_tweaks::frame();
     tweaks::overlays::frame();
     tweaks::entity_limits::frame();

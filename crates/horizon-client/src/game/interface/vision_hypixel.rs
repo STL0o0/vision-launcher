@@ -42,7 +42,7 @@ pub(in crate::game) struct VisionHypixel {
     state: State,
     /// The settings, while they count: at Hypixel, with the mod switched on.
     set: Option<Arc<Hypixel>>,
-    connected: bool,
+    pub(super) connected: bool,
     /// The server knows the messages of `place`, and was asked for them.
     hello: bool,
     asked: bool,

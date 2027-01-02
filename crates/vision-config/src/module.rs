@@ -110,7 +110,19 @@ impl<S: Settings> Live<S> {
         self.now.get_or_init(Default::default)
     }
 
+    /// The settings as they count now: switched off where a server refuses the mod.
     pub fn get(&self) -> Arc<S> {
+        let kept = self.kept();
+        let Some(toggle) = S::ABOUT.toggle.filter(|_| crate::refused(S::ABOUT.id)) else {
+            return kept;
+        };
+        let mut off = S::clone(&kept);
+        off.assign(toggle, &Value::Bool(false));
+        Arc::new(off)
+    }
+
+    /// What the player chose, whatever a server refuses.
+    pub fn kept(&self) -> Arc<S> {
         self.cell()
             .read()
             .unwrap_or_else(|e| e.into_inner())
@@ -119,7 +131,7 @@ impl<S: Settings> Live<S> {
 
     /// Goes up with every change, for what is worked out from the settings.
     pub fn version(&self) -> u64 {
-        self.version.load(Ordering::Acquire)
+        self.version.load(Ordering::Acquire) + crate::refused::turn()
     }
 
     /// Changes them from the mod's own code; saved like a change on the screen.
@@ -187,6 +199,9 @@ pub trait Module: Document {
         if option.internal {
             return Shown::Hidden;
         }
+        if self.about().toggle == Some(option.key) && crate::refused(self.id()) {
+            return Shown::Greyed;
+        }
         let on = |key: &&str| self.value(key).and_then(|v| v.as_bool()) == Some(true);
         let taken = !option.taken_by.is_empty() && option.taken_by.iter().all(on);
         let mut shown = if taken { Shown::Greyed } else { Shown::Yes };
@@ -228,6 +243,9 @@ impl<S: Settings> Module for Live<S> {
         let Some(value) = self.option(key).and_then(|o| o.accept(value)) else {
             return false;
         };
+        if S::ABOUT.toggle == Some(key) && crate::refused(S::ABOUT.id) && value != Value::Bool(false) {
+            return false;
+        }
         let mut ok = false;
         self.change(|s| ok = s.assign(key, &value));
         ok
@@ -258,7 +276,7 @@ impl<S: Settings> Document for Live<S> {
         self.unsaved.store(true, Ordering::Release);
     }
     fn to_json(&self) -> Map<String, Json> {
-        let now = self.get();
+        let now = self.kept();
         let unknown = self.unknown.read().unwrap_or_else(|e| e.into_inner());
         let mut out = unknown.clone().unwrap_or_default();
         for option in S::options() {

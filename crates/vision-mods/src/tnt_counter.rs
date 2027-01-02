@@ -49,7 +49,8 @@ pub fn place(corner: Corner, (w, h): (f32, f32), wide: f32) -> (f32, f32) {
     let (top, middle, bottom) = (6.0, (h / 2.0 - 5.0).floor(), h - 16.0);
     match corner {
         Corner::TopLeft => (left, top),
-        Corner::Top => (mid, 24.0),
+        // Under a boss's bar and a compass.
+        Corner::Top => (mid, 44.0),
         Corner::TopRight => (right, top),
         Corner::Left => (left, middle),
         Corner::Right => (right, middle),

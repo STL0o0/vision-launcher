@@ -13,7 +13,7 @@ settings! {
         "Marks places in the world with a name, a colour and how far they are. Their list is at the side of this menu.",
         Category::World, "enabled", icon = "globe") {
         enabled: bool = true => Opt::switch("Show them in the world"),
-        key: Keybind = Keybind::key("key.keyboard.b") => Opt::keys("Create waypoint").about("Opens the list with a new one where you stand."),
+        key: Keybind = Keybind::key("key.keyboard.n") => Opt::keys("Create waypoint").about("Opens the list with a new one where you stand."),
         distance: bool = true => Opt::switch("Say how far").needs("enabled"),
         range: f32 = 0.0 => Opt::slider("Farthest", 0.0, 10000.0).step(100.0)
             .format(|v| if v == 0.0 { "Any distance".into() } else { format!("{v:.0} blocks") }).needs("enabled"),
@@ -207,6 +207,9 @@ pub fn far(one: &Waypoint, [x, y, z]: [f64; 3]) -> f64 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// Nearer than this a waypoint is not marked.
+const CLOSE: f64 = 3.0;
+
 /// What stands at one in the world.
 pub struct Mark {
     /// At the player's own height where the waypoint has none.
@@ -224,7 +227,9 @@ pub fn marks() -> Vec<Mark> {
     with(|book| {
         let here = &book.here;
         let near = |w: &&Waypoint| {
-            w.shown && w.dimension == here.dimension && (set.range == 0.0 || far(w, here.at) <= f64::from(set.range))
+            let away = far(w, here.at);
+            // Its name would be all there is to see for somebody who stands on it.
+            w.shown && away > CLOSE && w.dimension == here.dimension && (set.range == 0.0 || away <= f64::from(set.range))
         };
         let mark = |w: &Waypoint| Mark {
             at: [

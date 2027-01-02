@@ -14,6 +14,7 @@ pub mod keybind;
 pub mod module;
 pub mod option;
 pub mod profiles;
+mod refused;
 pub mod share;
 pub mod store;
 pub mod value;
@@ -22,6 +23,7 @@ pub use colour::Colour;
 pub use keybind::Keybind;
 pub use module::{About, Category, Document, Live, Module, Settings};
 pub use option::{Kind, Opt};
+pub use refused::{refuse, refused};
 pub use store::Store;
 pub use value::{Field, Value};
 

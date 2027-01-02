@@ -47,6 +47,9 @@ pub struct MapLook {
 /// How the first minimap the player has wants its map; none without one. There is one picture,
 /// so a second minimap shows the same.
 pub fn look() -> Option<MapLook> {
+    if vision_config::refused(MINIMAP.id) {
+        return None;
+    }
     crate::LAYER.pieces().iter().find_map(|piece| {
         let state = piece.state();
         if piece.kind.id != MINIMAP.id || state.hidden {
@@ -92,7 +95,10 @@ fn land(x: usize, y: usize) -> u32 {
 }
 
 impl Widget for Minimap {
-    fn content(&mut self, _: Set, _: &Facts, pen: &Pen) -> Content {
+    fn content(&mut self, _: Set, facts: &Facts, pen: &Pen) -> Content {
+        if vision_config::refused(MINIMAP.id) && !facts.example {
+            return Content::Nothing;
+        }
         let (w, h) = pen.look.fixed.unwrap_or((96.0, 96.0));
         Content::Own(w, h)
     }

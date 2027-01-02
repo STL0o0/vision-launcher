@@ -22,6 +22,9 @@ thread_local! {
     static FREE: RefCell<Free> = RefCell::default();
 }
 
+/// How far behind the player the free camera starts, where there is room.
+const START: f64 = 2.5;
+
 /// `blocks` a second as the replay's camera counts it.
 fn speed(blocks: f32) -> Speed {
     let plain = Speed::default();
@@ -34,7 +37,9 @@ fn speed(blocks: f32) -> Speed {
 impl Game<'_> {
     /// A frame begins: the keys of both, and the free camera's way.
     pub(in crate::game) fn vision_free_frame(&mut self) {
-        let hypixel = self.vision_hypixel();
+        let hypixel = self.vision_hypixel() || self.hypixel.connected;
+        // Before anything of this frame asks whether they are on.
+        vision_client::vision_config::refuse(if hypixel { vision_client::mods::NOT_ON_HYPIXEL } else { &[] });
         if inventory_move::server(hypixel) {
             super::vision_hub::with(|v| v.tell("Inventory Move", inventory_move::REFUSED));
         }
@@ -73,7 +78,11 @@ impl Game<'_> {
             boost: held(Action::Sprint),
             ..Held::default()
         };
-        let (at, yaw, pitch) = (self.view.position, self.view.y_rot, self.view.x_rot);
+        let (eye, yaw, pitch) = (self.view.position, self.view.y_rot, self.view.x_rot);
+        // A little behind the player, or it would start inside their head.
+        let back = self.view.forwards.map(|v| f64::from(v) * -START);
+        let way = self.vision_free_way(eye, back, 0.2);
+        let at = [eye[0] + way[0], eye[1] + way[1], eye[2] + way[2]];
         let speed = speed(looking::FREECAM.get().speed);
         FREE.with_borrow_mut(|free| {
             let fly = free.fly.get_or_insert_with(|| Fly::from(Pose::new(at, yaw, pitch)));
@@ -138,7 +147,8 @@ impl Game<'_> {
         }
         let (atlas, text) = (&self.gui.atlas, "Freecam");
         let x = ((batch.width - HudBatch::text_width(atlas, text)) / 2.0).floor();
-        batch.text(atlas, text, x, 8.0, 0xFFFF_FFFF, true);
+        // Over the hotbar, where neither a compass nor a boss's bar is.
+        batch.text(atlas, text, x, batch.height - 62.0, 0xFFFF_FFFF, true);
     }
 }
 
